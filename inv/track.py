@@ -1,0 +1,45 @@
+import cv2 as cv, numpy as np, itertools
+
+
+def iou(a, b):
+    x, y, w, h = a
+    l, t, r, z = b
+    m = max(0, min(w, r) - max(x, l)) * max(0, min(h, z) - max(y, t))
+    return m / max(1, (w - x) * (h - y) + (r - l) * (z - t) - m)
+
+
+def run(d, c):
+    tracks = []
+    for t, frame in itertools.groupby(d["segments"], lambda o: o["time"]):
+        used = set()
+        for o in frame:
+            x = cv.imread(o["crop"])
+            sig = (
+                cv.resize(x, (6, 6), interpolation=cv.INTER_AREA)
+                .flatten()
+                .astype(float)
+            )
+            best = 0.36
+            hit = None
+            for i, tr in enumerate(tracks):
+                if i in used or tr["group"] != o["group"]:
+                    continue
+                diff = np.abs(sig - tr["sig"]).mean()
+                overlap = iou(tr["box"], o["box"])
+                score = overlap - diff / 400
+                if score > best:
+                    best = score
+                    hit = i
+            if hit is None:
+                hit = len(tracks)
+                tracks.append(dict(group=o["group"], id=hit, views=[]))
+            used.add(hit)
+            tr = tracks[hit]
+            tr.update(box=o["box"], sig=sig.tolist(), label=o["label"])
+            tr["views"].append(o)
+    for tr in tracks:
+        tr["count"] = len(tr["views"])
+        tr["views"] = sorted(
+            tr["views"], key=lambda x: x["detail"] * x["score"], reverse=True
+        )[: c.get("max_views", 5)]
+    return dict(tracks=tracks)
