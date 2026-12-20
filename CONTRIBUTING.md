@@ -1,0 +1,12 @@
+# Local development
+
+Start a short-lived feature/, fix/, experiment/ or docs/ branch from main. Stage reviewed files explicitly. Commit one behavior at a time with related tests and a conventional subject. Run the unit suite and the relevant replay before merging. Fast-forward main when possible and retain individual commits. Tag validated milestones. Keep local media, environments, model weights, credentials and generated results out of Git.
+
+Run tests from the workspace root.
+
+```sh
+.venv/bin/python -m unittest discover -s tests
+bash tests/replay.sh
+```
+
+Use an isolated storage ID for each experiment. Compare model changes against the same videos and catalog revision. Report visual evidence separately from human labels.
