@@ -1,0 +1,20 @@
+storage: fridge
+camera: front
+source: /dev/video0
+state: state
+settings:
+  sample_hz: 4
+  stable_delta: 0.025
+  blur_limit: 0.6
+  max_views: 5
+  precision: fp16
+  ocr_gap: 0.08
+  reader: server
+  confirmation_sessions: 2
+  segmentation: true
+  pose: true
+  arms: true
+  hands: true
+  gallery: fridge
+  preview_seconds: 10
+nodes: {}
