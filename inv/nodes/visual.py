@@ -50,16 +50,14 @@ def build(mode):
 
 
 def run(d, c):
+    if not d["tracks"] and not d["codes"]:
+        return {"matches": []}
     mode = c.get("precision", "fp16")
-    p = Path(c.get("gallery", "fridge")) / ("L-" + mode + ".npz")
+    p = Path(c["gallery"]) / ("L-" + mode + ".npz")
     data = np.load(p)
     codes = data["codes"].tolist()
     ref = data["gallery"]
-    meta = (
-        json.loads(str(data["metadata"]))
-        if "metadata" in data
-        else json.load(open("catalog.json"))
-    )
+    meta = json.loads(str(data["metadata"]))
     enc = None
     matches = []
     for tr, hits in zip(d["tracks"], d["codes"], strict=True):

@@ -15,6 +15,5 @@ settings:
   pose: true
   arms: true
   hands: true
-  gallery: fridge
   preview_seconds: 10
 nodes: {}

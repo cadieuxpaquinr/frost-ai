@@ -9,18 +9,29 @@ def index(root, mode, folder, limit=None):
     cache.execute(
         "create table if not exists vectors(key text primary key,code text,meta text,vector blob)"
     )
-    records = {k: v[:3] for k, v in json.load(open("catalog.json")).items()}
-    for code, b, n, q in duckdb.sql(
-        "select code,brands,product_name,quantity from 'canada.parquet'"
-    ).fetchall():
-        records.setdefault(
-            code,
-            [
-                b or "",
-                " ".join(dict.fromkeys(i["text"] for i in n or [] if i.get("text"))),
-                q,
-            ],
-        )
+    local = Path(folder) / "metadata.json"
+    records = json.loads(local.read_text()) if local.is_file() else {}
+    for code, fields in records.items():
+        if (
+            not isinstance(fields, list)
+            or len(fields) != 3
+            or not all(isinstance(x, str) for x in fields)
+        ):
+            raise ValueError(f"Expected [brand, name, quantity] for {code}")
+    if Path("canada.parquet").is_file():
+        for code, b, n, q in duckdb.sql(
+            "select code,brands,product_name,quantity from 'canada.parquet'"
+        ).fetchall():
+            records.setdefault(
+                code,
+                [
+                    b or "",
+                    " ".join(
+                        dict.fromkeys(i["text"] for i in n or [] if i.get("text"))
+                    ),
+                    q or "",
+                ],
+            )
     enc = None
     arr = []
     codes = []

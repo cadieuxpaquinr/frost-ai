@@ -41,6 +41,7 @@ def main():
     if c.get("precision") not in ("fp16", "int8"):
         p.error("invalid precision")
     root = Path(cfg["state"]).resolve() / cfg["storage"]
+    c.setdefault("gallery", str(root / "index"))
     root.mkdir(parents=True, exist_ok=True)
     runtime = Runtime(cfg, root / "preflight")
     try:
@@ -194,7 +195,7 @@ def main():
             return show({"downloaded": fetch(o.folder, o.limit or 10)})
         if a != ["index"]:
             p.error("catalog index or catalog fetch required")
-        index(root / "index", c["precision"], o.folder, o.limit)
+        index(Path(c["gallery"]), c["precision"], o.folder, o.limit)
 
 
 if __name__ == "__main__":
