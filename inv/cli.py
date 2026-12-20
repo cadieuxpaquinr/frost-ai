@@ -15,7 +15,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument(
         "command",
-        choices="start door replay history list name explain nodes catalog retry contracts invoke benchmark".split(),
+        choices="start door replay history list name explain nodes catalog retry skip contracts invoke benchmark".split(),
     )
     p.add_argument("args", nargs="*")
     p.add_argument("--config", default="inventory.yaml")
@@ -25,6 +25,7 @@ def main():
         "provisional",
         "resume",
         "unknown",
+        "pending",
     ):
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--scenario")
@@ -71,6 +72,18 @@ def main():
         f = root / f"{time.time_ns()}.tmp"
         f.write_text(a[0])
         f.rename(f.with_suffix(".door"))
+    elif k == "skip":
+        guard = lock(root)
+        jobs = pending(root)
+        if not jobs or a != [jobs[0].name]:
+            p.error("provide exact oldest queued ID")
+        j = jobs[0]
+        if not (j / "failed").exists():
+            p.error("only failed jobs can be skipped")
+        with con:
+            con.execute("delete from sessions where id=? and final=0", (j.name,))
+        (j / "skipped").touch()
+        (j / "done").touch()
     elif k in ("replay", "retry"):
         guard = lock(root)
         if k == "replay":
@@ -82,10 +95,16 @@ def main():
             j = create(root, str(source))
             (j / "closed").touch()
         else:
+            if not pending(root):
+                p.error("no pending job")
             j = pending(root)[0]
             if not (j / "closed").exists():
                 p.error("recording incomplete")
-        process(cfg, root, j, True)
+        try:
+            process(cfg, root, j, True)
+        except Exception:
+            (j / "failed").touch()
+            raise
         x = latest(con)
         show({k: x[k] for k in ("session", "status", "changes")})
     elif k == "history":
@@ -117,14 +136,39 @@ def main():
             if o.unknown
             else "present"
         )
+        if o.pending:
+            state = "pending_addition"
+        from collections import Counter
+
+        def display(v):
+            candidates = v.get("evidence", {}).get("candidates", [])
+            return names.get(
+                v["id"],
+                next(
+                    (
+                        " ".join(str(s) for s in r["meta"] if s)
+                        for r in candidates
+                        if r["code"] == v["sku"]
+                    ),
+                    v["category"],
+                ),
+            )
+
         show(
             dict(
                 status=x["status"],
+                counts=dict(
+                    Counter(
+                        v.get("sku") or display(v)
+                        for v in x["inventory"]
+                        if v["state"] == state
+                    )
+                ),
                 items=[
                     dict(
                         id=v["id"],
                         sku=v["sku"],
-                        name=names.get(v["id"], v["category"]),
+                        name=display(v),
                         confidence=v["confidence"],
                     )
                     for v in x["inventory"]
