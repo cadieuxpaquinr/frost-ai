@@ -10,3 +10,5 @@ bash tests/replay.sh
 ```
 
 Use an isolated storage ID for each experiment. Compare model changes against the same videos and catalog revision. Report visual evidence separately from human labels.
+
+Source contributions are licensed under [AGPL-3.0-only](LICENSE). When adding third-party material, preserve upstream notices and update [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
