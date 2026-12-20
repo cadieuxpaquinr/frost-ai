@@ -26,3 +26,23 @@ class TestRuntime(unittest.TestCase):
                     self.assertEqual(r.call("arms", frames=[]), {"activity": []})
             finally:
                 r.close()
+
+    def test_restart(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = Runtime(
+                dict(
+                    camera="a",
+                    storage="f",
+                    nodes={
+                        "arms": {
+                            "command": [sys.executable, "tests/flaky.py", t + "/once"]
+                        }
+                    },
+                ),
+                t,
+            )
+            try:
+                r.begin("a")
+                self.assertEqual(r.call("arms", frames=[]), {"activity": []})
+            finally:
+                r.close()

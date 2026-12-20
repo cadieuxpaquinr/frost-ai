@@ -1,0 +1,17 @@
+storage: fixture
+camera: one
+state: state
+source: state/source.mp4
+settings:
+  sample_hz: 4
+  segmentation: false
+  pose: false
+  arms: false
+  hands: false
+  magika: false
+  precision: fp16
+nodes:
+  detect:
+    command: [.venv/bin/python, tests/detector.py]
+  visual:
+    command: [.venv/bin/python, tests/visual.py]
