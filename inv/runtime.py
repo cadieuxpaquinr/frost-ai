@@ -47,17 +47,17 @@ stages = {
 }
 
 
-def schema(keys):
-    return dict(
-        type="object",
-        required=keys.split(),
-        properties={k: {"type": types[k]} for k in keys.split()},
-    )
+from inv.contracts import contract
 
 
 def spec(k):
     a, b = stages[k]
-    return dict(node=k, version=1, input=schema(a), output=schema(b))
+    return dict(
+        node=k,
+        version=1,
+        input=contract(k, "input", a, types),
+        output=contract(k, "output", b, types),
+    )
 
 
 fields = "id session storage camera correlation parent producer model".split()
@@ -90,12 +90,21 @@ class Runtime:
         self.cfg = cfg
         self.root = Path(root)
         self.root.mkdir(exist_ok=True, parents=True)
-        self.tmp = tempfile.TemporaryDirectory()
         self.live = {}
         self.context = zmq.Context.instance()
         for k, n in cfg.get("nodes", {}).items():
             if n.get("contract", spec(k)) != spec(k):
                 raise ValueError("incompatible node " + k)
+
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def preflight(self):
+        for k, n in self.cfg.get("nodes", {}).items():
+            if "command" in n:
+                try:
+                    self.start(k)
+                finally:
+                    self.stop(k)
 
     def stop(self, k):
         if k in self.live:

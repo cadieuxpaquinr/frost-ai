@@ -41,12 +41,19 @@ def main():
         p.error("invalid precision")
     root = Path(cfg["state"]).resolve() / cfg["storage"]
     root.mkdir(parents=True, exist_ok=True)
-    Runtime(cfg, root / "nodes").close()
+    runtime = Runtime(cfg, root / "preflight")
+    try:
+        if k in ("start", "benchmark", "replay", "retry"):
+            runtime.preflight()
+    finally:
+        runtime.close()
     con = db(root)
-    if k=="benchmark":
+    if k == "benchmark":
         from inv.scenario import benchmark
-        if not o.scenario:p.error("--scenario required")
-        return show(benchmark(cfg,root,o.scenario))
+
+        if not o.scenario:
+            p.error("--scenario required")
+        return show(benchmark(cfg, root, o.scenario))
     if k == "contracts":
         return show(dict(envelope=envelope, nodes=[spec(n) for n in stages]))
     if k == "invoke":
@@ -137,10 +144,12 @@ def main():
     elif k == "catalog":
         from inv.index import index
 
-        if a==["fetch"]:
+        if a == ["fetch"]:
             from inv.references import fetch
-            return show({"downloaded":fetch(o.folder,o.limit or 10)})
-        if a!=["index"]:p.error("catalog index or catalog fetch required")
+
+            return show({"downloaded": fetch(o.folder, o.limit or 10)})
+        if a != ["index"]:
+            p.error("catalog index or catalog fetch required")
         index(root / "index", c["precision"], o.folder, o.limit)
 
 
