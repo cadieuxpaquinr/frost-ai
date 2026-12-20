@@ -8,7 +8,7 @@ The project's original source is licensed under [AGPL-3.0-only](LICENSE). Third-
 
 ## External software
 
-The dependency manifests are [resolved.txt](resolved.txt), [runtime.txt](runtime.txt) and [hands-requirements.txt](hands-requirements.txt). They record packages installed separately.
+The [main requirements](requirements/main.txt) and [hand tracking requirements](requirements/hands.txt) record packages installed separately.
 
 | Component | Upstream licensing |
 |---|---|

@@ -1,0 +1,23 @@
+[project]
+name = "cv-inventory"
+version = "0.8.0"
+requires-python = ">=3.12,<3.13"
+license = "AGPL-3.0-only"
+dependencies = [
+  "torch==2.8.0",
+  "torchvision==0.23.0",
+  "transformers==4.57.3",
+  "open_clip_torch",
+  "ultralytics",
+  "accelerate",
+  "bitsandbytes",
+  "rapidocr",
+  "onnxruntime-gpu==1.23.2",
+  "numpy<2.3",
+  "duckdb",
+  "zxing-cpp",
+  "psutil",
+  "pyyaml",
+  "jsonschema",
+  "pyzmq",
+]
