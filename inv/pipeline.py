@@ -118,10 +118,9 @@ def pending(root):
     )
 
 
-def queue(cfg, root):
-    guard = lock(root)
+def queue(cfg, root, stop):
     seen = {}
-    while True:
+    while not stop.is_set():
         jobs = pending(root)
         if jobs:
             j = jobs[0]

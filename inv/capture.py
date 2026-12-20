@@ -54,7 +54,9 @@ def record(job, source):
             stderr=log,
         )
         try:
-            while p.poll() == None and not (job / "close").exists():
+            while (
+                p.poll() == None and not (job / "close").exists() and os.getppid() != 1
+            ):
                 time.sleep(0.1)
             if p.poll() == None:
                 p.stdin.write(b"q\n")
@@ -70,23 +72,36 @@ def record(job, source):
 
 def serve(cfg, root):
     import threading
-    from inv.pipeline import queue
+    from inv.pipeline import queue, lock, pending
 
-    thread = threading.Thread(target=queue, args=(cfg, root), daemon=True)
+    guard = lock(root)
+    for old in pending(root):
+        if not (old / "closed").exists():
+            (old / "failed").touch()
+    stop = threading.Event()
+    shutdown = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: shutdown.set())
+
+    thread = threading.Thread(target=queue, args=(cfg, root, stop))
     thread.start()
     active = None
-    while thread.is_alive():
+    while thread.is_alive() and not shutdown.is_set():
         if active and active[1].poll() != None:
             job, p = active
             if p.returncode:
                 (job / "failed").touch()
             active = None
+            (root / "active.json").unlink(missing_ok=True)
         for e in sorted(root.glob("*.door")):
             if e.read_text() == "open" and not active:
                 job = create(root, cfg["source"], True)
                 active = (
                     job,
-                    subprocess.Popen([sys.executable, "-m", "inv.capture", str(job)]),
+                    subprocess.Popen(
+                        [sys.executable, "-m", "inv.capture", str(job)],
+                        start_new_session=True,
+                    ),
                 )
                 write(root / "active.json", job.name)
             elif e.read_text() == "close" and active:
@@ -98,6 +113,13 @@ def serve(cfg, root):
                 (root / "active.json").unlink(missing_ok=True)
             e.unlink()
         time.sleep(0.1)
+    stop.set()
+    if active:
+        (active[0] / "close").touch()
+        if active[1].wait():
+            (active[0] / "failed").touch()
+        (root / "active.json").unlink(missing_ok=True)
+    thread.join()
 
 
 if __name__ == "__main__":
