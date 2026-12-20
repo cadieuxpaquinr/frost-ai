@@ -1,0 +1,147 @@
+import time, traceback, shutil, json, fcntl
+from pathlib import Path
+from inv.runtime import Runtime, stages
+from inv.store import latest, db
+
+
+def analyze(cfg, root, job, files, final):
+    settings = cfg["settings"]
+    key = job.name
+    work = job / "frames"
+    work.mkdir(exist_ok=True)
+    r = Runtime(cfg, root / "nodes")
+    r.begin(key)
+    con = db(root)
+    baseline = latest(con)
+    con.close()
+    try:
+        frames = r.call("sample", files=files, folder=str(work))["frames"]
+        activity = []
+        for k in ("hands", "arms", "pose"):
+            if settings.get(k, True):
+                activity.extend(r.call(k, frames=frames)["activity"])
+        frames = r.call("quality", frames=frames)["frames"]
+        selection = r.call("select", frames=frames, activity=activity)
+        views = selection["views"]
+        events = selection["events"]
+        objects = r.call("detect", views=views)
+        tracks = r.call("track", **r.call("segment", **objects))
+        data = dict(tracks)
+        for node in ("barcode", "visual", "ocr", "fusion"):
+            data.update(r.call(node, **{k: data[k] for k in stages[node][0].split()}))
+        items = data["items"]
+        last = views[-1]["group"] if views else -1
+        before = [x for x in items if x["group"] == 0]
+        after = [x for x in items if x["group"] == last]
+        clear = selection["clear"]
+        status = (
+            "uncertain"
+            if not clear or (after and not any(t["count"] >= 2 for t in after))
+            else "occupied"
+            if after
+            else "empty"
+        )
+        if (
+            status == "empty"
+            and any(t["state"] == "present" for t in baseline["inventory"])
+            and not events
+        ):
+            status = "uncertain"
+        if not before or (views and views[0]["time"] > 0):
+            before = baseline["inventory"]
+        evidence = root / "evidence" / key
+        evidence.mkdir(exist_ok=True, parents=True)
+        for tr in items:
+            for v in tr["views"]:
+                src = Path(v["crop"])
+                dest = evidence / src.name
+                shutil.copyfile(src, dest)
+                v["crop"] = str(dest)
+                v.pop("path", None)
+        result = r.call(
+            "reconcile",
+            inventory=baseline["inventory"],
+            before=before,
+            after=after,
+            events=events,
+            clear=clear and status != "uncertain",
+            session=key,
+        )
+        snapshot = dict(
+            result,
+            status=status,
+            session=key,
+            events=events,
+            frame_count=len(frames),
+            views=[v["time"] for v in views],
+            observations=items,
+        )
+        r.call("store", snapshot=snapshot, session=key, final=final, root=str(root))
+        return snapshot
+    finally:
+        r.close()
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def process(cfg, root, job, final):
+    meta = json.loads((job / "job.json").read_text())
+    con = db(root)
+    done = con.execute(
+        "select 1 from sessions where id=? and final=1", (job.name,)
+    ).fetchone()
+    con.close()
+    files = sorted(job.glob("*.mkv")) if meta["live"] else [Path(meta["source"])]
+    if not final:
+        files = files[:-1]
+    if not files:
+        raise RuntimeError("no usable recordings")
+    if not done:
+        analyze(cfg, root, job, list(map(str, files)), final)
+    if final:
+        (job / "done").touch()
+        if meta["live"]:
+            for f in files:
+                f.unlink()
+
+
+def lock(root):
+    f = (root / "analyzer.lock").open("w")
+    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    return f
+
+
+def pending(root):
+    return sorted(
+        p.parent
+        for p in root.glob("queue/*/job.json")
+        if not (p.parent / "done").exists()
+    )
+
+
+def queue(cfg, root):
+    guard = lock(root)
+    seen = {}
+    while True:
+        jobs = pending(root)
+        if jobs:
+            j = jobs[0]
+            n = len(list(j.glob("*.mkv")))
+            final = (j / "closed").exists()
+            if not (j / "failed").exists() and (
+                final
+                or n > 1
+                and seen.get(j) != (n)
+                and n
+                >= seen.get(j, -100)
+                + max(1, cfg["settings"].get("preview_seconds", 10) // 2)
+            ):
+                try:
+                    process(cfg, root, j, final)
+                    seen[j] = n
+                except Exception:
+                    (j / "error.log").write_text(traceback.format_exc())
+                    if final:
+                        (j / "failed").touch()
+                    else:
+                        seen[j] = n
+        time.sleep(0.3)

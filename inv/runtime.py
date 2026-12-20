@@ -5,6 +5,11 @@ from pathlib import Path
 import zmq, jsonschema
 
 types = {
+    "snapshot": "object",
+    "root": "string",
+    "session": "string",
+    "final": "boolean",
+    "folder": "string",
     "files": "array",
     "frames": "array",
     "activity": "array",
@@ -24,7 +29,8 @@ types = {
     "events": "array",
 }
 stages = {
-    "sample": ("files", "frames"),
+    "store": ("snapshot root session final", "changes"),
+    "sample": ("files folder", "frames"),
     "hands": ("frames", "activity"),
     "arms": ("frames", "activity"),
     "pose": ("frames", "activity"),

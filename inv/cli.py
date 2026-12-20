@@ -1,0 +1,139 @@
+import argparse, json, yaml, os, time, signal
+from pathlib import Path
+from inv.capture import create, write, serve
+from inv.store import db, latest
+from inv.runtime import Runtime, stages, spec, envelope
+from inv.pipeline import process, lock, pending
+
+
+def show(data):
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def main():
+    os.umask(0o077)
+    p = argparse.ArgumentParser()
+    p.add_argument(
+        "command",
+        choices="start door replay history list name explain nodes catalog retry contracts invoke".split(),
+    )
+    p.add_argument("args", nargs="*")
+    p.add_argument("--config", default="inventory.yaml")
+    for flag in (
+        "simulate-door",
+        "recently-removed",
+        "provisional",
+        "resume",
+        "unknown",
+    ):
+        p.add_argument("--" + flag, action="store_true")
+    p.add_argument("--folder", default="gallery")
+    p.add_argument("--limit", type=int)
+    o = p.parse_args()
+    cfg = yaml.safe_load(Path(o.config).read_text())
+    a = o.args
+    k = o.command
+    if "cameras" in cfg or not isinstance(cfg["camera"], str):
+        p.error("single camera only")
+    c = cfg["settings"]
+    if c.get("precision") not in ("fp16", "int8"):
+        p.error("invalid precision")
+    root = Path(cfg["state"]).resolve() / cfg["storage"]
+    root.mkdir(parents=True, exist_ok=True)
+    Runtime(cfg, root / "nodes").close()
+    con = db(root)
+    if k == "contracts":
+        return show(dict(envelope=envelope, nodes=[spec(n) for n in stages]))
+    if k == "invoke":
+        r = Runtime(cfg, root / "invoke")
+        r.begin("test")
+        try:
+            show(r.call(a[0], **json.loads(Path(a[1]).read_text())))
+        finally:
+            r.close()
+    elif k == "start":
+        serve(cfg, root)
+    elif k == "door":
+        if a not in (["open"], ["close"]):
+            p.error("expected open or close")
+        f = root / f"{time.time_ns()}.tmp"
+        f.write_text(a[0])
+        f.rename(f.with_suffix(".door"))
+    elif k in ("replay", "retry"):
+        guard = lock(root)
+        if k == "replay":
+            if pending(root):
+                p.error("resolve earlier queued sessions first")
+            source = Path(a[0]).resolve()
+            if not source.is_file():
+                p.error("missing video")
+            j = create(root, str(source))
+            (j / "closed").touch()
+        else:
+            j = pending(root)[0]
+            if not (j / "closed").exists():
+                p.error("recording incomplete")
+        process(cfg, root, j, True)
+        x = latest(con)
+        show({k: x[k] for k in ("session", "status", "changes")})
+    elif k == "history":
+        show(
+            [
+                dict(
+                    session=s,
+                    final=f,
+                    status=json.loads(d)["status"],
+                    changes=json.loads(d)["changes"],
+                )
+                for s, f, d in con.execute(
+                    "select id,final,data from sessions order by id"
+                )
+            ]
+        )
+    elif k == "name":
+        with con:
+            con.execute("insert or replace into names values(?,?)", (a[0], a[1]))
+    elif k in ("list", "explain"):
+        x = latest(con, o.provisional)
+        names = dict(con.execute("select id,name from names"))
+        if k == "explain":
+            return show(next((v for v in x["inventory"] if v["id"] == a[0]), None))
+        state = (
+            "recently_removed"
+            if o.recently_removed
+            else "unknown_present"
+            if o.unknown
+            else "present"
+        )
+        show(
+            dict(
+                status=x["status"],
+                items=[
+                    dict(
+                        id=v["id"],
+                        sku=v["sku"],
+                        name=names.get(v["id"], v["category"]),
+                        confidence=v["confidence"],
+                    )
+                    for v in x["inventory"]
+                    if v["state"] == state
+                ],
+            )
+        )
+    elif k == "nodes":
+        ids = {f.stem: int(f.read_text()) for f in (root / "nodes").glob("*.pid")}
+        if a and a[0] == "restart":
+            pid = ids[a[1]]
+            if b"inv.worker" not in Path(f"/proc/{pid}/cmdline").read_bytes():
+                p.error("not a built-in worker")
+            os.kill(pid, signal.SIGTERM)
+        else:
+            show(dict(workers=ids, pending=[j.name for j in pending(root)]))
+    elif k == "catalog":
+        from inv.index import index
+
+        index(root / "index", c["precision"], o.folder, o.limit)
+
+
+if __name__ == "__main__":
+    main()
