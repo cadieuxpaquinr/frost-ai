@@ -1,5 +1,5 @@
 [project]
-name = "frost"
+name = "frost-ai"
 description = "FROST — Food Recognition & Object Stock Tracking"
 readme = "README.md"
 version = "0.8.0"

@@ -1,6 +1,6 @@
 accelerate==1.16.0
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 anyio==4.16.0
     # via
     #   httpx2
@@ -10,7 +10,7 @@ attrs==26.1.0
     #   referencing
 bitsandbytes==0.51.0
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 certifi==2026.11.20
     # via
     #   requests
@@ -25,7 +25,7 @@ colorlog==6.12.0
     #   rapidocr
 duckdb==2.0.1
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 filelock==4.7.0
     # via
     #   huggingface-hub
@@ -73,7 +73,7 @@ jinja2==3.1.6
     #   torch
 jsonschema==4.26.0
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 jsonschema-specifications==2025.9.1
     # via
     #   jsonschema
@@ -88,7 +88,7 @@ networkx==3.7
     #   torch
 numpy==2.2.6
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
     #   accelerate
     #   bitsandbytes
     #   onnxruntime-gpu
@@ -156,10 +156,10 @@ omegaconf==2.4.0
     #   rapidocr
 onnxruntime-gpu==1.23.2
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 open-clip-torch==4.3.0
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 opencv-python==5.1.0.95
     # via
     #   ultralytics
@@ -183,7 +183,7 @@ protobuf==7.37.1
     #   onnxruntime-gpu
 psutil==7.2.2
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
     #   accelerate
     #   ultralytics
 pyclipper==1.4.0
@@ -191,7 +191,7 @@ pyclipper==1.4.0
     #   rapidocr
 pyyaml==6.0.5
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
     #   accelerate
     #   huggingface-hub
     #   omegaconf
@@ -200,10 +200,10 @@ pyyaml==6.0.5
     #   transformers
 pyzmq==27.3.0
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 rapidocr==3.10.1
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 referencing==0.37.0
     # via
     #   jsonschema
@@ -255,7 +255,7 @@ tokenizers==0.22.2
     #   transformers
 torch==2.8.0
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
     #   accelerate
     #   bitsandbytes
     #   open-clip-torch
@@ -265,7 +265,7 @@ torch==2.8.0
     #   ultralytics-thop
 torchvision==0.23.0
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
     #   open-clip-torch
     #   timm
     #   ultralytics
@@ -277,7 +277,7 @@ tqdm==4.70.2
     #   transformers
 transformers==4.57.3
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 triton==3.4.0
     # via
     #   torch
@@ -294,7 +294,7 @@ typing-extensions==4.16.0
     #   torch
 ultralytics==8.4.250
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)
 ultralytics-platform==0.2.13
     # via
     #   ultralytics
@@ -309,4 +309,4 @@ wcwidth==0.9.6
     #   ftfy
 zxing-cpp==3.2.2
     # via
-    #   frost (pyproject.toml)
+    #   frost-ai (pyproject.toml)

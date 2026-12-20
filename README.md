@@ -16,7 +16,7 @@ A hidden item can look like a missing one. FROST favors leaving uncertain additi
 
 ## Try it on WSL2
 
-You'll need an NVIDIA GPU visible to WSL2, Python 3.12, uv, FFmpeg and curl. Run these commands from the repository root. Hand tracking uses its own Python environment.
+You'll need an NVIDIA GPU visible to WSL2, Python 3.12, uv, FFmpeg and curl. Run these commands from the root of the `frost-ai` repository. Hand tracking uses its own Python environment.
 
 ```sh
 uv venv --python 3.12 .venv
