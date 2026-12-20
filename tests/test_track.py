@@ -23,3 +23,8 @@ class Tracking(unittest.TestCase):
             self.assertEqual(
                 [t["count"] for t in run(dict(segments=items), {})["tracks"]], [4, 4]
             )
+
+            self.assertEqual(
+                [len(t["views"]) for t in run(dict(segments=items), {})["tracks"]],
+                [1, 1],
+            )

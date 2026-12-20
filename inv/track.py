@@ -36,10 +36,23 @@ def run(d, c):
             used.add(hit)
             tr = tracks[hit]
             tr.update(box=o["box"], sig=sig.tolist(), label=o["label"])
-            tr["views"].append(o)
+            tr["views"].append(dict(o, fingerprint=sig.tolist()))
     for tr in tracks:
         tr["count"] = len(tr["views"])
-        tr["views"] = sorted(
+        ranked = sorted(
             tr["views"], key=lambda x: x["detail"] * x["score"], reverse=True
-        )[: c.get("max_views", 5)]
+        )
+        selected = []
+        for v in ranked:
+            if all(
+                np.abs(np.array(v["fingerprint"]) - u["fingerprint"]).mean()
+                >= c.get("view_delta", 4)
+                for u in selected
+            ):
+                selected.append(v)
+            if len(selected) >= c.get("max_views", 5):
+                break
+        for v in selected:
+            v.pop("fingerprint")
+        tr["views"] = selected
     return dict(tracks=tracks)
