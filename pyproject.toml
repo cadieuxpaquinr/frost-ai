@@ -1,5 +1,7 @@
 [project]
-name = "cv-inventory"
+name = "frost"
+description = "FROST — Food Recognition & Object Stock Tracking"
+readme = "README.md"
 version = "0.8.0"
 requires-python = ">=3.12,<3.13"
 license = "AGPL-3.0-only"

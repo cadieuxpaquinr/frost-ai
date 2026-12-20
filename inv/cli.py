@@ -12,7 +12,9 @@ def show(data):
 
 def main():
     os.umask(0o077)
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(
+        prog="./inventory", description="FROST — Food Recognition & Object Stock Tracking"
+    )
     p.add_argument(
         "command",
         choices="hardware start door replay history list name explain nodes catalog retry skip contracts invoke benchmark".split(),
