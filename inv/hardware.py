@@ -1,5 +1,4 @@
 import torch, json, platform, psutil, subprocess, onnxruntime as ort
-from pathlib import Path
 
 torch.manual_seed(42)
 x = torch.randn(1024, 1024, device="cuda")
@@ -20,5 +19,4 @@ info = dict(
     ort=ort.get_available_providers(),
     smi=subprocess.check_output(["nvidia-smi"], text=True),
 )
-Path("hardware.json").write_text(json.dumps(info, indent=2))
-print(info["device"], info["cuda"], info["matmul"])
+print(json.dumps(info, indent=2))

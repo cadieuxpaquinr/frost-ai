@@ -1,0 +1,90 @@
+{
+  "weights/L/open_clip_config.json": {
+    "url": "https://huggingface.co/Marqo/marqo-ecommerce-embeddings-L/resolve/main/open_clip_config.json",
+    "sha256": "1a38e4ec799700285402bf84ce0eae6a7ac91ce1707b491c66f9ac1c92d3eb1d"
+  },
+  "weights/L/open_clip_model.safetensors": {
+    "url": "https://huggingface.co/Marqo/marqo-ecommerce-embeddings-L/resolve/main/open_clip_model.safetensors",
+    "sha256": "a586579224d119f10efb37d893970036654fb83653889953bb612dcbc8adf740"
+  },
+  "weights/ground/added_tokens.json": {
+    "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/main/added_tokens.json",
+    "sha256": "909e96cb32d92ce728a01bc99850cbba26196d74115c17ebeb019275412588f2"
+  },
+  "weights/ground/config.json": {
+    "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/main/config.json",
+    "sha256": "eec82c5ab66e16df12a9a212e68ac011779927c2536cf9078658e35d85f0c67a"
+  },
+  "weights/ground/model.safetensors": {
+    "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/main/model.safetensors",
+    "sha256": "1a2412ef99bd74bcd3c2a246fa1e48581f8889a1300c9051974741314fc042f3"
+  },
+  "weights/ground/preprocessor_config.json": {
+    "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/main/preprocessor_config.json",
+    "sha256": "8454179ba95e2ad22947835aad7b45862a601fc0055ab88bf1ee70892d3aea60"
+  },
+  "weights/ground/special_tokens_map.json": {
+    "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/main/special_tokens_map.json",
+    "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3"
+  },
+  "weights/ground/tokenizer.json": {
+    "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/main/tokenizer.json",
+    "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+  },
+  "weights/ground/tokenizer_config.json": {
+    "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/main/tokenizer_config.json",
+    "sha256": "d40ab645b68211910b9170d22433d43186a6ec8ee6fd10ba170524b25bf4fb56"
+  },
+  "weights/ground/vocab.txt": {
+    "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/main/vocab.txt",
+    "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+  },
+  "weights/sam/config.json": {
+    "url": "https://huggingface.co/facebook/sam2.1-hiera-small/resolve/main/config.json",
+    "sha256": "97ff9f65b76d107acda4247885f0a5555d0048850ae3c5f97183df289aaecde9"
+  },
+  "weights/sam/model.safetensors": {
+    "url": "https://huggingface.co/facebook/sam2.1-hiera-small/resolve/main/model.safetensors",
+    "sha256": "0a4067b11ce1e23d5229203f11c718a823060d15a4b23fa2372a7d4b77cbbc60"
+  },
+  "weights/sam/preprocessor_config.json": {
+    "url": "https://huggingface.co/facebook/sam2.1-hiera-small/resolve/main/preprocessor_config.json",
+    "sha256": "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d"
+  },
+  "weights/sam/processor_config.json": {
+    "url": "https://huggingface.co/facebook/sam2.1-hiera-small/resolve/main/processor_config.json",
+    "sha256": "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d"
+  },
+  "weights/blur/best.pt": {
+    "url": "https://huggingface.co/bradduy/MagikaDocumentFromPixel/resolve/main/best.pt",
+    "sha256": "176d380db877978d8aca986f97b965fa65d2293f909026cf1cdbd96aefd138b4"
+  },
+  "weights/ocr/ch_PP-OCRv5_det_mobile.onnx": {
+    "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
+    "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+  },
+  "weights/ocr/ch_PP-OCRv5_det_server.onnx": {
+    "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx",
+    "sha256": "0f8846b1d4bba223a2a2f9d9b44022fbc22cc019051a602b41a7fda9667e4cad"
+  },
+  "weights/ocr/ch_PP-OCRv5_rec_server.onnx": {
+    "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_server.onnx",
+    "sha256": "e09385400eaaaef34ceff54aeb7c4f0f1fe014c27fa8b9905d4709b65746562a"
+  },
+  "weights/ocr/latin_PP-OCRv5_rec_mobile.onnx": {
+    "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
+    "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"
+  },
+  "weights/interaction/hand_landmarker.task": {
+    "url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+    "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
+  },
+  "weights/interaction/yolo11s-pose.pt": {
+    "url": "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s-pose.pt",
+    "sha256": "1060bda4a27012060eca246f9b2adeea22eabb045a1e58f8d229be29b7ebc2ba"
+  },
+  "canada.parquet": {
+    "url": "https://huggingface.co/datasets/offCanada/openfoodfacts-canada/resolve/2d8f9addc971abe8270357f9b39fd18dafdcaaef/openfoodfacts_canada.parquet",
+    "sha256": "c9f15a52e37f5d5f17914d17c89f1346e27b835bb3727125943e4d0e67495cbd"
+  }
+}

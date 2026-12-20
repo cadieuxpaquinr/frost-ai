@@ -15,7 +15,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument(
         "command",
-        choices="start door replay history list name explain nodes catalog retry skip contracts invoke benchmark".split(),
+        choices="hardware start door replay history list name explain nodes catalog retry skip contracts invoke benchmark".split(),
     )
     p.add_argument("args", nargs="*")
     p.add_argument("--config", default="inventory.yaml")
@@ -32,6 +32,11 @@ def main():
     p.add_argument("--folder", default="gallery")
     p.add_argument("--limit", type=int)
     o = p.parse_args()
+    if o.command == "hardware":
+        import runpy
+
+        runpy.run_module("inv.hardware", run_name="__main__")
+        return
     cfg = yaml.safe_load(Path(o.config).read_text())
     a = o.args
     k = o.command
