@@ -15,7 +15,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument(
         "command",
-        choices="start door replay history list name explain nodes catalog retry contracts invoke".split(),
+        choices="start door replay history list name explain nodes catalog retry contracts invoke benchmark".split(),
     )
     p.add_argument("args", nargs="*")
     p.add_argument("--config", default="inventory.yaml")
@@ -27,6 +27,7 @@ def main():
         "unknown",
     ):
         p.add_argument("--" + flag, action="store_true")
+    p.add_argument("--scenario")
     p.add_argument("--folder", default="gallery")
     p.add_argument("--limit", type=int)
     o = p.parse_args()
@@ -42,6 +43,10 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     Runtime(cfg, root / "nodes").close()
     con = db(root)
+    if k=="benchmark":
+        from inv.scenario import benchmark
+        if not o.scenario:p.error("--scenario required")
+        return show(benchmark(cfg,root,o.scenario))
     if k == "contracts":
         return show(dict(envelope=envelope, nodes=[spec(n) for n in stages]))
     if k == "invoke":
@@ -132,6 +137,10 @@ def main():
     elif k == "catalog":
         from inv.index import index
 
+        if a==["fetch"]:
+            from inv.references import fetch
+            return show({"downloaded":fetch(o.folder,o.limit or 10)})
+        if a!=["index"]:p.error("catalog index or catalog fetch required")
         index(root / "index", c["precision"], o.folder, o.limit)
 
 
