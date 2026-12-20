@@ -1,7 +1,7 @@
 import argparse, json, yaml, os, time, signal
 from pathlib import Path
 from inv.capture import create, write, serve
-from inv.store import db, latest
+from inv.nodes.store import db, latest
 from inv.runtime import Runtime, stages, spec, envelope
 from inv.pipeline import process, lock, pending
 

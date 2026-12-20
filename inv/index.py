@@ -1,6 +1,6 @@
 import cv2, duckdb, json, hashlib, numpy as np, sqlite3
 from pathlib import Path
-from inv.visual import build
+from inv.nodes.visual import build
 
 
 def index(root, mode, folder, limit=None):

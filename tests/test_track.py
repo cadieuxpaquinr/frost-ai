@@ -1,5 +1,5 @@
 import cv2, numpy as np, tempfile, unittest
-from inv.track import run
+from inv.nodes.track import run
 
 
 class Tracking(unittest.TestCase):

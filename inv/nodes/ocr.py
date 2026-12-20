@@ -1,17 +1,14 @@
+import cv2
 from pathlib import Path
-import torch
-from PIL import Image
+import torch  # Preload CUDA libraries before ONNX Runtime.
 
 
-def reader(name, use):
+def reader(name):
     import onnxruntime as ort
 
     ort.preload_dlls()
     from rapidocr import RapidOCR, ModelType, LangRec, OCRVersion
 
-    original = name == "mobile736"
-    if original:
-        name = "mobile"
     params = {
         "Global.use_cls": False,
         "Det.limit_type": "max",
@@ -19,17 +16,11 @@ def reader(name, use):
         "EngineConfig.onnxruntime.intra_op_num_threads": 2,
         "EngineConfig.onnxruntime.inter_op_num_threads": 1,
         "EngineConfig.onnxruntime.use_cuda": True,
-        "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search": "HEURISTIC"
-        if original
-        else "DEFAULT",
+        "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search": "DEFAULT",
         "Rec.lang_type": LangRec.LATIN if name == "mobile" else LangRec.CH,
     }
-    if original:
-        for key in list(params):
-            if key.startswith("Det.limit") or key.endswith("num_threads"):
-                params.pop(key)
     for t in ["Rec", "Det"]:
-        params[t + ".model_path"] = use(
+        params[t + ".model_path"] = str(
             next(
                 Path("weights/ocr").glob("*_" + t.lower() + "_" + name + ".onnx")
             ).resolve()
@@ -48,3 +39,25 @@ def reader(name, use):
         return " ".join(out.txts or [])
 
     return run
+
+
+def run(d, c):
+
+    model = None
+    out = []
+    for tr, m in zip(d["tracks"], d["matches"], strict=True):
+        texts = []
+        if len(m) > 1 and (
+            m[0]["score"] - m[1]["score"] < c.get("ocr_gap", 0.08)
+            or m[0]["score"] < 0.72
+            or c.get("always_ocr")
+        ):
+            if model is None:
+                name = c.get("reader", "server")
+                if name not in ("server", "mobile"):
+                    raise ValueError("unsupported OCR")
+                model = reader(name)
+            for v in tr["views"]:
+                texts.append(model(cv2.imread(v["crop"])))
+        out.append(texts)
+    return dict(texts=out)

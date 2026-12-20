@@ -1,5 +1,5 @@
-import torch, cv2 as cv, numpy as np, torchvision as tv, csv, sys
-from pathlib import Path
+import torch, cv2 as cv, numpy as np, torchvision as tv
+
 from PIL import Image
 
 torch.set_grad_enabled(False)
@@ -24,5 +24,3 @@ def prob(x):
         extra = (edge - edge.mean()) / edge.std().clamp(min=1e-6)
         scores.append(m(torch.cat((norm, extra), 1)).softmax(1)[0, 1])
     return float(torch.stack(scores).mean())
-
-

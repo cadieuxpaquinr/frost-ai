@@ -1,5 +1,5 @@
 import tempfile, unittest, cv2, numpy as np
-from inv.sample import run
+from inv.nodes.sample import run
 
 
 class Sampling(unittest.TestCase):

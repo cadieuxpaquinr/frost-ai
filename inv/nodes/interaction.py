@@ -1,10 +1,7 @@
 import cv2 as cv
 
 
-def scan(d, c, kind):
-    from reach import build
-
-    model = build(kind)
+def scan(d, c, kind, model):
     res = []
     for f in d["frames"]:
         x = cv.imread(f["path"])

@@ -7,7 +7,7 @@ def run(d, c):
         x = cv.imread(f["path"])
         a = cv.resize(cv.cvtColor(x, cv.COLOR_BGR2GRAY), (200, 120))
         if c.get("magika", True):
-            from frame_quality import prob
+            from inv.nodes.blur import prob
 
             blur = prob(x)
         else:

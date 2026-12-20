@@ -1,5 +1,5 @@
 import unittest
-from inv.fusion import run
+from inv.nodes.fusion import run
 
 
 class Fusion(unittest.TestCase):

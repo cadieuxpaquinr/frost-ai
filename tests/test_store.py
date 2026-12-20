@@ -1,6 +1,6 @@
 import unittest, tempfile
 from pathlib import Path
-from inv.store import db, commit, latest
+from inv.nodes.store import db, commit, latest
 
 
 class Persistence(unittest.TestCase):

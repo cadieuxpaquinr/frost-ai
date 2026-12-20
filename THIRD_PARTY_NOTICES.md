@@ -4,7 +4,7 @@ The project's original source is licensed under [AGPL-3.0-only](LICENSE). Third-
 
 ## Materials in the repository
 
-- [frame_quality.py](frame_quality.py) implements the frequency-assisted blur detector from [MagikaDocumentFromPixel](https://github.com/bradduy/MagikaDocumentFromPixel). See the [upstream MIT copyright and permission notice](LICENSES/MagikaDocumentFromPixel.txt).
+- [inv/nodes/blur.py](inv/nodes/blur.py) implements the frequency-assisted blur detector from [MagikaDocumentFromPixel](https://github.com/bradduy/MagikaDocumentFromPixel). See the [upstream MIT copyright and permission notice](LICENSES/MagikaDocumentFromPixel.txt).
 
 ## External software
 

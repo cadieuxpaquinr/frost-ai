@@ -1,7 +1,7 @@
 """Deterministic, side-effect free session reducer."""
 
 from copy import deepcopy
-from inv.track import iou
+from inv.nodes.track import iou
 import uuid
 
 

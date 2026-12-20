@@ -1,7 +1,7 @@
 import time, traceback, shutil, json, fcntl
 from pathlib import Path
 from inv.runtime import Runtime, stages
-from inv.store import latest, db
+from inv.nodes.store import latest, db
 
 
 def analyze(cfg, root, job, files, final):

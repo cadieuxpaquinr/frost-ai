@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml, time, subprocess, tempfile
 from inv.capture import create
 from inv.pipeline import process, lock, pending
-from inv.store import db, latest
+from inv.nodes.store import db, latest
 
 
 def benchmark(cfg, root, path):

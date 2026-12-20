@@ -11,7 +11,7 @@ while True:
             s.send_json(spec(k))
             continue
         check(m, k, "input")
-        fn = getattr(importlib.import_module("inv." + k), "run")
+        fn = getattr(importlib.import_module("inv.nodes." + k), "run")
         r = fn(m["payload"], m["config"])
         ans = dict(
             m,

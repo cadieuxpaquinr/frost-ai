@@ -1,5 +1,5 @@
 import unittest
-from inv.select import run
+from inv.nodes.select import run
 
 
 class Selection(unittest.TestCase):
