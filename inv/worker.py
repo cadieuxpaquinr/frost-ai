@@ -1,0 +1,29 @@
+import sys, traceback, time, zmq, importlib
+from inv.runtime import check, spec, uid
+
+k, endpoint = sys.argv[1:]
+s = zmq.Context.instance().socket(zmq.REP)
+s.bind(endpoint)
+while True:
+    m = s.recv_json()
+    try:
+        if m.get("op") == "describe":
+            s.send_json(spec(k))
+            continue
+        check(m, k, "input")
+        fn = getattr(importlib.import_module("inv." + k), "run")
+        r = fn(m["payload"], m["config"])
+        ans = dict(
+            m,
+            id=uid(),
+            producer=k,
+            parent=m["id"],
+            schema=k + ".output",
+            payload=r,
+            timestamp=time.time(),
+        )
+        check(ans, k, "output")
+        s.send_json(ans)
+    except Exception as e:
+        traceback.print_exc()
+        s.send_json({"error": str(e)})
