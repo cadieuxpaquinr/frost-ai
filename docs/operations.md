@@ -1,6 +1,6 @@
 # Single-camera inventory prototype
 
-Run commands from this project directory. The existing WSL workspace contains both virtual environments and model caches. Use a separate storage ID per camera setup. The default live device is /dev/video0, which was absent during testing. Set source in a private copy of inventory.yaml to an RTSP URL, Linux device or FFmpeg-supported source. Do not commit secrets.
+Run commands from this project directory. Follow the [setup guide](../README.md) first. Use a separate storage ID per camera setup. The default live device is /dev/video0, which was absent during testing. Set source in a private copy of inventory.yaml to an RTSP URL, Linux device or FFmpeg-supported source. Do not commit secrets.
 
 ```bash
 cp inventory.yaml kitchen.local.yaml
@@ -36,24 +36,34 @@ Each confirmed instance contributes one unit. An unknown container can be named.
 
 ## Catalog
 
-The supplied fridge gallery has 369 product references. To build a separate offline index from local CODE.jpg or CODE-view.jpg images, use the following commands. Fetch is optional and downloads up to ten additional Canadian references per call by default.
+For a private catalog, put JPEG references in `gallery/` using `CODE.jpg` or `CODE-view.jpg`. Use a distinct view suffix for each photograph. Supply `gallery/metadata.json` with string codes and three strings per item in brand, name and quantity order. Use an empty string for any missing field. Keep leading zeros.
 
-```sh
+```json
+{"0012345678901": ["Example", "Lait entier", "1 L"]}
+```
+
+For Canadian products, download the optional metadata and fetch a small batch of reference photos. Local metadata overrides the Canadian record for the same code. The fetcher skips existing files.
+
+```bash
+.venv/bin/python tools/assets.py --only canada
 ./inventory catalog fetch --folder gallery --limit 10
+```
+
+Build the index after adding references. Images without matching metadata are skipped.
+
+```bash
 ./inventory catalog index --folder gallery --resume
 ```
 
-Use the same --config for both commands. Set settings.gallery to state/STORAGE/index to activate the generated NPZ. Build each precision separately. Cached vectors are keyed by image content, code and precision. Clear the cache when changing encoder weights. Metadata comes from catalog.json and canada.parquet. Existing benchmark scripts have separate dependencies on their original galleries.
+Use the same `--config` for indexing and recognition. By default the index lives in `state/STORAGE/index`. Set `settings.gallery` to share an index between storage IDs. Build each precision separately. Cached vectors are keyed by image content, code and precision. Clear `features.db` when changing encoder weights. A limited index replaces the active index, so use a separate storage ID for trials.
 
-## Architecture decision 001 — independent processes
+## Worker protocol
 
 The supervisor invokes one worker at a time over local ZeroMQ IPC with UTF-8 JSON, version 1. The worker binds a REP socket on the last command-line argument. The supervisor connects a REQ socket and sends `{"op":"describe"}`. Reply with the matching manifest from `./inventory contracts`. For each request return a new envelope with output schema NODE.output, a new id, parent set to request id, the same session, camera, storage and correlation, producer, model, timestamp and validated payload. Errors return an object with an error string. Frame references are workspace-local paths valid for the processing pass. Coordinates are original image pixels in left, top, right, bottom order. Time within a video is in seconds. Envelope timestamps use Unix seconds.
 
 Override nodes.NAME.command with an argv array. See tests/sim.yaml and tests/detector.py. The topology is fixed for this prototype. Use `./inventory invoke NAME payload.json` to exercise an isolated worker. Preflight checks replacement contracts. Worker exits and timeouts retry once. GPU processes release their models after each stage. Use `./inventory nodes restart NAME` during execution to interrupt a built-in worker and exercise recovery. The capture service, queue scheduler and CLI are control-plane processes and use local files and SQLite. No remote service is needed.
 
 ## Reproduction
-
-Use Python 3.12, FFmpeg, the existing resolved.txt plus runtime.txt in .venv, and hands-requirements.txt plus pyzmq and jsonschema in .hands. The Git repository intentionally excludes personal data and weights. Restore the private gallery, Marqo, PP-OCRv5, Grounding DINO, blur and interaction weights described in the setup documentation. The additional SAM weights are facebook/sam2.1-hiera-small under weights/sam with config.json, processor_config.json, preprocessor_config.json and model.safetensors. The image adapter loads the image components of the video checkpoint. Verify upstream licenses before distributing weights.
 
 Run `bash tests/replay.sh` for an isolated five-session deterministic test. The fixture replaces detection and visual retrieval and does not measure recognition accuracy. For real timed scenarios use `./inventory benchmark --scenario tests/scenario.yaml --config tests/sim.yaml` with source paths and times adjusted for the desired input. Use a real model config instead of tests/sim.yaml when evaluating real imagery. Expected SKU counts are optional and codes must be quoted. Scenario runs update their configured inventory.
 

@@ -7,6 +7,7 @@ Run tests from the workspace root.
 ```sh
 .venv/bin/python -m unittest discover -s tests
 bash tests/replay.sh
+bash tests/live.sh
 ```
 
 Use an isolated storage ID for each experiment. Compare model changes against the same videos and catalog revision. Report visual evidence separately from human labels.
