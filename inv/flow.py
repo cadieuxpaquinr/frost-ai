@@ -177,6 +177,13 @@ class Flow:
             for k in ("segment", "track", *self.downstream)
         }
 
+    def prepare(self):
+        # The remote service already owns the GPU weights. Start only
+        # built-in CPU clients while the first RTSP segment is being sealed.
+        if "ocr" in self.owner.cfg["settings"].get("keep_warm", []):
+            lane = self.lanes["ocr"]
+            lane.queue.submit(lane.runtime.start, "ocr", True).result()
+
     def close(self):
         for lane in [*self.detectors, *self.lanes.values()]:
             lane.close()

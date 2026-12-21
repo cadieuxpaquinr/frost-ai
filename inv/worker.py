@@ -4,6 +4,17 @@ from inv.runtime import check, spec, uid
 
 
 def preload(name, settings):
+    if name == "hands":
+        from inv.nodes.hands import build
+
+        build()
+        return
+    if settings.get("triton"):
+        # Import the CPU runtime ahead of the first crop. Each OCR slot still
+        # creates its own engine on its owning thread.
+        if name == "ocr" and settings["ocr_backend"] == "cpu":
+            import rapidocr
+        return
     module = importlib.import_module("inv.nodes." + name)
 
     def load(c):
