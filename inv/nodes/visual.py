@@ -168,7 +168,10 @@ def run(d, c):
                 info = bank[2].get(code)
                 telemetry.lookup("catalog", hits=int(bool(info)))
             if info:
-                matches.append([dict(code=code, score=None, meta=info[:3])])
+                hit = dict(code=code, score=None, meta=info[:3])
+                if telemetry.folder:
+                    hit["source"] = "Inventory history" if prior.get(code) else "Catalog"
+                matches.append([hit])
                 continue
         matches.append(None)
         todo.append((i, track))

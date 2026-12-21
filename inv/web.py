@@ -246,6 +246,19 @@ def handler(
                         "source", ["auto"]
                     )[0]
                     return self.respond(dashboard.status(source))
+                if path == "/api/trace":
+                    args = parse_qs(urlsplit(self.path).query)
+                    try:
+                        data = dashboard.trace_data(
+                            args["run"][0],
+                            max(0, int(args.get("offset", ["0"])[0])),
+                            args.get("image", [None])[0],
+                        )
+                        if data is not None:
+                            return self.respond(data)
+                    except (ValueError, KeyError, OSError, sqlite3.Error):
+                        pass
+                    return self.respond({"error": "Trace unavailable"}, status=404)
                 if path == "/api/videos":
                     return self.respond(list(dashboard.videos()))
                 if path.startswith("/api/image/"):

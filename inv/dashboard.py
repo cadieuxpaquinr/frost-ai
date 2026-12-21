@@ -14,6 +14,7 @@ import time
 import uuid
 from collections import deque
 from urllib.parse import unquote
+from inv.inspection import Trace
 
 EXTENSIONS = {".mov", ".mp4", ".mkv", ".webm"}
 
@@ -142,6 +143,7 @@ class Stage:
 class Timeline:
     def __init__(self, folder):
         self.folder = folder
+        self.trace = Trace()
         try:
             self.offset = int((folder / "offset").read_text())
         except FileNotFoundError:
@@ -169,7 +171,12 @@ class Timeline:
 
     def apply(self, e):
         kind = e["event"]
+        if kind in ("clip", "phase", "complete") and self.start is not None:
+            self.trace.markers.append(
+                dict(kind=kind, name=e.get("name"), at=(e["time"] - self.start) * 1000)
+            )
         if "stage" in e:
+            self.trace.stage(e, self.start)
             if e["stage"] not in self.stages:
                 self.stages[e["stage"]] = Stage(1, self.start)
             stage = self.stages[e["stage"]]
@@ -201,7 +208,10 @@ class Timeline:
             if e["name"] == "Draining":
                 self.closed = e["time"]
         elif kind == "preview":
-            self.info["preview"] = dict(e, name=self.info["name"])
+            preview = dict(e, name=self.info["name"])
+            if "details" in preview:
+                self.trace.details[e["image"]] = preview.pop("details")
+            self.info["preview"] = preview
         elif kind == "complete":
             if self.closed is not None:
                 self.post_close += e["time"] - self.closed
@@ -209,6 +219,12 @@ class Timeline:
             preview = self.info.get("preview")
             if preview and preview["name"] == self.info["name"] and preview["final"]:
                 self.info["clips"].append(preview)
+                if "session" in e:
+                    self.trace.sessions[preview["image"]] = (
+                        self.info["scenario"],
+                        e["session"],
+                        preview["boxes"],
+                    )
         elif kind in ("error", "end"):
             self.end = e["time"]
             self.info.update(
@@ -392,11 +408,21 @@ class Dashboard:
                 running = True
             return self.timeline.status(self.limit, running)
 
+    def trace_data(self, run, offset=0, image=None):
+        with self.lock:
+            for timeline in (self.timeline, *self.live.values()):
+                if timeline and timeline.folder.name == run:
+                    if image:
+                        return timeline.trace.inspect(timeline.folder, image)
+                    return timeline.trace.page(offset)
+
     def image(self, key):
         if re.fullmatch("[a-f0-9]{32}", key):
             for timeline in (self.timeline, *self.live.values()):
                 if timeline:
                     try:
+                        if key in timeline.trace.images:
+                            return timeline.trace.images[key].read_bytes()
                         folder = timeline.folder
                         if (folder / "images").is_symlink():
                             folder = folder / "images"

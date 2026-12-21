@@ -95,13 +95,22 @@ def serial(stage, source, fn, *args):
 def preview(view, items, final=False):
     if not folder:
         return
+    from inv.inspection import describe
+
     boxes = []
+    details = []
+
+    def thumbnail(path):
+        if path and Path(path).is_file():
+            return image(path, 256)
+
     for x in items:
         if final and x["state"] not in ("present", "unknown_present"):
             continue
         rect = x.get("bbox") or [
             p / s for p, s in zip(x["box"], [view["width"], view["height"]] * 2)
         ]
+        details.append(describe(x, thumbnail))
         boxes.append(
             dict(
                 box=rect,
@@ -116,6 +125,7 @@ def preview(view, items, final=False):
         "preview",
         image=image(view["path"], 1440),
         boxes=boxes,
+        details=details,
         final=final,
         at=view["time"],
     )
