@@ -150,7 +150,9 @@ class Server:
                 with self.guard:
                     self.room()
                     if digest in self.digests:
-                        return self.lookup(self.digests[digest])
+                        previous = self.lookup(self.digests[digest])
+                        if previous["state"] != "failed":
+                            return previous
                     job = self.new()
                     tmp.replace(job / "source.video")
                     row = self.enqueue(job, "file", digest=digest)
@@ -255,7 +257,7 @@ class Server:
 
     def cleanup(self, job, state):
         (job / "done").touch()
-        if state == "complete":
+        if state in ("complete", "review"):
             (job / "source.video").unlink(missing_ok=True)
             for f in job.glob("*.mkv"):
                 f.unlink()

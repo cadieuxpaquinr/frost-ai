@@ -20,6 +20,10 @@ class Options:
     @classmethod
     def read(cls, cfg):
         data = cfg.get("server", {})
+        if not isinstance(data, dict) or any(
+            not isinstance(data.get(key, {}), dict) for key in ("push", "control")
+        ):
+            raise ValueError("server, server.push and server.control must be mappings")
         values = {}
         for key, default in vars(cls()).items():
             section, _, field = key.partition("_")

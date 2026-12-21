@@ -28,7 +28,7 @@ Upload one door cycle from [Inventory](http://127.0.0.1:22330/) or run these com
 ./inventory status SESSION_ID
 ```
 
-Use MOV, MP4, MKV or WebM. The server checks the file header and probes the video stream. It accepts one upload at a time, up to 1024 MiB by default. Submitting identical bytes returns the original session ID. Accepted files replay over local RTSP. Each changes the real inventory. The [development dashboard](http://127.0.0.1:22331/) keeps its own test inventory.
+Use MOV, MP4, MKV or WebM. The server checks the file header and probes the video stream. It accepts one upload at a time, up to 1024 MiB by default. Submitting identical bytes returns the original session ID unless the session failed without applying inventory changes. Accepted files replay over local RTSP. Each changes the real inventory. The [development dashboard](http://127.0.0.1:22331/) keeps its own test inventory.
 
 ## Pull
 
@@ -67,7 +67,7 @@ HTTP and RTSP have no authentication or encryption. Keep listeners on loopback o
 
 HTTP 202 acknowledges submission. HTTP 409 indicates a conflicting action or unavailable capacity. The queue limit counts waiting sessions. Capture can continue while earlier sessions finish. Analysis follows arrival order and can begin before close.
 
-On restart, use the same state directory. FROST resumes queued jobs and skips finalized inventory writes. An interrupted file can replay from its saved copy. Failed processing retries once by default. If provisional evidence exists, FROST applies it as `review` and rechecks uncertain changes on the next clear session. Without usable evidence the job becomes `failed`. Later sessions can proceed. Look under `STATE/STORAGE/queue/ID/` for capture and error logs. Successful sessions discard recordings and keep selected evidence. Check disk usage after failures. Protect the state directory and camera credentials.
+On restart, use the same state directory. FROST resumes queued jobs and skips finalized inventory writes. An interrupted file can replay from its saved copy. Failed processing retries once by default. If provisional evidence exists, FROST applies it as `review` and rechecks uncertain changes on the next clear session. Without usable evidence the job becomes `failed`. Later sessions can proceed. Look under `STATE/STORAGE/queue/ID/` for capture and error logs. Completed sessions, including those awaiting review, discard recordings and keep selected evidence. Check disk usage after failures. Protect the state directory and camera credentials.
 
 ## Optional systemd user service
 

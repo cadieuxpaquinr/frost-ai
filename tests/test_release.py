@@ -39,6 +39,30 @@ class ReleaseTests(TestCase):
         with self.assertRaises(ValueError):
             Options.read({"server": {"input": "unknown"}})
 
+        for bad in (None, {"control": 1}, {"push": "url"}):
+            with self.assertRaises(ValueError):
+                Options.read({"server": bad})
+
+    def test_resubmit_only_after_failure_without_inventory(self):
+        from contextlib import contextmanager
+
+        @contextmanager
+        def validated(*args):
+            tmp = self.root / "staged"
+            tmp.write_bytes(b"video")
+            yield tmp, None
+
+        with patch("inv.release.validated_upload", validated):
+            first = self.s.upload("a.mov", 5, None)
+            self.s.update(self.s.waiting.popleft(), state="failed")
+            second = self.s.upload("a.mov", 5, None)
+            self.assertNotEqual(first["id"], second["id"])
+            job = self.s.waiting.popleft()
+            self.s.update(job, state="review")
+            self.s.cleanup(job, "review")
+            self.assertFalse((job / "source.video").exists())
+            self.assertEqual(self.s.upload("b.mov", 5, None)["id"], second["id"])
+
     def test_queue(self):
         with self.assertRaises(Conflict):
             self.s.door("open")
