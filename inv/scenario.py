@@ -3,6 +3,7 @@
 from pathlib import Path
 import yaml, time, json
 from inv.capture import replay
+from inv.evaluation import compare, expected_counts
 from inv.pipeline import process, lock, pending
 from inv.nodes.store import db, latest
 
@@ -13,7 +14,8 @@ def benchmark(cfg, root, path):
         raise ValueError("finish earlier jobs first")
     scenario = yaml.safe_load(Path(path).read_text())
     results = []
-    for s in scenario["sessions"]:
+    cases = [(s, expected_counts(s)) for s in scenario["sessions"]]
+    for s, expected in cases:
         start = float(s.get("open", 0))
         duration = float(s["close"]) - start if "close" in s else None
         if start < 0 or (duration is not None and duration <= 0):
@@ -28,19 +30,13 @@ def benchmark(cfg, root, path):
         con = db(root)
         data = latest(con)
         con.close()
-        from collections import Counter
-
-        actual = Counter(x["sku"] for x in data["inventory"] if x["state"] == "present")
-        row = dict(
+        row = compare(data, expected)
+        row.update(
             session=job.name,
-            status=data["status"],
+            source=src.name,
             capture_seconds=t - t0,
             recording=json.loads((job / "recording.json").read_text()),
             seconds=time.monotonic() - t,
-            counts=actual,
         )
-        if "expected" in s:
-            expected = Counter(s["expected"])
-            row.update(extra=actual - expected, missing=expected - actual)
         results.append(row)
     return results
