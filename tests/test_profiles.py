@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from inv.profiles import load
@@ -10,6 +11,7 @@ class Profiles(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.config = Path(tmp.name) / "unregistered.yaml"
+        self.enterContext(patch("inv.master.MASTER", Path(tmp.name) / "config.yaml"))
 
     def test_compatibility(self):
         self.assertEqual(load(), load(config="inventory.yaml"))
@@ -18,8 +20,6 @@ class Profiles(unittest.TestCase):
         self.assertEqual(load("fast")["settings"]["sampling"], "adaptive")
 
     def test_balanced_triton(self):
-        from unittest.mock import patch
-
         with patch("platform.machine", return_value="x86_64"):
             cfg = load("triton")
             self.assertTrue(cfg["settings"]["low_memory"])
@@ -58,7 +58,6 @@ class Profiles(unittest.TestCase):
                 load("fast", self.config)
 
     def test_platform_ocr_defaults(self):
-        from unittest.mock import patch
         from inv.backend import execute
 
         for arch in ("x86_64", "AMD64", "aarch64"):
@@ -96,7 +95,6 @@ class Profiles(unittest.TestCase):
                         self.assertEqual(c["ocr_workers"], 2)
 
     def test_x64_overrides(self):
-        from unittest.mock import patch
         import os
 
         with patch("platform.machine", return_value="x86_64"):
@@ -121,7 +119,6 @@ class Profiles(unittest.TestCase):
                 )
 
     def test_catalog_env_overrides(self):
-        from unittest.mock import patch
 
         env = dict(
             FROST_GALLERY="/tmp/custom",
@@ -157,7 +154,6 @@ class Profiles(unittest.TestCase):
                 load("fast")
 
     def test_spatial_controls(self):
-        from unittest.mock import patch
 
         env = dict(
             FROST_SPATIAL_TRACKING="1",
