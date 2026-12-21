@@ -82,3 +82,40 @@ class Readers(unittest.TestCase):
         self.assertFalse(cfg["compact_ctc"])
         self.assertEqual(cfg["models"]["ocr_det"], "frost_ocr_v6_tiny_det")
         self.assertEqual(cfg["models"]["ocr_rec"], settings()["models"]["ocr_rec"])
+
+    def test_cpu_slots_have_private_engines_and_ordered_results(self):
+        import threading
+        from unittest.mock import patch
+        from inv.nodes.ocr import run, cpu_pool
+
+        self.addCleanup(cpu_pool.cache_clear)
+        barrier = threading.Barrier(2)
+
+        def build(name, device):
+            self.assertEqual((name, device), ("v6-tiny", "cpu"))
+            owner = threading.get_ident()
+
+            def infer(x):
+                self.assertEqual(owner, threading.get_ident())
+                barrier.wait(timeout=3)
+                return x.upper()
+
+            return infer
+
+        cfg = dict(
+            reader="v6-tiny",
+            triton={"queue_depth": 1},
+            ocr_backend="cpu",
+            ocr_workers=2,
+            always_ocr=True,
+        )
+        d = dict(
+            tracks=[dict(views=[dict(crop=k) for k in "abcd"])],
+            matches=[[dict(score=0.5), dict(score=0.4)]],
+        )
+        with (
+            patch("inv.nodes.ocr.build", side_effect=build) as factory,
+            patch("inv.nodes.ocr.cv2.imread", side_effect=str),
+        ):
+            self.assertEqual(run(d, cfg)["texts"], [list("ABCD")])
+            self.assertEqual(factory.call_count, 2)
