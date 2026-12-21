@@ -56,26 +56,34 @@ def reader(name, device):
 
 def run(d, c):
 
-    model = None
-    out = []
-    for tr, m in zip(d["tracks"], d["matches"], strict=True):
-        texts = []
+    out = [[] for _ in d["tracks"]]
+    jobs = []
+    for i, (tr, m) in enumerate(zip(d["tracks"], d["matches"], strict=True)):
         if len(m) > 1 and (
             m[0]["score"] - m[1]["score"] < c.get("ocr_gap", 0.08)
             or m[0]["score"] < 0.72
             or c.get("always_ocr")
         ):
-            if model is None:
-                name = c.get("reader", "server")
-                if name not in ("server", "mobile"):
-                    raise ValueError("unsupported OCR")
-                if c.get("triton"):
-                    from inv.triton_ocr import reader as remote_reader
+            jobs.extend((i, v["crop"]) for v in tr["views"])
+    if not jobs:
+        return dict(texts=out)
 
-                    model = remote_reader(json.dumps(c["triton"], sort_keys=True))
-                else:
-                    model = reader(name, c["device"])
-            for v in tr["views"]:
-                texts.append(model(cv2.imread(v["crop"])))
-        out.append(texts)
+    name = c.get("reader", "server")
+    if name not in ("server", "mobile"):
+        raise ValueError("unsupported OCR")
+    if c.get("triton"):
+        from inv.triton_ocr import reader as remote_reader
+        from inv.slots import stage
+
+        model = remote_reader(json.dumps(c["triton"], sort_keys=True))
+        dispatch = stage(c["triton"], "crop").map
+    else:
+        model = reader(name, c["device"])
+        dispatch = map
+
+    def read(job):
+        return model(cv2.imread(job[1]))
+
+    for (i, _), text in zip(jobs, dispatch(read, jobs), strict=True):
+        out[i].append(text)
     return dict(texts=out)
