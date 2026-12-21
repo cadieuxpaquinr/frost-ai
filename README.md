@@ -14,19 +14,23 @@ You can replay a video or connect a live camera. Everything runs locally, with n
 
 A hidden item can look like a missing one. FROST favors leaving uncertain additions pending, and you can review them separately.
 
-## Try it on WSL2
+## Install on Linux or WSL2
 
-You'll need an NVIDIA GPU visible to WSL2, Python 3.12, uv, FFmpeg and curl. Run these commands from the root of the `frost-ai` repository. Hand tracking uses its own Python environment.
+| Machine | Default inference | Installer profile |
+|---|---|---|
+| x86-64 Linux or WSL2 with NVIDIA | CUDA, Marqo L FP16 or optional INT8 | `x86_64-cuda` |
+| ARM64 Linux (Ubuntu 24.04) | CPU, Marqo L FP32 | `arm64-cpu` |
+| Jetson Orin with JetPack 7.2.x | CUDA preferred, Marqo L FP16 | `jetson` (experimental) |
+
+Install uv, FFmpeg and curl. On Ubuntu, install `libportaudio2` for MediaPipe. Run the installer from the repository root. It selects the profile, creates two Python 3.12 environments and runs a device check.
 
 ```sh
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -r requirements/main.txt
-uv venv --python 3.12 .hands
-uv pip install --python .hands/bin/python -r requirements/hands.txt
-./inventory hardware
+./install.sh
 ```
 
-The hardware check runs a calculation on the GPU and reports the device and CUDA version. To try the inventory logic before downloading models, run `bash tests/replay.sh`. It simulates five sessions with a test product.
+Use `./inventory hardware` to repeat the check. On Jetson, read the [camera setup and hardware validation guide](docs/arm64.md) before connecting a CSI camera. CUDA failures produce warnings and trigger CPU retries by default. For visual retrieval on CPU, build an FP32 catalog as described in the guide.
+
+To try the inventory logic before downloading models, run `bash tests/replay.sh`. It simulates five sessions with a test product.
 
 ### Download the models
 
@@ -63,7 +67,7 @@ Choose a clip that starts and ends with a clear view of the shelves. Replace the
 
 ## Use a live camera
 
-FROST accepts an RTSP stream or a Linux video device. While the door is open, you can inspect provisional changes. After it closes, FROST processes the full recording and saves the final inventory. It discards successfully processed live recordings and keeps selected crops and event history. Replay files stay untouched.
+FROST accepts an RTSP stream, a Linux video device or a Jetson CSI camera. While the door is open, you can inspect provisional changes. After it closes, FROST processes the full recording and saves the final inventory. It discards successfully processed live recordings and keeps selected crops and event history. Replay files stay untouched.
 
 Follow the [live camera guide](docs/operations.md) to configure a source and simulate door events. Keep camera credentials in an ignored `*.local.yaml` file and protect the private `state/` directory.
 
