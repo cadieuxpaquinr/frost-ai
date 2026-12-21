@@ -15,6 +15,25 @@ MODELS = dict(
 )
 
 
+def concurrency(c):
+    slots = c.get("slots", {})
+    if not isinstance(slots, dict) or set(slots) - MODELS.keys():
+        raise ValueError("Expected Triton slots for detect, visual, ocr_det or ocr_rec")
+
+    def value(key, default):
+        env = "FROST_TRITON_" + key.upper()
+        v = os.getenv(env)
+        n = int(v) if v is not None else default
+        if type(n) is not int or n < 1:
+            raise ValueError(f"{key} must be a positive integer")
+        return n
+
+    return {
+        "slots": {k: value(k + "_slots", slots.get(k, 1)) for k in MODELS},
+        "queue_depth": value("queue_depth", c.get("queue_depth", 8)),
+    }
+
+
 def settings():
     url = urlsplit(os.getenv("FROST_TRITON_URL", "http://127.0.0.1:18000"))
     if (

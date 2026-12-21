@@ -69,7 +69,7 @@ def load(profile=None, config=None):
     if c.get("inference", "local") not in ("local", "triton"):
         raise ValueError("inference must be local or triton")
     if c.get("inference") == "triton":
-        from inv.triton import settings
+        from inv.triton import settings, concurrency
 
         if c.get("preload") or any(
             c.get(k, True) for k in ("arms", "pose", "segmentation", "magika")
@@ -79,7 +79,7 @@ def load(profile=None, config=None):
             )
         if c.get("reader") != "mobile" or c.get("precision", "auto") != "auto":
             raise ValueError("Triton uses mobile OCR and automatic precision")
-        c["triton"] = settings()
+        c["triton"] = dict(settings(), **concurrency(c))
         for field in ("source", "storage", "state", "camera"):
             cfg[field] = os.getenv("FROST_" + field.upper(), cfg[field])
         if os.getenv("FROST_GALLERY"):
