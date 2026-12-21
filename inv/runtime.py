@@ -194,7 +194,13 @@ class Runtime:
             # Concurrent tools each process only one frame or a few crops.
             env.setdefault("OPENCV_FOR_THREADS_NUM", "2")
             env.setdefault("OPENBLAS_NUM_THREADS", "1")
-        if self.cfg.get("settings", {}).get("triton"):
+        settings = self.cfg.get("settings", {})
+        gpu_decode = (
+            k == "sample"
+            and "command" not in n
+            and settings.get("decoder", "cpu") != "cpu"
+        )
+        if settings.get("triton") and not gpu_decode:
             env["CUDA_VISIBLE_DEVICES"] = ""
         with (self.root / (k + ".log")).open("a") as output:
             p = subprocess.Popen(

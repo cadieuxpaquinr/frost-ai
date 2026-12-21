@@ -239,7 +239,11 @@ function render(s,page) {
       const unit=decoding?"batch":"frame";
       row.title=decoding?"Decoder reads between sampled frames. Rates and P95 are per batch.":"Selected frames saved for analysis. Rates and P95 are per frame.";
       text(find(".slotsLabel"),stage.frames+" "+(decoding?"decoded":"saved"));
-      if(decoding)find(".slotsLabel").title=stage.count+" batches";
+      if(decoding){
+        find(".slotsLabel").title=stage.count+" batches";
+        const backend=stage.slots[0]?.backend;
+        text(find("h2"),backend?"Decoding · "+backend.toUpperCase():"Decoding");
+      }
       text(find(".queueLabel"),"Total work");
       text(find(".queue"),(stage.work_ms/1000).toFixed(2)+" s");
       find(".rates").title="Live and mean "+(decoding?"batches":"frames")+" per second · P95 per "+unit;

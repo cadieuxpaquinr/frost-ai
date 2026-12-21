@@ -69,6 +69,7 @@ development:
 #   precision: auto
 #   allow_cpu_fallback: true
 #   sampling: fixed             # adaptive or fixed
+#   decoder: cpu                # FROST_DECODER, cpu, auto or nvdec (adaptive sampling)
 #   sample_hz: 4
 #   probe_hz: 12
 #   min_edge: 80

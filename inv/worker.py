@@ -59,7 +59,7 @@ while os.getppid() == parent:
                 backend = "skipped"
         else:
             r = fn(m["payload"], m["config"])
-            backend, reason = "cpu", None
+            backend, reason = r.get("decoder", "cpu") if k == "sample" else "cpu", None
         ans = dict(
             m,
             id=uid(),

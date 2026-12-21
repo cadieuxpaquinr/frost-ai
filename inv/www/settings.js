@@ -6,7 +6,7 @@ const choices={
   "user.server.input":["file","pull","push"], "user.capture.backend":["auto","ffmpeg","argus"],
   "development.log_level":["debug","dev","release"], "settings.inference":["local","triton"],
   "settings.device":["auto","cpu","cuda"],"settings.precision":["auto","fp16","fp32","int8"],
-  "settings.sampling":["adaptive","fixed"],"settings.ocr_backend":["cpu","auto","triton"],
+  "settings.sampling":["adaptive","fixed"],"settings.decoder":["auto","cpu","nvdec"],"settings.ocr_backend":["cpu","auto","triton"],
   "settings.reader":["mobile","server","v6-tiny","v6-small","v6-medium","v6-tiny-latin"]
 };
 function group(path){
@@ -21,7 +21,7 @@ function group(path){
   if(/streaming|queue|_crops|incremental/.test(key)) return "Queues & concurrency";
   if(/ocr|reader|background/.test(key)) return "Text recognition";
   if(/flow|tracking|reid|occlusion|stationary|reuse|confirmation/.test(key)) return "Tracking & visibility";
-  if(/sample|sampling|probe|edge|detail|stable|blur|view/.test(key)) return "Frame selection & quality";
+  if(/sample|sampling|decoder|probe|edge|detail|stable|blur|view/.test(key)) return "Frame selection & quality";
   if(/catalog|inventory|history|photo/.test(key)) return "Catalog & inventory";
   if(/device|precision|inference|preload|warm|memory|fallback/.test(key)) return "Inference & memory";
   return "Detection & interaction";

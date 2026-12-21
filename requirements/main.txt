@@ -1,5 +1,5 @@
 -r triton-http.txt
-av==16.1.0
+av==19.1.0
 accelerate==1.16.0
     # via
     #   frost-ai (pyproject.toml)

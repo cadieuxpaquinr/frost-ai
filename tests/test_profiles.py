@@ -23,10 +23,23 @@ class Profiles(unittest.TestCase):
         settings = load("triton")["settings"]
         self.assertTrue(settings["parallel_crops"])
         self.assertFalse(settings["eager_crops"])
-        with patch.dict("os.environ", FROST_PARALLEL_CROPS="false", FROST_EAGER_CROPS="true"):
+        with patch.dict(
+            "os.environ", FROST_PARALLEL_CROPS="false", FROST_EAGER_CROPS="true"
+        ):
             settings = load("triton")["settings"]
             self.assertFalse(settings["parallel_crops"])
             self.assertTrue(settings["eager_crops"])
+
+    def test_decoder_modes(self):
+        self.config.write_text("settings:\n  decoder: auto\n")
+        self.assertEqual(load("fast", self.config)["settings"]["decoder"], "auto")
+        with patch.dict("os.environ", FROST_DECODER="nvdec"):
+            self.assertEqual(load("fast", self.config)["settings"]["decoder"], "nvdec")
+            with self.assertRaisesRegex(ValueError, "adaptive"):
+                load("Legacy_00")
+        with patch.dict("os.environ", FROST_DECODER="unsupported"):
+            with self.assertRaisesRegex(ValueError, "decoder"):
+                load("fast")
 
     def test_balanced_triton(self):
         with patch("platform.machine", return_value="x86_64"):

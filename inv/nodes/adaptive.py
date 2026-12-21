@@ -8,9 +8,17 @@ import cv2 as cv
 import numpy as np
 
 from inv import telemetry
+from inv.nodes.decoder import Decoder
 
 
-def probes(files, hz, low_memory=False):
+def download(frame):
+    if frame.format.name == "cuda":
+        return frame.reformat(format=frame.sw_format.name)
+    return frame
+
+
+def probes(files, hz, low_memory=False, backend=None):
+    backend = backend or Decoder()
     offset = due = 0.0
     for file in files:
         if file is None:
@@ -18,19 +26,19 @@ def probes(files, hz, low_memory=False):
             continue
         with av.open(file) as container:
             stream = container.streams.video[0]
-            stream.thread_count = 4 if low_memory else 6
-            stream.thread_type = "AUTO"
+            stream.codec_context.thread_count = 4 if low_memory else 6
+            stream.codec_context.thread_type = "AUTO"
             period = 1 / float(stream.average_rate or 30)
             first = None
             image = None
             last = -1
-            decoder = enumerate(container.decode(stream))
+            decoder = enumerate(backend.frames(file, container, stream))
             while True:
                 with telemetry.decode_batch() as batch:
                     for index, image in decoder:
                         if batch is not None:
                             batch["frames"] += 1
-                            batch["last"] = image
+                            batch["backend"] = backend.backend
                         if index == 0:
                             first = image.time
                         elapsed = (
@@ -40,6 +48,9 @@ def probes(files, hz, low_memory=False):
                         )
                         t = offset + elapsed
                         if t + period / 2 >= due:
+                            image = download(image)
+                            if batch is not None:
+                                batch["last"] = image
                             break
                     else:
                         break
@@ -51,7 +62,7 @@ def probes(files, hz, low_memory=False):
             offset = t + period
     # Never silently accept an earlier clear view if the door closes in motion.
     if t > last:
-        yield t, image
+        yield t, download(image)
 
 
 def measure(frame, cfg, thumbnail=None):
@@ -111,6 +122,9 @@ def steps(files, folder, cfg):
             else nullcontext()
         )
         with request:
+            if frame.format.name == "nv12":
+                # Match the planar CPU conversion before JPEG encoding.
+                frame = frame.reformat(format="yuv420p")
             image = frame.to_ndarray(format="bgr24")
             if not cv.imwrite(str(path), image, [cv.IMWRITE_JPEG_QUALITY, 96]):
                 raise IOError("frame write")
@@ -153,14 +167,19 @@ def steps(files, folder, cfg):
         tail.clear()
         first = middle = motion = None
 
-    for t, image in probes(files, hz, cfg.get("low_memory", False)):
+    backend = Decoder(cfg.get("decoder", "cpu"))
+    for t, image in probes(files, hz, cfg.get("low_memory", False), backend):
         if image is None:
             # Once the opening sharpness window has passed its winner is fixed.
             if first is not None and not emitted and tail[-1][0] - begin >= 0.15:
                 save(first, opening=begin == 0)
                 emitted = True
             yield dict(
-                frames=frames, probes=count, rejected=rejected, timeline=timeline
+                frames=frames,
+                probes=count,
+                rejected=rejected,
+                timeline=timeline,
+                **({"decoder": backend.backend} if backend.mode != "cpu" else {}),
             )
             continue
         count += 1
@@ -211,4 +230,10 @@ def steps(files, folder, cfg):
     flush()
     if frames and gap:
         frames[-1]["unclear_end"] = True
-    yield dict(frames=frames, probes=count, rejected=rejected, timeline=timeline)
+    yield dict(
+        frames=frames,
+        probes=count,
+        rejected=rejected,
+        timeline=timeline,
+        **({"decoder": backend.backend} if backend.mode != "cpu" else {}),
+    )

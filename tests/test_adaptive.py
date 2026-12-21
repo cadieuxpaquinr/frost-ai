@@ -96,6 +96,40 @@ class Adaptive(unittest.TestCase):
                 all(a["end"] <= b["start"] for a, b in zip(spans, spans[1:]))
             )
 
+    def test_no_decoder_fallback_in_strict_mode(self):
+        from inv.nodes.decoder import Decoder
+
+        decoder = Decoder("nvdec")
+        with patch.object(decoder, "hardware", side_effect=RuntimeError("unavailable")):
+            with self.assertRaisesRegex(RuntimeError, "NVDEC required"):
+                list(decoder.frames(None, None, None))
+
+    def test_decoder_fallback_preserves_frame_order(self):
+        from types import SimpleNamespace
+        from inv.nodes.decoder import Decoder
+
+        src = self.path / "clip.avi"
+        writer = cv.VideoWriter(
+            str(src), cv.VideoWriter_fourcc(*"MJPG"), 12, (160, 128)
+        )
+        for j in range(6):
+            writer.write(np.full((128, 160, 3), j * 30, np.uint8))
+        writer.release()
+
+        def interrupted(*args):
+            yield SimpleNamespace(format=SimpleNamespace(name="cuda"), pts=0)
+            raise RuntimeError("device lost")
+
+        decoder = Decoder("auto")
+        with (
+            av.open(str(src)) as source,
+            patch.object(decoder, "hardware", interrupted),
+        ):
+            result = list(decoder.frames(str(src), source, source.streams.video[0]))
+        self.assertEqual([x.pts for x in result], list(range(6)))
+        self.assertEqual(decoder.backend, "cpu")
+        self.assertEqual(decoder.fallback, "device lost")
+
     def test_blurry_frames_never_written(self):
         report, result = self.process([self.blurred] * 10)
         self.assertEqual(report["rejected"], 10)

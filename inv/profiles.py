@@ -141,6 +141,11 @@ def load(profile=None, config=None, *, release=False):
         raise ValueError("settings and nodes must be mappings")
     if c.get("sampling", "fixed") not in ("adaptive", "fixed"):
         raise ValueError("sampling must be adaptive or fixed")
+    c["decoder"] = os.getenv("FROST_DECODER", c.get("decoder", "cpu"))
+    if c["decoder"] not in ("auto", "cpu", "nvdec"):
+        raise ValueError("decoder must be auto, cpu or nvdec")
+    if c["decoder"] == "nvdec" and c.get("sampling") != "adaptive":
+        raise ValueError("NVDEC requires adaptive sampling")
     for key in ("probe_hz", "sample_hz"):
         value = c.get(key, 4)
         if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:

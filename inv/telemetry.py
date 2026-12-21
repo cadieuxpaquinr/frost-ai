@@ -123,7 +123,14 @@ def decode_batch():
         emit("failed", **fields)
         raise
     if batch["frames"]:
-        emit("finish", timestamp=finished, frames=batch["frames"], image=key, **fields)
+        emit(
+            "finish",
+            timestamp=finished,
+            frames=batch["frames"],
+            image=key,
+            backend=batch.get("backend", "cpu"),
+            **fields,
+        )
     else:
         emit("cancel", **fields)  # EOF with no new frames
 

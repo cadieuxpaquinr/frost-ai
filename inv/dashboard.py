@@ -110,6 +110,8 @@ class Stage:
             if e.get("stage") == "decode" and previous:
                 image = previous["image"]
             self.slots[e["slot"]] = dict(id=key, image=image, busy=True)
+            if previous and "backend" in previous:
+                self.slots[e["slot"]]["backend"] = previous["backend"]
         elif e["event"] == "cancel":
             self.queue.pop(key, None)
             self.started.pop(key, None)
@@ -120,6 +122,8 @@ class Stage:
             for slot in self.slots:
                 if slot and slot["id"] == key:
                     slot["busy"] = False
+                    if e.get("backend"):
+                        slot["backend"] = e["backend"]
                     if e.get("image"):
                         slot["image"] = e["image"]
                     if "verdict" in e:

@@ -30,6 +30,7 @@ def snapshot(folder, cfg, seed, previous=None):
         backend=settings.get("inference", "local"),
         models=settings.get("triton", {}).get("models", {}),
         precision=settings.get("precision", "auto"),
+        decoder=settings.get("decoder", "cpu"),
         seeded=bool(seed),
     )
     if previous:
