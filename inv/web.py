@@ -10,7 +10,9 @@ from threading import Thread
 
 from inv.log import DEBUG, DEV, RELEASE, configure, log
 from inv.master import web_options
-from inv.nodes.store import db, latest, remove_unit
+from inv.nodes.store import db, latest, remove_unit, identify
+from inv.products import search
+from urllib.parse import parse_qs, urlsplit
 
 WWW = Path(__file__).with_name("www")
 ASSETS = {
@@ -24,20 +26,75 @@ ASSETS = {
 def inventory(con):
     data = latest(con)
     names = dict(con.execute("select id,name from names"))
+    scene = data.get("scene") or {}
     items = []
     for x in data["inventory"]:
         if x["state"] not in ("present", "unknown_present"):
             continue
         brand, name, quantity = (x.get("sku_meta") or ["", "", ""])[:3]
+        photo = x.get("photo") or {}
+        current = scene.get("session") == data.get("session") and bool(scene)
+        same_camera = scene.get("camera") == x.get("camera")
+        box = x.get("bbox") if current and same_camera else None
+        visible = x.get("visibility") in ("visible", "partially_occluded") and x.get(
+            "last_seen_session"
+        ) == scene.get("session")
+        if current:
+            for view in x.get("views", []):
+                if view.get("time") == scene["time"] and (
+                    visible or not x.get("camera")
+                ):
+                    box = [
+                        p / n
+                        for p, n in zip(
+                            view["box"], [scene["width"], scene["height"]] * 2
+                        )
+                    ]
+                    visible = True
+                    break
         items.append(
             dict(
                 id=x["id"],
+                sku=x.get("sku"),
+                revision=x.get("revision", 0),
+                photo=photo.get("stamp"),
+                partial=photo.get("partial", False),
+                scene=scene.get("stamp"),
+                box=box,
+                location="visible" if visible else x.get("visibility"),
                 name=names.get(x["id"]) or name or x.get("category") or "Unknown item",
                 brand=brand or "",
                 quantity=quantity or "",
             )
         )
+    items.sort(key=lambda item: not bool(item["sku"]))
     return dict(session=data.get("session"), items=items)
+
+
+def picture(root, con, path):
+    _, _, _, session, unit, kind = path.split("/")
+    data = latest(con)
+    if data.get("session") != session or kind not in ("item", "scene"):
+        raise ValueError
+    x = next(
+        (
+            x
+            for x in data["inventory"]
+            if x["id"] == unit and x["state"] in ("present", "unknown_present")
+        ),
+        None,
+    )
+    if not x:
+        raise ValueError
+    ref = data.get("scene") if kind == "scene" else x.get("photo")
+    if not ref:
+        raise ValueError
+    name = "scene.jpg" if kind == "scene" else ref["file"]
+    folder = (root / "evidence").resolve()
+    file = (folder / ref["session"] / name).resolve()
+    if not file.is_relative_to(folder) or file.suffix != ".jpg":
+        raise ValueError
+    return file.read_bytes()
 
 
 DEV_ASSETS = {
@@ -47,7 +104,17 @@ DEV_ASSETS = {
 }
 
 
-def handler(root, dev, dashboard=None, service=None, control=False):
+def handler(root, dev, dashboard=None, service=None, control=False, gallery=None):
+    def products(con, mode, query):
+        directory = Path(gallery or root / "index")
+        mode_name = (
+            service.cfg["settings"].get("precision", "auto") if service else "auto"
+        )
+        files = [directory / f"L-{p}.npz" for p in (mode_name, "fp16", "fp32", "int8")]
+        return search(
+            con, next((p for p in files if p.is_file()), files[0]), mode, query
+        )
+
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
 
@@ -98,7 +165,7 @@ def handler(root, dev, dashboard=None, service=None, control=False):
             self.send_header(
                 "Cache-Control",
                 "private, max-age=300, immutable"
-                if mime == "image/jpeg"
+                if dev and mime == "image/jpeg"
                 else "no-store",
             )
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -124,6 +191,22 @@ def handler(root, dev, dashboard=None, service=None, control=False):
                         return self.respond({"error": "Unknown session"}, status=404)
                 if control and path != "/api/inventory":
                     return self.send_error(404)
+            if not dev and (path.startswith("/api/photo/") or path == "/api/products"):
+                try:
+                    with closing(
+                        sqlite3.connect(root / "inventory.sqlite", timeout=4)
+                    ) as con:
+                        if path == "/api/products":
+                            args = parse_qs(urlsplit(self.path).query)
+                            return self.respond(
+                                products(con, args["mode"][0], args["q"][0])
+                            )
+                        return self.respond(picture(root, con, path), "image/jpeg")
+                except (KeyError, ValueError, OSError):
+                    return self.respond(
+                        {"error": "Unavailable"},
+                        status=400 if path == "/api/products" else 404,
+                    )
             assets = DEV_ASSETS if dev else ASSETS
             if path in assets:
                 file, mime = assets[path]
@@ -223,7 +306,7 @@ def handler(root, dev, dashboard=None, service=None, control=False):
                         },
                         status=503,
                     )
-            if dev or self.path != "/api/remove":
+            if dev or self.path not in ("/api/remove", "/api/identify"):
                 return self.send_error(404)
             if (
                 self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
@@ -246,7 +329,33 @@ def handler(root, dev, dashboard=None, service=None, control=False):
                 with closing(
                     sqlite3.connect(root / "inventory.sqlite", timeout=4)
                 ) as con:
-                    if payload and not remove_unit(
+                    if payload and self.path == "/api/identify":
+                        rev = payload.get("revision")
+                        if type(rev) is not int:
+                            raise ValueError
+                        mode = payload.get("mode")
+                        if mode == "custom":
+                            name = payload.get("name")
+                            if (
+                                not isinstance(name, str)
+                                or not 0 < len(name.strip()) <= 120
+                            ):
+                                raise ValueError
+                            fields = {"name": name.strip()}
+                        elif mode == "catalog":
+                            result = products(con, "code", payload.get("sku"))
+                            if not result:
+                                raise ValueError
+                            fields = result[0]
+                        else:
+                            raise ValueError
+                        if not identify(
+                            con, payload["session"], payload["id"], rev, **fields
+                        ):
+                            return self.respond(
+                                {"error": "Inventory changed"}, status=409
+                            )
+                    elif payload and not remove_unit(
                         con, payload["session"], payload["id"]
                     ):
                         return self.respond({"error": "Inventory changed"}, status=409)
@@ -256,6 +365,8 @@ def handler(root, dev, dashboard=None, service=None, control=False):
                         data["needs_review"] = bool(latest(con).get("needs_review"))
                         data["last_session"] = service.last
                     self.respond(data)
+            except ValueError:
+                self.respond({"error": "Invalid identity"}, status=400)
             except sqlite3.Error:
                 self.send_error(503)
 
@@ -304,7 +415,17 @@ def serve_release(service, options):
                     Path(options.get("FROST_DEV_STATE", "state/development")), options
                 )
             handlers.append(
-                (host, port, handler(service.root, dev, dashboard, service))
+                (
+                    host,
+                    port,
+                    handler(
+                        service.root,
+                        dev,
+                        dashboard,
+                        service,
+                        gallery=service.cfg["settings"].get("gallery"),
+                    ),
+                )
             )
         for addr, port, request in handlers:
             server = stack.enter_context(ThreadingHTTPServer((addr, port), request))
@@ -334,7 +455,10 @@ def main():
                 root.mkdir(parents=True, exist_ok=True)
                 db(root).close()
             server = stack.enter_context(
-                ThreadingHTTPServer((host, port), handler(root, dev, dashboard))
+                ThreadingHTTPServer(
+                    (host, port),
+                    handler(root, dev, dashboard, gallery=options.get("FROST_GALLERY")),
+                )
             )
             servers.append(server)
             log(

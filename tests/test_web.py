@@ -84,3 +84,49 @@ class Web(unittest.TestCase):
                         )
                     finally:
                         server.shutdown()
+
+
+class PhotosAndNames(unittest.TestCase):
+    def test_search_and_scope(self):
+        from inv.web import inventory, picture
+        from inv.products import search
+        from inv.nodes.store import identify
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            con = db(root)
+            self.addCleanup(con.close)
+            commit(
+                con,
+                "s",
+                True,
+                dict(
+                    session="s",
+                    inventory=[
+                        dict(id="u", state="unknown_present", category="bag"),
+                        dict(
+                            id="a",
+                            state="present",
+                            sku="0123456789012",
+                            sku_meta=["B", "Rosée", "1 L"],
+                            photo=dict(session="s", file="a.jpg"),
+                        ),
+                    ],
+                ),
+            )
+            photo = root / "evidence" / "s" / "a.jpg"
+            photo.parent.mkdir(parents=True)
+            photo.write_bytes(b"jpeg")
+            self.assertEqual(picture(root, con, "/api/photo/s/a/item"), b"jpeg")
+            with self.assertRaises(ValueError):
+                picture(root, con, "/api/photo/old/a/item")
+            self.assertEqual(inventory(con)["items"][0]["id"], "a")
+            with patch("inv.products.Path.is_file", return_value=False):
+                result = search(con, root, "name", "rosee")
+                self.assertEqual(result, search(con, root, "code", "123456789012"))
+                self.assertEqual(len(result), 1)
+            identify(con, "s", "a", 0, name="Pasta")
+            item = inventory(con)["items"][1]
+            self.assertEqual(
+                (item["name"], item["sku"], item["brand"]), ("Pasta", None, "")
+            )

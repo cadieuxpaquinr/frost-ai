@@ -95,7 +95,7 @@ def web_options(path=None):
     dev = data.get("development", {})
     options = {}
     for prefix, section, keys in (
-        ("", user, ("state", "storage")),
+        ("", user, ("state", "storage", "gallery")),
         ("", dev, ("log_level",)),
         ("WEB_", user.get("web", {}), ("enabled", "host", "port")),
         ("DEV_WEB_", dev.get("web", {}), ("enabled", "port")),
