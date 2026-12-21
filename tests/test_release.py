@@ -70,3 +70,29 @@ class ReleaseTests(TestCase):
         other = Server(self.cfg, self.root)
         other.restore()
         self.assertFalse(other.waiting)
+
+    def test_unclear_end_and_next_session(self):
+        from inv.nodes.reconcile import run
+
+        con = db(self.root)
+        self.addCleanup(con.close)
+        item = dict(
+            id="a", sku="one", state="present", box=[0, 0, 1, 1], sig=[0], misses=0
+        )
+        commit(con, "a", False, dict(inventory=[item], changes=[dict(id="a")]))
+        commit(con, "a", True, dict(inventory=[], changes=[], needs_review=True))
+        snapshot = latest(con)
+        self.assertTrue(snapshot["inventory"][0]["needs_review"])
+        self.assertFalse(history(con))
+        result = run(
+            dict(
+                inventory=snapshot["inventory"],
+                before=[],
+                after=[],
+                events=[],
+                clear=True,
+            ),
+            {},
+        )
+        self.assertEqual(result["inventory"][0]["state"], "recently_removed")
+        self.assertNotIn("needs_review", result["inventory"][0])

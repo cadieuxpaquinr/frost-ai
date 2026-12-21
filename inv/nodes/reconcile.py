@@ -80,6 +80,8 @@ def run(d, c):
         y = after[j]
         if y["count"] < 2:
             continue
+        if y.get("visibility") != "occluded":
+            x.pop("needs_review", None)
         moved = iou(x["box"], y["box"]) < 0.3
         old = x.get("sku")
         x.update({k: v for k, v in y.items() if k != "id"})
@@ -119,6 +121,7 @@ def run(d, c):
             for y in after
         ):
             continue
+        recheck = x.pop("needs_review", False)
         if x["state"] == "recently_removed":
             x["misses"] += 1
             if x["misses"] >= c.get("confirmation_sessions", 2):
@@ -131,7 +134,11 @@ def run(d, c):
             "box" in e and iou([a - pad, b - pad, r + pad, z + pad], e["box"]) > 0
             for e in d["events"]
         )
-        if was_visible and (reach or any(e["kind"] == "motion" for e in d["events"])):
+        if (
+            recheck
+            or was_visible
+            and (reach or any(e["kind"] == "motion" for e in d["events"]))
+        ):
             x["misses"] = 0
             change(
                 x, "recently_removed" if x["state"] != "pending_addition" else "removed"

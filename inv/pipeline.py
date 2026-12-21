@@ -58,7 +58,10 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
         status = occupancy(after, clear)
         if (
             status == "empty"
-            and any(t["state"] == "present" for t in baseline["inventory"])
+            and any(
+                t["state"] == "present" and not t.get("needs_review")
+                for t in baseline["inventory"]
+            )
             and not events
         ):
             status = "uncertain"
@@ -108,6 +111,13 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
             closing_group=last,
             observations=items,
         )
+        if (job / "server.json").exists() and not (clear and status != "uncertain"):
+            snapshot["needs_review"] = True
+        if any(
+            item.get("needs_review") and item["state"] != "removed"
+            for item in result["inventory"]
+        ):
+            snapshot["needs_review"] = True
         r.call("store", snapshot=snapshot, session=key, final=final, root=str(root))
         log(
             DEV if final else DEBUG,

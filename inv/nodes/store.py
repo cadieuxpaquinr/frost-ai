@@ -86,6 +86,22 @@ def remove_unit(con, session, unit):
 
 def commit(con, key, final, data):
     with con:
+        # A release session can end in motion or lose its publisher. Keep the
+        # most recent applied changes rather than overwriting them with a no-op.
+        if data.get("needs_review"):
+            row = con.execute(
+                "select data from sessions where id=? and final=0", (key,)
+            ).fetchone()
+            if row and not data.get("changes"):
+                previous = json.loads(row[0])
+                if previous.get("changes"):
+                    data.update(
+                        inventory=previous["inventory"], changes=previous["changes"]
+                    )
+            changed = {x["id"] for x in data.get("changes", [])}
+            for item in data.get("inventory", []):
+                if item["id"] in changed:
+                    item["needs_review"] = True
         result = con.execute(
             """insert into sessions values(?,?,?,?) on conflict(id) do update set final=excluded.final,stamp=excluded.stamp,data=excluded.data where sessions.final=0""",
             (key, int(final), time.time(), json.dumps(data)),
