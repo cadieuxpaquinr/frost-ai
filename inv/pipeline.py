@@ -19,6 +19,12 @@ def interaction_frames(node, frames, measured, cfg):
     return [f for f in frames if f["time"] in moving]
 
 
+def occupancy(items, clear):
+    if not clear or (items and not any(t["count"] >= 2 for t in items)):
+        return "uncertain"
+    return "occupied" if items else "empty"
+
+
 def analyze(cfg, root, job, files, final):
     settings = cfg["settings"]
     key = job.name
@@ -57,13 +63,8 @@ def analyze(cfg, root, job, files, final):
         before = [x for x in items if x["group"] == 0]
         after = [x for x in items if x["group"] == last]
         clear = selection["clear"]
-        status = (
-            "uncertain"
-            if not clear or (after and not any(t["count"] >= 2 for t in after))
-            else "occupied"
-            if after
-            else "empty"
-        )
+        opening_status = occupancy(before, bool(views and views[0]["time"] == 0))
+        status = occupancy(after, clear)
         if (
             status == "empty"
             and any(t["state"] == "present" for t in baseline["inventory"])
@@ -93,6 +94,7 @@ def analyze(cfg, root, job, files, final):
         snapshot = dict(
             result,
             status=status,
+            opening_status=opening_status,
             session=key,
             events=events,
             frame_count=len(frames),

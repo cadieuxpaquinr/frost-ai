@@ -167,7 +167,10 @@ def run(d, c):
                 if retained:
                     items.append(retained)
                     confirmed.add(old["sku"])
-        out.extend(items)
+        # Optional for packaged-only installations. Preserve unknown units,
+        # legible text, and barcode observations even outside the catalog.
+        floor = c.get("background_similarity_floor", 0)
+        out.extend(x for x in items if not background(x, floor))
         previous = items
     return dict(items=out)
 
@@ -213,4 +216,19 @@ def verify_visible_strip(old, blockers, frames):
         confidence="medium",
         sig=old["sig"],
         evidence=dict(corroboration="visible_strip", previous_id=old["id"]),
+    )
+
+
+def background(item, floor):
+    e = item.get("evidence", {})
+    candidates = e.get("candidates", [])
+    return bool(
+        floor
+        and candidates
+        and not item.get("sku")
+        and item.get("category") == "unknown"
+        and not e.get("barcode")
+        and not any(t.strip() for t in e.get("text", []))
+        and max(m.get("score") or 0 for m in candidates) < floor
+        and max((v.get("score", 1) for v in item["views"]), default=1) < 0.6
     )

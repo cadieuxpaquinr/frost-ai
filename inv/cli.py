@@ -114,7 +114,7 @@ def main():
             (j / "failed").touch()
             raise
         x = latest(con)
-        show({k: x[k] for k in ("session", "status", "changes")})
+        show({k: x.get(k) for k in ("session", "opening_status", "status", "changes")})
     elif k == "history":
         show(
             [
@@ -122,6 +122,7 @@ def main():
                     session=s,
                     final=f,
                     status=json.loads(d)["status"],
+                    opening_status=json.loads(d).get("opening_status"),
                     changes=json.loads(d)["changes"],
                 )
                 for s, f, d in con.execute(

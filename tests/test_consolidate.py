@@ -68,3 +68,17 @@ class Consolidation(unittest.TestCase):
             image[:, :180] = 0
             cv2.imwrite(frames[1]["path"], image)
             self.assertIsNone(verify_visible_strip(old, blocked, frames))
+
+    def test_background_filter_is_opt_in_and_respects_evidence(self):
+        candidate = dict(
+            track([0, 0, 50, 50], None), category="unknown", views=[dict(score=0.35)]
+        )
+        cfg = {"background_similarity_floor": 0.45}
+        data = {"items": [candidate]}
+        self.assertEqual(len(run(data, {})["items"]), 1)
+        self.assertEqual(len(run(data, cfg)["items"]), 0)
+        candidate["evidence"]["text"] = ["BRAND"]
+        self.assertEqual(len(run(data, cfg)["items"]), 1)
+        candidate["evidence"]["text"] = []
+        candidate["category"] = "container"
+        self.assertEqual(len(run(data, cfg)["items"]), 1)

@@ -1,0 +1,27 @@
+storage: fridge
+camera: front
+source: /dev/video0
+state: state
+settings:
+  sample_hz: 4
+  stable_delta: 0.025
+  blur_limit: 0.82
+  max_views: 3
+  tiles: false
+  threshold: 0.3
+  prompt: bottle. jar. can. carton. packaged food.
+  always_ocr: true
+  background_similarity_floor: 0.4
+  device: auto
+  precision: auto
+  allow_cpu_fallback: true
+  ocr_gap: 0.08
+  reader: server
+  confirmation_sessions: 2
+  segmentation: true
+  pose: true
+  arms: true
+  partial_requires_motion: true
+  hands: true
+  preview_seconds: 10
+nodes: {}

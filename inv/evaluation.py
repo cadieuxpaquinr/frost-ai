@@ -48,6 +48,7 @@ def compare(data, expected):
     )
     row = dict(
         status=data["status"],
+        opening_status=data.get("opening_status"),
         counts=dict(actual),
         recently_removed=[
             x.get("sku") for x in data["inventory"] if x["state"] == "recently_removed"
