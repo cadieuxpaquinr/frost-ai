@@ -471,6 +471,7 @@ class Updates:
         self.previous = {}
         self.offset = 0
         self.next_trace = 0
+        self.next_clock = 0
         self.run = None
         self.camera_stamp = None
         self.camera_data = None
@@ -546,6 +547,15 @@ class Updates:
                     self.next_trace = now + 0.28 if status["running"] else float("inf")
         if reset:
             changes.append('"reset":true')
+        # Check for new inputs more frequently than the elapsed time display.
+        # Never delay a slot, camera or phase change for a clock tick.
+        if changes and status.get("running"):
+            now = time.monotonic()
+            if now < self.next_clock and all(
+                field.startswith(('"elapsed":', '"post_close":')) for field in changes
+            ):
+                return None
+            self.next_clock = now + 0.1
         self.previous = fields
         if changes:
             return ("data: {" + ",".join(changes) + "}\n\n").encode()

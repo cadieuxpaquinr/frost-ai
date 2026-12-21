@@ -248,7 +248,7 @@ def handler(
                             )
                         self.wfile.write(payload)
                         heartbeat = time.monotonic() + 5
-                    time.sleep(0.075 if status["running"] else 0.55)
+                    time.sleep(0.025 if status["running"] else 0.55)
             except (ConnectionError, TimeoutError):
                 return
 

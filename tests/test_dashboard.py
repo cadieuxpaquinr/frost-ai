@@ -109,6 +109,23 @@ class DashboardTests(unittest.TestCase):
         data.update(run="b")
         self.assertTrue(read()["reset"])
 
+    def test_slot_changes_bypass_clock_throttle(self):
+        from inv.dashboard import Updates
+        from unittest.mock import patch
+
+        stream = Updates()
+        row = {"slots": [{"id": "first", "busy": False}]}
+        status = dict(run="a", running=True, elapsed=1, stages={"probe": row})
+        with patch("inv.dashboard.time.monotonic", return_value=1) as clock:
+            stream.encode(status)
+            status.update(elapsed=1.025)
+            self.assertIsNone(stream.encode(status))
+            row["slots"][0]["id"] = "second"
+            self.assertIn(b'"second"', stream.encode(status))
+            clock.return_value = 1.2
+            status.update(elapsed=1.2)
+            self.assertIn(b'"elapsed"', stream.encode(status))
+
     def test_incremental_timeline_flushes_on_close_and_restarts(self):
         from inv.dashboard import Updates
         from unittest.mock import Mock
