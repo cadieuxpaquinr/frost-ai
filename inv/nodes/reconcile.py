@@ -72,7 +72,7 @@ def run(d, c):
         if old and not x["sku"]:
             x["sku"] = old
             x["confidence"] = "medium"
-            x.setdefault("evidence", {})["carried_from_prior"] = True
+            x["evidence"] = dict(x.get("evidence", {}), carried_from_prior=True)
         x["misses"] = 0
         state = "present" if x["sku"] else admit(y)
         if x["state"] != state:
