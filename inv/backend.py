@@ -14,6 +14,8 @@ def validate(c):
         raise ValueError("device must be auto, cpu or cuda")
     if c.get("precision", "auto") not in ("auto", "fp16", "fp32", "int8"):
         raise ValueError("invalid precision")
+    if not isinstance(c.get("allow_cpu_fallback", True), bool):
+        raise ValueError("allow_cpu_fallback must be boolean")
     if ARM and c.get("precision") == "int8":
         raise ValueError("INT8 requires x86-64 CUDA")
     if c.get("device") == "cpu" and c.get("precision", "auto") not in ("auto", "fp32"):
@@ -75,3 +77,18 @@ def execute(name, c, fn):
 
     gc.collect()
     return attempt("cpu"), "cpu", reason
+
+
+def used_model(name, payload, cfg, result):
+    """Avoid attributing skipped or barcode-only stages to the GPU."""
+    if name == "ocr":
+        return any(result["texts"])
+    if name == "visual":
+        return any(m and m[0]["score"] is not None for m in result["matches"])
+    if name == "segment":
+        return cfg.get("segmentation", True) and bool(payload["objects"])
+    if name == "quality":
+        return cfg.get("magika", True) and bool(payload["frames"])
+    if name == "detect":
+        return bool(payload["views"])
+    return True

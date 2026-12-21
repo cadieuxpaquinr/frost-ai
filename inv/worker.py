@@ -1,5 +1,5 @@
 import sys, traceback, time, zmq, importlib
-from inv.backend import execute, ACCELERATED
+from inv.backend import execute, ACCELERATED, used_model
 from inv.runtime import check, spec, uid
 
 k, endpoint = sys.argv[1:]
@@ -17,6 +17,8 @@ while True:
             r, backend, reason = execute(
                 k, m["config"], lambda cfg: fn(m["payload"], cfg)
             )
+            if not used_model(k, m["payload"], m["config"], r):
+                backend = "skipped"
         else:
             r = fn(m["payload"], m["config"])
             backend, reason = "cpu", None

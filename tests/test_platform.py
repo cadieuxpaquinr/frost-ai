@@ -31,6 +31,22 @@ class Platform(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(dict(precision="int8"))
 
+    def test_jetson(self):
+        with (
+            patch("inv.backend.ARM", True),
+            patch("inv.backend.JETSON") as board,
+            patch("inv.backend.Path") as path,
+        ):
+            path.return_value.exists.return_value = False
+            board.exists.return_value = True
+            self.assertEqual(
+                execute("model", {}, lambda c: c["precision"]), ("fp16", "cuda", None)
+            )
+            board.exists.return_value = False
+            self.assertEqual(
+                execute("model", {}, lambda c: c["precision"]), ("fp32", "cpu", None)
+            )
+
     def test_recorders(self):
         for source, encoder in [
             ("csi://2", "x264enc"),
