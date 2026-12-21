@@ -10,6 +10,9 @@ import numpy as np
 def probes(files, hz):
     offset = due = 0.0
     for file in files:
+        if file is None:
+            yield None, None  # Wait for the next segment without flushing the tail.
+            continue
         with av.open(file) as container:
             stream = container.streams.video[0]
             stream.thread_count = 6
@@ -57,6 +60,10 @@ def measure(frame, thumbnail=None):
 
 
 def adaptive(files, folder, cfg):
+    return next(steps(files, folder, cfg))
+
+
+def steps(files, folder, cfg):
     limit = cfg.get("stable_delta", 0.025)
     hz = cfg.get("probe_hz", 12)
     frames = []
@@ -65,6 +72,7 @@ def adaptive(files, folder, cfg):
     tail = deque()
     first = middle = motion = None
     count = rejected = 0
+    emitted = False
     gap = False
     missing_motion = None
     cv.setNumThreads(2)
@@ -95,11 +103,13 @@ def adaptive(files, folder, cfg):
         missing_motion = None
 
     def flush():
-        nonlocal first, middle, motion
+        nonlocal first, middle, motion, emitted
         if motion is not None:
             save(motion)
         if first is not None:
-            save(first, opening=begin == 0)
+            if not emitted:
+                save(first, opening=begin == 0)
+            emitted = False
             # Avoid turning adjacent probes into independent confirmations.
             end = max(
                 (s for s in tail if s[0] - first[0] >= 0.22),
@@ -114,6 +124,13 @@ def adaptive(files, folder, cfg):
         first = middle = motion = None
 
     for t, image in probes(files, hz):
+        if image is None:
+            # Once the opening sharpness window has passed its winner is fixed.
+            if first is not None and not emitted and tail[-1][0] - begin >= 0.15:
+                save(first, opening=begin == 0)
+                emitted = True
+            yield dict(frames=frames, probes=count, rejected=rejected, timeline=timeline)
+            continue
         count += 1
         thumbnail = None
         if cfg.get("spatial_tracking") and cfg.get("optical_flow", True):
@@ -166,4 +183,4 @@ def adaptive(files, folder, cfg):
     flush()
     if frames and gap:
         frames[-1]["unclear_end"] = True
-    return dict(frames=frames, probes=count, rejected=rejected, timeline=timeline)
+    yield dict(frames=frames, probes=count, rejected=rejected, timeline=timeline)

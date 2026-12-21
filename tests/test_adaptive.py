@@ -81,3 +81,31 @@ class Adaptive(unittest.TestCase):
         times = [v["time"] for v in frames]
         self.assertEqual(times, sorted(set(times)))
         self.assertGreater(times[-1], 1.7)
+
+    def test_segmented_sampling_matches_batch(self):
+        import copy
+
+        files = []
+        for i in range(3):
+            file = str(self.path / f"s{i}.avi")
+            writer = cv.VideoWriter(
+                file, cv.VideoWriter_fourcc(*"MJPG"), 30, (160, 128)
+            )
+            for j in range(31):
+                image = 255 - self.sharp if i == 1 and j > 12 else self.sharp
+                writer.write(cv.cvtColor(image, cv.COLOR_GRAY2BGR))
+            writer.release()
+            files.append(file)
+        for mode in ("fixed", "adaptive"):
+            cfg = dict(self.cfg, sampling=mode, spatial_tracking=True)
+            expected = sample(dict(files=files, folder=self.dir.name), cfg)
+            previous = []
+            for i, file in enumerate(files):
+                report = sample(
+                    dict(files=[file], folder=self.dir.name, cursor=i, final=i == 2),
+                    cfg,
+                )
+                self.assertEqual(report["frames"][: len(previous)], previous)
+                previous = copy.deepcopy(report["frames"])
+                self.assertTrue(previous)
+            self.assertEqual(report, expected)

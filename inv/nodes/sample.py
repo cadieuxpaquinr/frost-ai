@@ -1,17 +1,55 @@
+from collections import deque
+from functools import lru_cache
 import cv2 as cv
 from pathlib import Path
 
 
 def run(data, cfg):
-    frames = []
-    offset = 0
     folder = Path(data["folder"])
     folder.mkdir(exist_ok=True, parents=True)
-    if cfg.get("sampling") == "adaptive":
-        from inv.nodes.adaptive import adaptive
+    if "cursor" not in data:
+        return next(steps(data["files"], folder, cfg))
+    # One ordered session per sampler worker. Reject lost state on worker restart.
+    if data["cursor"] == 0:
+        session.cache_clear()
+    state = session(folder)
+    if state["cursor"] != data["cursor"]:
+        raise ValueError("Sampler cursor mismatch")
+    if not state["iterator"]:
+        state["iterator"] = steps(state["source"], folder, cfg)
+    state["files"].extend(data["files"])
+    if not data["final"]:
+        state["files"].append(None)
+    result = next(state["iterator"])
+    state["cursor"] += len(data["files"])
+    if data["final"]:
+        session.cache_clear()
+    return result
 
-        return adaptive(data["files"], folder, cfg)
-    for file in data["files"]:
+
+@lru_cache(maxsize=1)
+def session(folder):
+    files = deque()
+
+    def incoming():
+        while files:
+            yield files.popleft()
+
+    return dict(cursor=0, files=files, iterator=None, source=incoming())
+
+
+def steps(files, folder, cfg):
+    if cfg.get("sampling") == "adaptive":
+        from inv.nodes.adaptive import steps as adaptive_steps
+
+        yield from adaptive_steps(files, folder, cfg)
+        return
+    frames = []
+    offset = 0
+    for file in files:
+        if file is None:
+            yield dict(frames=frames)
+            continue
         cap = cv.VideoCapture(file)
         fps = cap.get(cv.CAP_PROP_FPS) or 30
         stride = max(1, round(fps / cfg.get("sample_hz", 4)))
@@ -37,4 +75,4 @@ def run(data, cfg):
         if not i:
             raise ValueError("no frames in " + file)
         offset += i / fps
-    return dict(frames=frames)
+    yield dict(frames=frames)
