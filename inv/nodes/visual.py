@@ -147,7 +147,8 @@ def run(d, c):
         vectors = [
             0.75 * next(embeddings) + 0.25 * next(embeddings) for _ in tr["views"]
         ]
-        scores = np.mean(vectors, axis=0) @ ref.T
+        vector = np.mean(vectors, axis=0)
+        scores = vector @ ref.T
         best = {}
         for j in np.argsort(-scores):
             code = codes[j]
@@ -157,4 +158,10 @@ def run(d, c):
             if len(best) == c.get("catalog_top_k", 5):
                 break
         matches[i] = list(best.values())
+        if c.get("spatial_tracking"):
+            # Store one compact appearance descriptor per track, independent of SKU.
+            scale = max(1e-8, float(np.max(np.abs(vector))))
+            matches[i][0]["appearance"] = (
+                np.rint(vector * (127 / scale)).astype(np.int8).tolist()
+            )
     return dict(matches=matches)

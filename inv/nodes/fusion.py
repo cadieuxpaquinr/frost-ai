@@ -76,6 +76,8 @@ def run(d, c):
                 c.get("history_bonus", 0.01) if supported else 0
             )
         first = ranked[0]
+        if "appearance" in first:
+            tr = dict(tr, appearance=first.pop("appearance"))
         pick = first
         if not known and len(m) > 1:
             alt = max(ranked, key=total)
