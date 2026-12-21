@@ -8,7 +8,7 @@ header{height:60px}
 .brand{letter-spacing:.13em;font-size:18px;font-weight:850;gap:7px}
 .brand b{font:700 11px monospace;background:#123e53;color:var(--ice);padding:4px 6px;border-radius:5px}
 svg{width:30px;fill:none;stroke:var(--ice);stroke-linecap:round;stroke-linejoin:round;stroke-width:3}
-.clock,.heading span,.hint,#caption,#current,.rates,small{color:var(--muted);font-size:13px}
+.clock,.heading span,#caption,#current,.rates,small{color:var(--muted);font-size:13px}
 time,.rates strong,.rates b,li span{font:600 15px ui-monospace,monospace;color:white}
 .panel{border:1px solid var(--edge);background:var(--panel);border-radius:16px;margin-bottom:12px;overflow:hidden}
 .scene{height:clamp(235px,33svh,490px);display:grid;grid-template-columns:1.3fr 1fr}
@@ -51,7 +51,6 @@ small{display:block;margin-bottom:7px;white-space:nowrap;font-size:12px}
 .tiles .last img{opacity:.58}
 .tiles button span{position:absolute;left:0;bottom:0;background:#09131cdb;font-size:10px;padding:2px 4px}
 .queue button{border-style:dashed}
-.hint{margin:16px 0 38px;line-height:1.6}
 dialog{border:1px solid var(--edge);background:#07121b;padding:0;max-width:96vw;max-height:95svh;border-radius:12px}
 dialog::backdrop{background:#02070be6}
 dialog img{display:block;width:min(90vw,850px);max-height:90svh;object-fit:contain}
@@ -124,7 +123,6 @@ h2,.rates strong,.rates b{font-size:14px}
     aspect-ratio:1;flex:0 1 auto;border-radius:7px
   }
   .tiles img {position:absolute;inset:0}
-  .hint {grid-area:hint;margin:0;font-size:12px;line-height:1.35}
 }
 @media (min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3) and (max-height:740px) {
   .sceneInfo {max-height:52dvh}
@@ -136,7 +134,6 @@ h2,.rates strong,.rates b{font-size:14px}
   .rates strong,.rates b {font-size:12px}
   small {font-size:11px;margin-bottom:2px}
   .tiles button {width:clamp(22px,calc(100cqh - 22px),62px)}
-  .hint {font-size:11px}
 }
 
 .lookups {--catalog:#ffbb6c;padding:14px;display:grid;grid-template-rows:auto auto minmax(110px,1fr) auto auto auto;gap:8px}

@@ -6,6 +6,7 @@ import re
 import yaml
 
 from inv import master
+from inv.log import EXPORTED_LEVEL
 from inv.dev_run import inventory_file
 from inv.profiles import read, PROFILES
 from inv.server_config import Options
@@ -38,8 +39,12 @@ def profiles():
     names = master.saved()
     base = yaml.safe_load(raw).get("profile", "general")
     name = next((k for k, p in names.items() if p and p.read_bytes() == raw), base)
-    return dict(profile=name, profiles=list(names), override=os.getenv("FROST_PROFILE"),
-                revision=sha256(raw).hexdigest())
+    return dict(
+        profile=name,
+        profiles=list(names),
+        override=os.getenv("FROST_PROFILE"),
+        revision=sha256(raw).hexdigest(),
+    )
 
 
 def settings():
@@ -55,8 +60,18 @@ def settings():
         defaults["user.server." + name] = value
     fields = schema()
     fields.pop("profile")
-    return dict(info, fields=fields, values=dict(flatten(data)), defaults=defaults,
-                exports=sorted(k for k in os.environ if k.startswith("FROST_")))
+    return dict(
+        info,
+        fields=fields,
+        values=dict(flatten(data)),
+        defaults=defaults,
+        exports=sorted(
+            k
+            for k in os.environ
+            if k.startswith("FROST_")
+            and (k != "FROST_LOG_LEVEL" or EXPORTED_LEVEL is not None)
+        ),
+    )
 
 
 def validate(path, cfg):
@@ -98,7 +113,9 @@ def edit(payload, standalone=False):
             raise ValueError("Unknown setting " + path)
         example = fields[path]
         if value is not None:
-            if type(example) is float or path.endswith(("_hz", ".timeout", ".view_delta", ".reuse_delta")):
+            if type(example) is float or path.endswith(
+                ("_hz", ".timeout", ".view_delta", ".reuse_delta")
+            ):
                 ok = type(value) in (int, float)
             else:
                 ok = type(value) is type(example)
@@ -118,11 +135,15 @@ def edit(payload, standalone=False):
             user = data.setdefault("user", {})
             if standalone:
                 if os.getenv("FROST_WEB_INVENTORY"):
-                    raise ValueError("Unset FROST_WEB_INVENTORY before changing the GUI database.")
+                    raise ValueError(
+                        "Unset FROST_WEB_INVENTORY before changing the GUI database."
+                    )
                 user.setdefault("web", {})["inventory"] = str(folder)
             else:
                 if os.getenv("FROST_STATE") or os.getenv("FROST_STORAGE"):
-                    raise ValueError("Unset FROST_STATE and FROST_STORAGE before changing the release database.")
+                    raise ValueError(
+                        "Unset FROST_STATE and FROST_STORAGE before changing the release database."
+                    )
                 user.update(state=str(folder.parent), storage=folder.name)
         elif payload.get("target") == "development":
             data.setdefault("development", {})["inventory"] = str(folder)
@@ -136,5 +157,6 @@ def edit(payload, standalone=False):
     else:
         data.pop("saved_profile", None)
     updated = yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode()
-    return master.install(data.get("profile"), updated, snapshot=snapshot,
-                          expected=raw, check=validate)
+    return master.install(
+        data.get("profile"), updated, snapshot=snapshot, expected=raw, check=validate
+    )

@@ -13,6 +13,12 @@ function ask(title,detail,action,input) {
       field.required=true;
       field.setAttribute("aria-label",title);
       field.autofocus=true;
+      field.onkeydown=e=>{
+        if(e.key==="Enter"){
+          e.preventDefault();
+          dialog.querySelector(".primary").click();
+        }
+      };
     } else field.remove();
     dialog.onclose=()=>{
       resolve(dialog.returnValue==="yes" ? (input?field.value.trim():true) : null);

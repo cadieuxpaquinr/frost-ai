@@ -11,9 +11,9 @@ import threading
 import time
 
 from inv import console, master
+from inv.log import EXPORTED_LEVEL
 
 BOOT = secrets.token_hex(8)
-INITIAL_LEVEL = os.getenv("FROST_LOG_LEVEL")
 
 
 def access_key():
@@ -39,10 +39,10 @@ def allowed(handler):
 
 
 def reexec():
-    if INITIAL_LEVEL is None:
+    if EXPORTED_LEVEL is None:
         os.environ.pop("FROST_LOG_LEVEL", None)
     else:
-        os.environ["FROST_LOG_LEVEL"] = INITIAL_LEVEL
+        os.environ["FROST_LOG_LEVEL"] = EXPORTED_LEVEL
     os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
 
 
@@ -59,9 +59,13 @@ def ready(endpoint):
 
 def triton_launcher():
     from inv.triton import settings
+
     root = Path.home() / "nvidia"
-    if (settings()["endpoint"] not in ("127.0.0.1:18000", "localhost:18000")
-            or not shutil.which("tmux") or not (root / "stop.sh").is_file()):
+    if (
+        settings()["endpoint"] not in ("127.0.0.1:18000", "localhost:18000")
+        or not shutil.which("tmux")
+        or not (root / "stop.sh").is_file()
+    ):
         raise ValueError("Restart requires the native loopback installation and tmux.")
     pidfile = root / "run/server.pid"
     launcher = Path("deploy/start-frost.sh").resolve()
@@ -69,13 +73,18 @@ def triton_launcher():
         pid, birth = pidfile.read_text().split()
         proc = Path("/proc") / pid
         if proc.is_dir():
-            if (not (proc / "exe").samefile(root / "native/server/bin/tritonserver")
-                    or (proc / "stat").read_text().split()[21] != birth):
+            if (
+                not (proc / "exe").samefile(root / "native/server/bin/tritonserver")
+                or (proc / "stat").read_text().split()[21] != birth
+            ):
                 raise ValueError("Unrecognized Triton process.")
             args = (proc / "cmdline").read_bytes().decode().split("\0")
             if f"--model-repository={root}/models" in args:
                 return root / "start.sh"
-            if not any(a.startswith(f"--model-repository={root}/run/frost-models-") for a in args):
+            if not any(
+                a.startswith(f"--model-repository={root}/run/frost-models-")
+                for a in args
+            ):
                 raise ValueError("Refusing to change an unmanaged Triton repository.")
         elif ready("127.0.0.1:18000"):
             raise ValueError("Unmanaged Triton server.")
@@ -83,7 +92,10 @@ def triton_launcher():
         raise ValueError("Unmanaged Triton server.")
     for name in (settings()["models"]["detect"], "frost_marqo"):
         model = root / "models" / name
-        if not (model / "1/model.pt").is_file() or not (model / "config.pbtxt").is_file():
+        if (
+            not (model / "1/model.pt").is_file()
+            or not (model / "config.pbtxt").is_file()
+        ):
             raise ValueError("Missing local Triton model " + name)
     return launcher
 
@@ -101,14 +113,20 @@ class Control:
 
     def status(self):
         from inv.triton import settings
+
         if time.monotonic() - self.updated > 2:
             self.online = ready(settings()["endpoint"])
             self.updated = time.monotonic()
         state = self.service.status() if self.service else None
-        return dict(console.profiles(), boot=BOOT, mode="Release" if state else "Web",
-                    frost="Online" if not state or state["ready"] else "Starting",
-                    triton="Ready" if self.online else "Offline",
-                    restarting=self.restarting, error=self.error)
+        return dict(
+            console.profiles(),
+            boot=BOOT,
+            mode="Release" if state else "Web",
+            frost="Online" if not state or state["ready"] else "Starting",
+            triton="Ready" if self.online else "Offline",
+            restarting=self.restarting,
+            error=self.error,
+        )
 
     def handle(self, data):
         action = data.get("action")
@@ -124,9 +142,13 @@ class Control:
             if action != "restart" or data.get("target") not in ("frost", "triton"):
                 raise ValueError("Unknown server action")
             state = self.service.status() if self.service else {}
-            if (self.dashboard.status()["running"] or self.dashboard.replay_status()["running"]
-                    or any(state.get(k) for k in ("active", "capturing", "queued"))
-                    or self.service and self.service.uploading.locked()):
+            if (
+                self.dashboard.status()["running"]
+                or self.dashboard.replay_status()["running"]
+                or any(state.get(k) for k in ("active", "capturing", "queued"))
+                or self.service
+                and self.service.uploading.locked()
+            ):
                 raise ValueError("Wait for current inference or uploads to finish.")
             target = data["target"]
             if target == "triton":
@@ -145,13 +167,30 @@ class Control:
         try:
             # tmux passes separate arguments directly. No web values become shell commands.
             stop = str(Path.home() / "nvidia/stop.sh")
-            subprocess.run(["tmux", "new-session", "-d", "-s", "frost-reload-" + BOOT,
-                            "bash", "-c", '"$1" && exec "$2"', "restart", stop, str(launcher)],
-                           check=True, timeout=5)
+            subprocess.run(
+                [
+                    "tmux",
+                    "new-session",
+                    "-d",
+                    "-s",
+                    "frost-reload-" + BOOT,
+                    "bash",
+                    "-c",
+                    '"$1" && exec "$2"',
+                    "restart",
+                    stop,
+                    str(launcher),
+                ],
+                check=True,
+                timeout=5,
+            )
             for _ in range(200):
                 time.sleep(1)
-                if subprocess.run(["tmux", "has-session", "-t", "frost-reload-" + BOOT],
-                                  stderr=subprocess.DEVNULL).returncode:
+                if subprocess.run(
+                    ["tmux", "has-session", "-t", "frost-reload-" + BOOT],
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                ).returncode:
                     if ready("127.0.0.1:18000"):
                         return
                     break

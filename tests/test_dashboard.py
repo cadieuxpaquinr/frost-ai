@@ -11,6 +11,7 @@ from inv.dashboard import Dashboard, Timeline
 class DashboardTests(unittest.TestCase):
     def test_follow_live_workers(self):
         from inv import monitor, telemetry
+
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             dashboard = Dashboard(root)
@@ -33,19 +34,22 @@ class DashboardTests(unittest.TestCase):
     def test_follow_existing_trace_skips_previous_runs(self):
         from inv import monitor, telemetry
         from unittest.mock import patch
+
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             folder = root / "trace"
             folder.mkdir()
             (folder / "events.jsonl").write_text("older run\n")
-            (folder / ("a"*32+".jpg")).write_bytes(b"trace")
+            (folder / ("a" * 32 + ".jpg")).write_bytes(b"trace")
             dashboard = Dashboard(root)
             cfg = dict(_monitor=d, settings={"reader": "server"}, storage="test")
             with patch.object(telemetry, "folder", folder), monitor.publisher(cfg):
                 with monitor.session(cfg, root):
                     self.assertEqual(dashboard.status()["name"], "test")
-                    self.assertEqual(dashboard.image("a"*32), b"trace")
-            self.assertTrue((folder / "events.jsonl").read_text().startswith("older run"))
+                    self.assertEqual(dashboard.image("a" * 32), b"trace")
+            self.assertTrue(
+                (folder / "events.jsonl").read_text().startswith("older run")
+            )
 
     def test_seed_is_a_copy(self):
         from inv.dev_run import copy_inventory, stages
@@ -61,10 +65,14 @@ class DashboardTests(unittest.TestCase):
                 con.commit()
                 copy_inventory(root, target)
                 with closing(db(target)) as other:
-                    self.assertEqual(other.execute("select name from names").fetchone(), ("test",))
+                    self.assertEqual(
+                        other.execute("select name from names").fetchone(), ("test",)
+                    )
                     other.execute("delete from names")
                     other.commit()
-                self.assertEqual(con.execute("select count(*) from names").fetchone(), (1,))
+                self.assertEqual(
+                    con.execute("select count(*) from names").fetchone(), (1,)
+                )
         self.assertEqual(stages({})["ocr"], 1)
 
     def test_latency_and_drain_time(self):
@@ -78,7 +86,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(s.status(22, 1, False)["p95_ms"], 19)
         for when in (24, 40):
             t.apply(dict(event="phase", name="Draining", time=when))
-            t.apply(dict(event="complete", time=when+2))
+            t.apply(dict(event="complete", time=when + 2))
         t.apply(dict(event="end", time=44))
         self.assertEqual(t.status(1, False)["post_close"], 4)
 

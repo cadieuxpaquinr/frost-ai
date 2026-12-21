@@ -48,7 +48,9 @@ def inventory_file(value):
     if path.is_dir():
         path /= "inventory.sqlite"
     if not path.is_file() or path.name != "inventory.sqlite":
-        raise ValueError("Select an existing FROST inventory folder or inventory.sqlite")
+        raise ValueError(
+            "Select an existing FROST inventory folder or inventory.sqlite"
+        )
     try:
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as source:
             source.execute("select id, final, stamp, data from sessions limit 1")

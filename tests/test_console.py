@@ -31,10 +31,13 @@ class SettingsTests(unittest.TestCase):
 
     def test_bad_settings_leave_master_intact(self):
         original = master.MASTER.read_bytes()
-        for data in (dict(snapshot="../oops"), dict(snapshot="triton"),
-                     dict(changes={"user.web.port": 22331}),
-                     dict(changes={"settings.slots.detect": 0}),
-                     dict(inventory="/missing", target="development")):
+        for data in (
+            dict(snapshot="../oops"),
+            dict(snapshot="triton"),
+            dict(changes={"user.web.port": 22331}),
+            dict(changes={"settings.slots.detect": 0}),
+            dict(inventory="/missing", target="development"),
+        ):
             with self.assertRaises(ValueError):
                 self.edit(**data)
             self.assertEqual(master.MASTER.read_bytes(), original)
@@ -50,8 +53,14 @@ class SettingsTests(unittest.TestCase):
         self.edit(inventory=str(root), target="development")
         self.assertEqual(master.document()["user"]["storage"], "fridge")
         self.assertEqual(master.document()["development"]["inventory"], str(root))
-        console.edit(dict(inventory=str(root), target="user",
-                          revision=console.profiles()["revision"]), standalone=True)
+        console.edit(
+            dict(
+                inventory=str(root),
+                target="user",
+                revision=console.profiles()["revision"],
+            ),
+            standalone=True,
+        )
         self.assertEqual(master.web_options()["FROST_WEB_INVENTORY"], str(root))
         self.assertEqual(master.document()["user"]["storage"], "fridge")
         self.edit(inventory=str(root / "inventory.sqlite"), target="user")
@@ -62,7 +71,10 @@ class SettingsTests(unittest.TestCase):
         from inv.admin import Control, allowed, access_key
         from unittest.mock import Mock
 
-        request = Mock(client_address=("10.0.0.1", 80), headers={"Host":"test", "Origin":"http://test"})
+        request = Mock(
+            client_address=("10.0.0.1", 80),
+            headers={"Host": "test", "Origin": "http://test"},
+        )
         self.assertFalse(allowed(request))
         request.headers["X-Frost-Key"] = access_key()
         self.assertTrue(allowed(request))
@@ -74,3 +86,28 @@ class SettingsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             control.handle(dict(action="restart", target="frost"))
         control.restart.assert_not_called()
+
+    def test_triton_control_with_isolated_launchers(self):
+        import shutil
+        from inv.admin import Control
+        from unittest.mock import Mock
+
+        if not shutil.which("tmux"):
+            self.skipTest("tmux unavailable")
+        home = master.MASTER.parent
+        (home / "nvidia").mkdir()
+        stop = home / "nvidia" / "stop.sh"
+        start = home / "start.sh"
+        for file in (stop, start):
+            file.write_text('#!/bin/sh\necho "$0" >> "' + str(home / "calls") + '"\n')
+            file.chmod(0o700)
+        control = Control(Mock(), None, Mock())
+        with (
+            patch("inv.admin.ready", return_value=True),
+            patch("inv.admin.Path.home", return_value=home),
+        ):
+            control.restart_triton(start)
+        self.assertIsNone(control.error)
+        self.assertEqual(
+            (home / "calls").read_text().splitlines(), [str(stop), str(start)]
+        )

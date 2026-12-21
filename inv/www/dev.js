@@ -184,8 +184,8 @@ async function start(video) {
   try {
     await api("run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video})});
     $("#history").selectedIndex=0;
-    $("#source").value="dev";
-    render(await api("status?source=dev"));
+    $("#source").value="auto";
+    render(await api("status"));
   } catch(e) {message(e.message);}
   finally {starting=false;disabled();}
 }

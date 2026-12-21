@@ -53,7 +53,9 @@ def session(cfg, job):
             (Path(tmp) / "events.jsonl").symlink_to(events)
             (Path(tmp) / "images").symlink_to(events.parent)
         try:
-            telemetry.emit("init", stages=stages(c), reader=c["reader"], total=1, lookups=True)
+            telemetry.emit(
+                "init", stages=stages(c), reader=c["reader"], total=1, lookups=True
+            )
             telemetry.emit("clip", name=cfg["storage"], scenario=1, index=1)
             (Path(tmp) / "closed").symlink_to((job / "closed").resolve())
             (Path(tmp) / "offset").write_text(str(offset))

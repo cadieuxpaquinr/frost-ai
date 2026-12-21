@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import os
 import sys
 
+EXPORTED_LEVEL = os.getenv("FROST_LOG_LEVEL")
 DEBUG = "debug"
 DEV = "dev"
 RELEASE = "release"

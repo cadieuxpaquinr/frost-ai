@@ -131,7 +131,8 @@ class Stage:
             actual=len(self.recent) if running else 0,
             mean=round(self.count / max(1, len(self.active_seconds)), 2),
             p95_ms=round(self.latencies[-1 - len(self.latencies) // 20], 2)
-            if self.latencies else None,
+            if self.latencies
+            else None,
             count=self.count,
             failures=self.failures,
             verdicts=self.verdicts.copy(),
@@ -243,8 +244,11 @@ class Timeline:
             run=self.folder.name,
             running=running,
             elapsed=max(0, elapsed),
-            post_close=self.post_close + (
-                max(0, (self.end or now) - self.closed) if self.closed is not None and (self.end or running) else 0
+            post_close=self.post_close
+            + (
+                max(0, (self.end or now) - self.closed)
+                if self.closed is not None and (self.end or running)
+                else 0
             ),
             lookups=self.graph(elapsed)
             if getattr(self, "lookup_enabled", False)
@@ -346,6 +350,7 @@ class Dashboard:
 
     def sources(self):
         from inv.monitor import active
+
         self.live = {
             p.name: self.live.get(p.name) or Timeline(p) for p in active(self.root)
         }
@@ -361,7 +366,10 @@ class Dashboard:
                     status = timeline.status(self.limit, True)
                     closed = timeline.folder / "closed"
                     if closed.exists():
-                        status.update(phase="Draining", post_close=max(0, time.time() - closed.stat().st_mtime))
+                        status.update(
+                            phase="Draining",
+                            post_close=max(0, time.time() - closed.stat().st_mtime),
+                        )
                     names[key] = status.get("name", key)
                     if source == key or (source == "auto" and selected is None):
                         selected = status

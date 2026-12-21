@@ -32,10 +32,14 @@ def document(path=None):
 def saved():
     from inv.profiles import PROFILES
 
-    return {**dict.fromkeys(PROFILES), **{
-        file.stem: file for file in (MASTER.parent / ".local-profiles").glob("*.yaml")
-        if file.stem not in PROFILES and not file.is_symlink()
-    }}
+    return {
+        **dict.fromkeys(PROFILES),
+        **{
+            file.stem: file
+            for file in (MASTER.parent / ".local-profiles").glob("*.yaml")
+            if file.stem not in PROFILES and not file.is_symlink()
+        },
+    }
 
 
 def render(name):
@@ -86,9 +90,13 @@ def install(name, content, *, backup=True, snapshot=None, expected=None, check=N
                 if check:
                     check(path, cfg)
                 if snapshot:
-                    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", snapshot)
-                            or snapshot in saved()):
-                        raise ValueError("Choose a new name using letters, numbers, dash or underscore")
+                    if (
+                        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", snapshot)
+                        or snapshot in saved()
+                    ):
+                        raise ValueError(
+                            "Choose a new name using letters, numbers, dash or underscore"
+                        )
                     folder = MASTER.parent / ".local-profiles"
                     folder.mkdir(exist_ok=True, mode=0o700)
                     os.link(path, folder / (snapshot + ".yaml"))
@@ -96,7 +104,10 @@ def install(name, content, *, backup=True, snapshot=None, expected=None, check=N
                 if (
                     backup
                     and existing is not None
-                    and not any(file and existing == file.read_bytes() for file in saved().values())
+                    and not any(
+                        file and existing == file.read_bytes()
+                        for file in saved().values()
+                    )
                     and not any(
                         existing in (render(key), Path(file).read_bytes())
                         for key, file in PROFILES.items()
@@ -124,7 +135,11 @@ def web_options(path=None):
     for prefix, section, keys in (
         ("", user, ("state", "storage", "gallery")),
         ("", dev, ("log_level",)),
-        ("WEB_", user.get("web", {}), ("enabled", "host", "port", "inventory", "gallery")),
+        (
+            "WEB_",
+            user.get("web", {}),
+            ("enabled", "host", "port", "inventory", "gallery"),
+        ),
         ("DEV_WEB_", dev.get("web", {}), ("enabled", "port")),
         ("DEV_", dev, ("state", "videos", "queue_preview", "upload_mb")),
     ):

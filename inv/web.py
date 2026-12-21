@@ -124,7 +124,9 @@ DEV_ASSETS = {
 }
 
 
-def handler(root, dev, dashboard=None, service=None, control=False, gallery=None, restart=None):
+def handler(
+    root, dev, dashboard=None, service=None, control=False, gallery=None, restart=None
+):
     console = admin.Control(dashboard, service, restart) if dev and dashboard else None
 
     def products(con, mode, query):
@@ -240,7 +242,9 @@ def handler(root, dev, dashboard=None, service=None, control=False, gallery=None
                 if path == "/api/server":
                     return self.respond(console.status())
                 if path == "/api/status":
-                    source = parse_qs(urlsplit(self.path).query).get("source", ["auto"])[0]
+                    source = parse_qs(urlsplit(self.path).query).get(
+                        "source", ["auto"]
+                    )[0]
                     return self.respond(dashboard.status(source))
                 if path == "/api/videos":
                     return self.respond(list(dashboard.videos()))
@@ -258,13 +262,23 @@ def handler(root, dev, dashboard=None, service=None, control=False, gallery=None
                     return self.respond({"error": "Developer key required"}, status=403)
                 try:
                     size = int(self.headers.get("Content-Length", "0"))
-                    if self.headers.get_content_type() != "application/json" or not 0 < size <= 262144:
+                    if (
+                        self.headers.get_content_type() != "application/json"
+                        or not 0 < size <= 262144
+                    ):
                         raise ValueError("Expected a JSON request")
                     data = json.loads(self.rfile.read(size))
                     if not isinstance(data, dict):
                         raise ValueError("Invalid request")
                     return self.respond(console.handle(data))
-                except (ValueError, OSError, TypeError, AttributeError, KeyError, yaml.YAMLError) as exc:
+                except (
+                    ValueError,
+                    OSError,
+                    TypeError,
+                    AttributeError,
+                    KeyError,
+                    yaml.YAMLError,
+                ) as exc:
                     return self.respond({"error": str(exc)}, status=400)
 
             if (
@@ -460,7 +474,9 @@ def serve_release(service, options):
                 dashboard = Dashboard(
                     Path(options.get("FROST_DEV_STATE", "state/development")), options
                 )
-                flag = stack.enter_context((dashboard.root / "dashboard.lock").open("a"))
+                flag = stack.enter_context(
+                    (dashboard.root / "dashboard.lock").open("a")
+                )
                 fcntl.flock(flag, fcntl.LOCK_SH)
             handlers.append(
                 (
@@ -492,6 +508,7 @@ def main():
     )
     if options.get("FROST_WEB_INVENTORY"):
         from inv.dev_run import inventory_file
+
         root = inventory_file(options["FROST_WEB_INVENTORY"]).parent
     with ExitStack() as stack:
         servers = []
@@ -509,11 +526,21 @@ def main():
             server = stack.enter_context(
                 ThreadingHTTPServer(
                     (host, port),
-                    handler(root, dev, dashboard, gallery=options.get("FROST_WEB_GALLERY", options.get("FROST_GALLERY")), restart=lambda: servers[0].shutdown()),
+                    handler(
+                        root,
+                        dev,
+                        dashboard,
+                        gallery=options.get(
+                            "FROST_WEB_GALLERY", options.get("FROST_GALLERY")
+                        ),
+                        restart=lambda: servers[0].shutdown(),
+                    ),
                 )
             )
             if dashboard:
-                flag = stack.enter_context((dashboard.root / "dashboard.lock").open("a"))
+                flag = stack.enter_context(
+                    (dashboard.root / "dashboard.lock").open("a")
+                )
                 fcntl.flock(flag, fcntl.LOCK_SH)
             servers.append(server)
             log(

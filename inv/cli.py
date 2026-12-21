@@ -59,7 +59,6 @@ def main():
     )
     o = p.parse_args()
     if o.release:
-        import inv.admin  # snapshot exported logging level before configure()
         if o.command:
             p.error("--release is a standalone mode")
         o.command = "start"
@@ -102,10 +101,12 @@ def main():
         os.environ["FROST_TRACE_DIR"] = str(telemetry.folder)
     if o.command in ("start", "replay", "retry", "benchmark"):
         from inv.master import web_options
+
         options = web_options(o.config)
         if options.get("FROST_DEV_WEB_ENABLED", "true").lower() in ("true", "1"):
             base = Path(options.get("FROST_DEV_STATE", "state/development"))
             from inv.monitor import listening
+
             if o.command == "start" or listening(base):
                 cfg["_monitor"] = str(base)
     a = o.args
@@ -210,6 +211,7 @@ def main():
                     p.error("recording incomplete")
                 try:
                     from inv.monitor import session
+
                     with session(cfg, j):
                         process(cfg, root, j, True, runtime)
                 except Exception:
