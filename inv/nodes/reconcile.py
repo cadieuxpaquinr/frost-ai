@@ -5,7 +5,22 @@ from inv.nodes.track import iou
 import uuid
 
 
+def manual_match(x, y):
+    if x.get("state") == "recently_removed" or x["label"] != y["label"]:
+        return False
+    if x.get("appearance") and y.get("appearance"):
+        from inv.nodes.spatial import similarity
+
+        return similarity(x["appearance"], y["appearance"]) >= 0.94
+    return (
+        iou(x["box"], y["box"]) >= 0.6
+        and sum(abs(a - b) for a, b in zip(x["sig"], y["sig"])) / len(x["sig"]) < 20
+    )
+
+
 def affinity(x, y):
+    if x.get("identity"):
+        return 3 + iou(x["box"], y["box"]) if manual_match(x, y) else -1
     if x.get("sku") and y.get("sku") and x["sku"] != y["sku"]:
         return -1
     same = x.get("sku") and x["sku"] == y.get("sku")
@@ -83,6 +98,8 @@ def run(d, c):
         if y.get("visibility") != "occluded":
             x.pop("needs_review", None)
         moved = iou(x["box"], y["box"]) < 0.3
+        if x.get("identity"):
+            y = dict(y, sku=x.get("sku"), sku_meta=x.get("sku_meta"))
         old = x.get("sku")
         x.update({k: v for k, v in y.items() if k != "id"})
         if "object_id" in x:
@@ -92,7 +109,13 @@ def run(d, c):
             x["confidence"] = "medium"
             x["evidence"] = dict(x.get("evidence", {}), carried_from_prior=True)
         x["misses"] = 0
-        state = "present" if x["sku"] else admit(y)
+        state = (
+            "present"
+            if x["sku"]
+            else "unknown_present"
+            if x.get("identity")
+            else admit(y)
+        )
         if x["state"] != state:
             change(x, state)
         elif moved:
@@ -103,7 +126,7 @@ def run(d, c):
         exposed = x.get("visibility") == "occluded"
         if "visibility" in x:
             x.update(visibility="unobserved", occluded_by=[], visible_fraction=0.0)
-        if exposed and x["state"] == "present":
+        if exposed and x["state"] in ("present", "unknown_present"):
             x["misses"] = 0
             change(x, "recently_removed")
             continue

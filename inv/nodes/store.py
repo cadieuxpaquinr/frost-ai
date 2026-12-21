@@ -6,6 +6,7 @@ def db(root):
     con.executescript("""pragma journal_mode=WAL;
  create table if not exists sessions(id text primary key,final integer,stamp real,data text);
  create table if not exists manual_removals(id text primary key,session text,stamp real);
+ create table if not exists identities(id text primary key, revision integer, sku text, meta text);
  create table if not exists names(id text primary key,name text);""")
     if not con.execute(
         "select 1 from sqlite_master where type='table' and name='sku_history'"
@@ -46,6 +47,57 @@ def history(con):
     }
 
 
+def apply_identities(con, snapshot):
+    overrides = {
+        key: (rev, sku, meta)
+        for key, rev, sku, meta in con.execute(
+            "select id,revision,sku,meta from identities"
+        )
+    }
+    for x in snapshot.get("inventory", []):
+        if x.get("id") not in overrides:
+            continue
+        rev, sku, meta = overrides[x["id"]]
+        x.update(
+            sku=sku,
+            sku_meta=json.loads(meta),
+            revision=rev,
+            identity="catalog" if sku else "custom",
+        )
+        if x["state"] in ("present", "unknown_present", "pending_addition"):
+            x["state"] = "present" if sku else "unknown_present"
+
+
+def identify(con, session, unit, revision, sku=None, meta=None, name=None):
+    with con:
+        con.execute("begin immediate")
+        data = latest(con)
+        if (
+            not session
+            or session != data.get("session")
+            or not any(
+                x["id"] == unit
+                and x["state"] in ("present", "unknown_present")
+                and x.get("revision", 0) == revision
+                for x in data["inventory"]
+            )
+        ):
+            return False
+        con.execute(
+            "insert or replace into identities values(?,?,?,?)",
+            (unit, revision + 1, sku, json.dumps(meta)),
+        )
+        if sku:
+            con.execute("delete from names where id=?", (unit,))
+            con.execute(
+                "insert or replace into sku_history values(?,?)",
+                (sku, json.dumps(meta)),
+            )
+        else:
+            con.execute("insert or replace into names values(?,?)", (unit, name))
+        return True
+
+
 def latest(con, preview=False, root=None):
     row = con.execute(
         "select data,id,final from sessions "
@@ -57,6 +109,7 @@ def latest(con, preview=False, root=None):
     if not row:
         return dict(inventory=[], status="uninitialized")
     snapshot = json.loads(row[0])
+    apply_identities(con, snapshot)
     # Preserve original observations. Apply corrections even to a concurrent
     # analysis that started before a user removed this physical unit.
     removed = {r[0] for r in con.execute("select id from manual_removals")}
@@ -102,6 +155,9 @@ def commit(con, key, final, data):
             for item in data.get("inventory", []):
                 if item["id"] in changed:
                     item["needs_review"] = True
+        if not con.in_transaction:
+            con.execute("begin immediate")
+        apply_identities(con, data)
         result = con.execute(
             """insert into sessions values(?,?,?,?) on conflict(id) do update set final=excluded.final,stamp=excluded.stamp,data=excluded.data where sessions.final=0""",
             (key, int(final), time.time(), json.dumps(data)),

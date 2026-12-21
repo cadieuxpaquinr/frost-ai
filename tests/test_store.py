@@ -72,3 +72,54 @@ class Persistence(unittest.TestCase):
             )
             self.assertIn("same", history(con))
             con.close()
+
+
+class Identity(unittest.TestCase):
+    def test_identity_override(self):
+        from inv.nodes.store import identify, history
+        from inv.nodes.reconcile import run
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            con = db(root)
+            meta = ["brand", "pasta", ""]
+            item = dict(
+                id="a",
+                sku="123",
+                state="present",
+                sku_meta=meta,
+                label="bag",
+                sig=[5],
+                box=[0, 0, 10, 10],
+                count=2,
+            )
+            commit(
+                con, "1", True, dict(session="1", inventory=[item, dict(item, id="b")])
+            )
+            self.assertTrue(identify(con, "1", "a", 0, name="Leftovers"))
+            self.assertFalse(identify(con, "1", "a", 0, name="stale"))
+            con.close()
+            con = db(root)
+            self.addCleanup(con.close)
+            a, b = latest(con)["inventory"]
+            self.assertEqual((a["sku"], a["sku_meta"], b["sku"]), (None, None, "123"))
+            result = run(
+                dict(
+                    inventory=[a],
+                    after=[dict(item, evidence={"barcode": ["123"]})],
+                    before=[],
+                    events=[],
+                    clear=True,
+                ),
+                {},
+            )
+            self.assertEqual(result["inventory"][0]["state"], "unknown_present")
+            self.assertIsNone(result["inventory"][0]["sku"])
+            commit(
+                con, "2", True, dict(session="2", inventory=[dict(item, sku="wrong")])
+            )
+            self.assertNotIn("wrong", history(con))
+            self.assertTrue(identify(con, "2", "a", 1, "456", meta))
+            self.assertEqual(latest(con)["inventory"][0]["sku"], "456")
+            self.assertEqual(set(history(con)), {"123", "456"})
+            self.assertFalse(con.execute("select * from names").fetchall())

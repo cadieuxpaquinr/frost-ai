@@ -19,6 +19,18 @@ def similarity(a, b):
 
 
 def affinity(x, y, c):
+    if x.get("identity"):
+        if x.get("state") == "recently_removed":
+            return -1
+        similarity_score = similarity(x.get("appearance"), y.get("appearance"))
+        overlap = iou(x["bbox"], y["bbox"])
+        if similarity_score >= c.get("reid_similarity", 0.94):
+            return 3 + overlap + similarity_score
+        if similarity_score or overlap < 0.6:
+            return -1
+        from inv.nodes.reconcile import manual_match
+
+        return overlap if manual_match(x, y) else -1
     if x.get("sku") and y.get("sku") and x["sku"] != y["sku"]:
         return -1
     if (
@@ -56,7 +68,11 @@ def affinity(x, y, c):
 
 
 def reliable(x):
-    return x.get("sku") and x["count"] >= 2 and x["confidence"] in ("high", "medium")
+    return (
+        (x.get("identity") or x.get("sku"))
+        and x["count"] >= 2
+        and (x.get("identity") or x["confidence"] in ("high", "medium"))
+    )
 
 
 def depths(scene):
@@ -93,7 +109,13 @@ def run(d, c):
     # Keep unmatched tracks for re-identification, but only carry a missing
     # unit if a foreground transition explains the first loss of sight.
     hidden = {}
-    previous = {k: x for k, x in live.items() if x["state"] == "present"}
+    previous = {
+        k: x
+        for k, x in live.items()
+        if x["state"] == "present"
+        or x.get("identity")
+        and x["state"] == "unknown_present"
+    }
     for group, view in groups.items():
         current = [x for x in d["items"] if x["group"] == group]
         for i, x in enumerate(current):
@@ -111,6 +133,10 @@ def run(d, c):
         for i, j in assign(prior, current, lambda a, b: affinity(a, b, c)):
             x, y = prior[i], current[j]
             y["object_id"] = x["object_id"]
+            if x.get("identity"):
+                y.update(
+                    identity=x["identity"], sku=x.get("sku"), sku_meta=x.get("sku_meta")
+                )
             if reliable(x) and not y.get("sku") and y["count"] >= 2:
                 y.update(sku=x["sku"], sku_meta=x.get("sku_meta"), confidence="medium")
                 y["evidence"] = dict(y.get("evidence", {}), corroboration="appearance")
