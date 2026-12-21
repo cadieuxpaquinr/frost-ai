@@ -25,7 +25,7 @@ The [main requirements](requirements/main.txt) and [hand tracking requirements](
 Model weights are excluded from Git. Check the specific revision and its notices before redistributing a checkpoint.
 
 - Apache-2.0 model cards include [Marqo L](https://huggingface.co/Marqo/marqo-ecommerce-embeddings-L), [Grounding DINO Tiny](https://huggingface.co/IDEA-Research/grounding-dino-tiny), [SAM 2.1 Small](https://huggingface.co/facebook/sam2.1-hiera-small).
-- RapidOCR 3.10.1 identifies registered PP-OCRv5 models as Apache-2.0 and credits Baidu and the applicable PaddleOCR rights holders. See the package's `MODEL_LICENSES.md` for attribution and provenance.
+- RapidOCR 3.10.1 identifies registered PP-OCRv5 and PP-OCRv6 models as Apache-2.0 and credits Baidu and the applicable PaddleOCR rights holders. See the package's `MODEL_LICENSES.md` for attribution and provenance.
 - [MagikaDocumentFromPixel](https://huggingface.co/bradduy/MagikaDocumentFromPixel) lists MIT. See the [MediaPipe Hand Landmarker model documentation](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) for the separately downloaded task bundle.
 - [YOLO11 pose](https://www.ultralytics.com/license) uses the AGPL-3.0 open-source terms.
 

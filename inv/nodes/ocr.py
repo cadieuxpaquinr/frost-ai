@@ -1,12 +1,13 @@
 from functools import lru_cache
 import cv2
-from pathlib import Path
+from inv.ocr_models import READERS, weights
 import json
 
 
 @lru_cache(maxsize=1)
 def reader(name, device):
-    import torch  # noqa: F401 - preload CUDA libraries before ONNX Runtime.
+    if device == "cuda":
+        import torch  # noqa: F401 - preload CUDA libraries before ONNX Runtime.
     import onnxruntime as ort
 
     if device == "cuda":
@@ -23,16 +24,19 @@ def reader(name, device):
         "EngineConfig.onnxruntime.inter_op_num_threads": 1,
         "EngineConfig.onnxruntime.use_cuda": device == "cuda",
         "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search": "DEFAULT",
-        "Rec.lang_type": LangRec.LATIN if name == "mobile" else LangRec.CH,
     }
-    for t in ["Rec", "Det"]:
-        params[t + ".model_path"] = str(
-            next(
-                Path("weights/ocr").glob("*_" + t.lower() + "_" + name + ".onnx")
-            ).resolve()
+    for stage, size, lang, v6, path in weights(name):
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"Missing {path}. Run python -m tools.assets --only ocr"
+            )
+        params[stage + ".model_path"] = str(path.resolve())
+        params[stage + ".model_type"] = ModelType(size)
+        params[stage + ".ocr_version"] = (
+            OCRVersion.PPOCRV6 if v6 else OCRVersion.PPOCRV5
         )
-        params[t + ".model_type"] = ModelType(name)
-        params[t + ".ocr_version"] = OCRVersion.PPOCRV5
+        if stage == "Rec":
+            params["Rec.lang_type"] = LangRec(lang)
     o = RapidOCR(params=params)
     o._load_det_model()
     o._load_rec_model()
@@ -69,7 +73,7 @@ def run(d, c):
         return dict(texts=out)
 
     name = c.get("reader", "server")
-    if name not in ("server", "mobile"):
+    if name not in READERS:
         raise ValueError("unsupported OCR")
     if c.get("triton"):
         from inv.triton_ocr import reader as remote_reader
