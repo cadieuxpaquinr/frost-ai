@@ -4,6 +4,21 @@ from inv.runtime import Runtime, stages
 from inv.nodes.store import latest, db
 
 
+def interaction_frames(node, frames, measured, cfg):
+    # Only the built-in selector promises to discard stationary partial hits.
+    # Replacement nodes still receive the full frame stream.
+    nodes = cfg.get("nodes", {})
+    if node != "arms" or any("command" in nodes.get(k, {}) for k in ("arms", "select")):
+        return frames
+    settings = {**cfg["settings"], **nodes.get("select", {}).get("settings", {})}
+    if not settings.get("partial_requires_motion", False):
+        return frames
+    moving = {
+        f["time"] for f in measured if f["delta"] > settings.get("stable_delta", 0.025)
+    }
+    return [f for f in frames if f["time"] in moving]
+
+
 def analyze(cfg, root, job, files, final):
     settings = cfg["settings"]
     key = job.name
@@ -16,11 +31,14 @@ def analyze(cfg, root, job, files, final):
     con.close()
     try:
         frames = r.call("sample", files=files, folder=str(work))["frames"]
+        measured = r.call("quality", frames=frames)["frames"]
         activity = []
         for k in ("hands", "arms", "pose"):
             if settings.get(k, True):
-                activity.extend(r.call(k, frames=frames)["activity"])
-        frames = r.call("quality", frames=frames)["frames"]
+                selected = interaction_frames(k, frames, measured, cfg)
+                if selected:
+                    activity.extend(r.call(k, frames=selected)["activity"])
+        frames = measured
         selection = r.call("select", frames=frames, activity=activity)
         views = selection["views"]
         events = selection["events"]
