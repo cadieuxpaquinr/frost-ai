@@ -85,7 +85,10 @@ def load(profile=None, config=None):
             )
         if c.get("precision", "auto") != "auto":
             raise ValueError("Triton uses automatic precision")
-        c["triton"] = dict(settings(), **concurrency(c))
+        c["triton"] = dict(
+            settings(c["reader"] if c["ocr_backend"] == "triton" else "mobile"),
+            **concurrency(c),
+        )
         if c["ocr_backend"] == "cpu":
             c["triton"]["cpu_reader"] = c["reader"]
         for field in ("source", "storage", "state", "camera"):

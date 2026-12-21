@@ -47,7 +47,38 @@ class Readers(unittest.TestCase):
         for env in [
             dict(FROST_OCR_WORKERS="0"),
             dict(FROST_OCR_READER="fake"),
-            dict(FROST_OCR_BACKEND="triton", FROST_OCR_READER="v6-small"),
+            dict(FROST_OCR_BACKEND="triton", FROST_OCR_READER="server"),
         ]:
             with patch.dict(os.environ, **env), self.assertRaises(ValueError):
                 load("triton")
+
+    def test_compact_ctc(self):
+        import numpy as np
+        from unittest.mock import patch
+        from inv.triton import settings, check_layout
+        from inv.triton_ocr import Session
+
+        cfg = settings("v6-tiny")
+        self.assertTrue(cfg["compact_ctc"])
+        meta = dict(
+            inputs=[dict(name="x", datatype="FP32", shape=[-1, 3, 48, -1])],
+            outputs=[dict(name="ctc", datatype="FP32", shape=[-1, -1, 2])],
+        )
+        check_layout("ocr_rec", meta, True)
+        with self.assertRaises(ValueError):
+            check_layout("ocr_rec", meta)
+        with patch(
+            "inv.triton_ocr.infer",
+            return_value=np.array([[[2, 0.7], [1, 0.9]]], dtype=np.float32),
+        ):
+            ids, conf = Session(cfg, "ocr_rec").infer_argmax([None])
+            np.testing.assert_array_equal(ids, [[2, 1]])
+            np.testing.assert_allclose(conf, [[0.7, 0.9]])
+
+    def test_v6_latin_keeps_deployed_recognizer(self):
+        from inv.triton import settings
+
+        cfg = settings("v6-tiny-latin")
+        self.assertFalse(cfg["compact_ctc"])
+        self.assertEqual(cfg["models"]["ocr_det"], "frost_ocr_v6_tiny_det")
+        self.assertEqual(cfg["models"]["ocr_rec"], settings()["models"]["ocr_rec"])

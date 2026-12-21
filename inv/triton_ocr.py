@@ -29,6 +29,12 @@ class Session:
 
     def infer_argmax(self, batch):
         y = self(batch)
+        if self.cfg.get("compact_ctc"):
+            import numpy as np
+
+            if y.ndim != 3 or y.shape[0] != len(batch) or y.shape[-1] != 2:
+                raise ValueError("Invalid compact OCR output")
+            return y[..., 0].astype(np.int64), y[..., 1]
         return y.argmax(axis=-1), y.max(axis=-1)
 
 
@@ -55,16 +61,23 @@ def _engine(serialized):
     from rapidocr.ch_ppocr_rec import main as recognizer
 
     cfg = json.loads(serialized)
+    from inv.ocr_models import READERS
+
+    det, rec = READERS[cfg.get("reader", "mobile")]
     engine = RapidOCR(
         params={
             "Global.use_cls": False,
             "Det.limit_type": "max",
             "Det.limit_side_len": 640,
-            "Rec.lang_type": LangRec.LATIN,
-            "Det.model_type": ModelType.MOBILE,
-            "Rec.model_type": ModelType.MOBILE,
-            "Det.ocr_version": OCRVersion.PPOCRV5,
-            "Rec.ocr_version": OCRVersion.PPOCRV5,
+            "Rec.lang_type": LangRec.LATIN if rec == "mobile" else LangRec.CH,
+            "Det.model_type": ModelType(det),
+            "Rec.model_type": ModelType(rec),
+            "Det.ocr_version": OCRVersion.PPOCRV5
+            if det == "mobile"
+            else OCRVersion.PPOCRV6,
+            "Rec.ocr_version": OCRVersion.PPOCRV5
+            if rec == "mobile"
+            else OCRVersion.PPOCRV6,
         }
     )
     # RapidOCR resolves its session factory at construction. Scope the

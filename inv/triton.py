@@ -34,7 +34,7 @@ def concurrency(c):
     }
 
 
-def settings():
+def settings(reader="mobile"):
     url = urlsplit(os.getenv("FROST_TRITON_URL", "http://127.0.0.1:18000"))
     if (
         url.scheme != "http"
@@ -50,15 +50,28 @@ def settings():
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Invalid FROST_TRITON_TIMEOUT")
     models = {k: os.getenv("FROST_TRITON_" + k.upper(), v) for k, v in MODELS.items()}
+    from inv.ocr_models import READERS
+
+    det, rec = READERS[reader]
+    for part, size in (("det", det), ("rec", rec)):
+        if size != "mobile":
+            key = f"frost_ocr_v6_{size}_{part}"
+            models["ocr_" + part] = os.getenv(
+                key.upper().replace("FROST_", "FROST_TRITON_"), key
+            )
     if any(not re.fullmatch(r"[A-Za-z0-9_-]+", name) for name in models.values()):
         raise ValueError("Invalid Triton model name")
     chars = Path(
         os.getenv(
-            "FROST_TRITON_CHARACTERS",
+            "FROST_TRITON_CHARACTERS"
+            if rec == "mobile"
+            else f"FROST_TRITON_OCR_V6_{rec.upper()}_CHARACTERS",
             f"~/nvidia/models/{models['ocr_rec']}/1/characters.json",
         )
     ).expanduser()
     return dict(
+        reader=reader,
+        compact_ctc=rec != "mobile",
         endpoint=f"127.0.0.1:{url.port}",
         timeout=timeout,
         models=models,
@@ -98,16 +111,22 @@ LAYOUTS = {
 }
 
 
-def check_layout(role, metadata):
+def check_layout(role, metadata, compact=False):
     ocr = role.startswith("ocr_")
+    packed = compact and role == "ocr_rec"
     for field, name, dtype, shape in (
         (
             "inputs",
             "x" if ocr else "INPUT__0",
             "FP16" if role == "visual" else "FP32",
-            LAYOUTS[role][0],
+            [-1, 3, 48, -1] if packed else LAYOUTS[role][0],
         ),
-        ("outputs", "fetch_name_0" if ocr else "OUTPUT__0", "FP32", LAYOUTS[role][1]),
+        (
+            "outputs",
+            "ctc" if packed else "fetch_name_0" if ocr else "OUTPUT__0",
+            "FP32",
+            [-1, -1, 2] if packed else LAYOUTS[role][1],
+        ),
     ):
         tensors = metadata[field]
         if len(tensors) != 1 or (
@@ -131,7 +150,7 @@ def check(cfg):
             continue
         if not c.is_model_ready(name):
             raise RuntimeError(f"Triton model {name} is unavailable")
-        check_layout(key, c.get_model_metadata(name))
+        check_layout(key, c.get_model_metadata(name), cfg.get("compact_ctc", False))
         model = c.get_model_config(name)
         groups = model.get("instance_group", [])
         if not groups or any(g["kind"] != "KIND_GPU" for g in groups):
@@ -152,6 +171,13 @@ def check(cfg):
         result["ocr"] = dict(name=cpu_reader, backend="cpu")
     elif not Path(cfg["characters"]).is_file():
         raise FileNotFoundError(cfg["characters"])
+    elif cfg.get("compact_ctc"):
+        import json
+
+        alphabet = json.loads(Path(cfg["characters"]).read_text())
+        expected = 6904 if cfg["reader"] == "v6-tiny" else 18708
+        if not isinstance(alphabet, list) or len(alphabet) != expected:
+            raise ValueError("Incompatible PP-OCRv6 alphabet")
     return dict(
         endpoint=cfg["endpoint"],
         server=c.get_server_metadata()["version"],
@@ -167,6 +193,8 @@ def infer(cfg, role, array):
     ocr = role.startswith("ocr_")
     name = cfg["models"][role]
     key = "fetch_name_0" if ocr else "OUTPUT__0"
+    if role == "ocr_rec" and cfg.get("compact_ctc"):
+        key = "ctc"
     inp = InferInput(
         "x" if ocr else "INPUT__0", array.shape, np_to_triton_dtype(array.dtype)
     )

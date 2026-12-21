@@ -42,10 +42,8 @@ def configure(c):
         "FROST_OCR_BACKEND",
         c.get("ocr_backend", "triton" if name == "mobile" else "cpu"),
     )
-    if backend not in ("cpu", "triton") or (backend == "triton" and name != "mobile"):
-        raise ValueError(
-            "Use cpu for local OCR or triton with the deployed mobile reader"
-        )
+    if backend not in ("cpu", "triton") or (backend == "triton" and name == "server"):
+        raise ValueError("Use cpu for local OCR or triton with mobile or v6 readers")
     workers = c.get("ocr_workers", 2)
     if "FROST_OCR_WORKERS" in os.environ:
         workers = int(os.environ["FROST_OCR_WORKERS"])
