@@ -142,8 +142,9 @@
   .stage .rates,.stage .latency,.stage .latency output {font-size:12px}
 }
 @media(min-width:960px) and (max-width:1100px) and (min-height:540px) and (min-aspect-ratio:4/3){
-  .stage {grid-template-columns:172px minmax(0,1fr)}
-  .stage .latency {gap:3px}
+  .stage {grid-template-columns:180px minmax(0,1fr)}
+  .stage .latency {gap:4px}
   .stage .latency output {font-size:10px}
-  .stage .latency span:first-child {width:14px}
+  .stage .latency span:first-child {width:17px;flex:none}
+  .stage .strip>div:first-child {padding-right:1px}
 }
