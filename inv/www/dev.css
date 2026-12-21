@@ -223,3 +223,42 @@ h2,.rates strong,.rates b{font-size:14px}
   .clock {display:grid;grid-template-columns:auto auto;gap:2px 8px;text-align:right}
 }
 @media(max-width:370px){.tools{flex-wrap:wrap}.tools button{font-size:0;gap:0}.service span{font-size:12px}}
+
+/* Server settings */
+.config header,.editor {width:min(1120px,100% - 28px);margin:auto}
+.config .back {padding-left:0}
+.editor {padding-bottom:10vh}
+.savebar {position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 0}
+.savebar div {flex:1}
+.savebar small {margin:3px 0 0;color:var(--ice)}
+#feedback {width:100%;color:#ffcd8a;font-size:14px;overflow-wrap:anywhere}
+#feedback:empty {display:none}
+.workspace {display:grid;grid-template-columns:235px minmax(0,1fr);align-items:start;gap:24px}
+.workspace aside {position:sticky;top:95px;max-height:calc(100dvh - 115px);overflow:auto}
+.workspace p {color:var(--muted);font-size:14px;line-height:1.55;overflow-wrap:anywhere;margin-top:10px}
+#groups {margin:12px 0}
+#groups a {display:block;color:#d2e5f7;text-decoration:none;font-size:14px;padding:8px 0}
+#groups a:hover {color:var(--ice)}
+.config .panel {padding:18px;margin-bottom:16px;scroll-margin-top:125px}
+.config h2 {color:var(--ice);margin:0 0 12px}
+.setting {display:grid;grid-template-columns:1fr minmax(0,1.1fr) auto;gap:12px;align-items:center;border-top:1px solid var(--edge);padding:12px 0}
+.setting:last-child {padding-bottom:0}
+.setting label {font-size:15px;font-weight:600;overflow-wrap:anywhere;min-width:0}
+.setting small {white-space:normal;margin:3px 0 0;font:12px monospace}
+.setting button {color:var(--muted);font-size:13px}
+.setting.modified button,.setting.modified label {color:#ffce8a}
+.setting textarea {min-height:72px;font:13px monospace;resize:vertical}
+.load input {margin:14px 0 10px}
+.load select {flex:1}
+.config [hidden] {display:none!important}
+@media(max-width:780px){
+  .workspace {display:block}
+  .workspace aside {position:static;max-height:none;margin-bottom:16px}
+  #groups {display:none}
+  .setting {grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .setting label {grid-column:span 2}
+  .savebar div {flex-basis:100%}
+  .savebar button {flex:1;padding:0 6px}
+  .savebar {padding:10px 0;gap:6px}
+  .config .panel {padding:14px}
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b131e">
+<title>FROST · Server settings</title>
+<link rel="stylesheet" href="/dev.css">
+<script src="/admin.js" defer></script>
+<script src="/settings.js" defer></script>
+</head>
+<body class="config">
+<header>
+<a class="back" href="/">← Dashboard</a>
+<div class="brand">FROST <b>DEV</b></div>
+</header>
+<div class="editor">
+<div class="savebar">
+<div><h1>Server settings</h1><small id="summary">Loading settings…</small></div>
+<button id="snapshot" disabled>New profile</button>
+<button id="save" class="primary" disabled>Save changes</button>
+<p id="feedback" role="status"></p>
+</div>
+<div class="workspace">
+<aside>
+<input id="filter" type="search" placeholder="Filter settings" aria-label="Filter settings">
+<nav id="groups"></nav>
+<p id="exports"></p>
+</aside>
+<div>
+<section class="panel load">
+<h2>Load inventory</h2>
+<p>Choose a FROST folder or inventory.sqlite on the server.</p>
+<input id="path" placeholder="state/fridge" aria-label="Inventory path">
+<div class="line">
+<select id="target" aria-label="Destination">
+<option value="development">Dev replay · private copy</option>
+<option value="user">GUI · live database</option>
+</select>
+<button id="load" disabled>Load</button>
+</div>
+</section>
+<div id="settings"></div>
+<p id="empty" hidden>No matching settings.</p>
+</div>
+</div>
+</div>
+</body>
+</html>
