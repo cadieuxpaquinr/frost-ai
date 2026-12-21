@@ -141,3 +141,59 @@ class TestFlow(TestCase):
                 [dict(group=0, crop=p) for p in ["first", "second"]]
             )
         self.assertEqual(len(result), 1)
+
+    def test_selected_only_and_conditional_ocr(self):
+        self.r.cfg["settings"].update(
+            parallel_crops=True, eager_crops=False, always_ocr=False
+        )
+
+        def call(r, node, **data):
+            if node == "detect":
+                return dict(objects=data["views"])
+            if node == "segment":
+                return dict(segments=data["objects"])
+            if node == "track":
+                return dict(tracks=[dict(views=data["segments"][1:])])
+            if "crops" in data:
+                self.assertEqual(data["crops"], ["selected"])
+                self.assertNotEqual(node, "ocr")
+                return dict(codes=[[]], vectors=["vector"])
+            if node == "visual":
+                return dict(matches=[[{"code": "x"}]])
+            if node == "ocr":
+                self.assertEqual(data["matches"], [[{"code": "x"}]])
+                return dict(texts=[[]])
+            self.assertEqual(data["texts"], [[]])
+            return dict(items=data["tracks"])
+
+        with patch.object(Runtime, "call", call):
+            items = self.r.recognize(
+                [dict(group=0, crop=p) for p in ("ignored", "selected")]
+            )
+        self.assertEqual(items[0]["views"][0]["crop"], "selected")
+
+    def test_failing_crop_reader_drains_other_branches(self):
+        self.r.cfg["settings"].update(parallel_crops=True, always_ocr=True)
+        finished = Event()
+
+        def call(r, node, **data):
+            if node == "detect":
+                return dict(objects=data["views"])
+            if node == "segment":
+                return dict(segments=data["objects"])
+            if node == "track":
+                return dict(tracks=[])
+            if node == "barcode":
+                raise ValueError("bad barcode input")
+            if node == "ocr":
+                finished.set()
+                return dict(texts=[[]])
+            if node == "visual":
+                return dict(vectors=["v"])
+            self.fail("fusion must not run after a crop failure")
+
+        with patch.object(Runtime, "call", call):
+            with self.assertRaisesRegex(ValueError, "bad barcode"):
+                self.r.recognize([dict(group=0, crop="x")])
+        self.assertTrue(finished.is_set())
+        self.assertIsNone(self.r.flow)

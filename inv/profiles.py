@@ -51,6 +51,7 @@ def recognition(c):
         ("incremental", True),
         ("low_memory", False),
         ("parallel_crops", False),
+        ("eager_crops", True),
         ("retain_photos", True),
         ("spatial_tracking", True),
         ("optical_flow", True),

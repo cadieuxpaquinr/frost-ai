@@ -54,11 +54,11 @@ class Lane:
             r = self.runtime
             r.session, r.correlation, _ = context
             r.parent, frame = segments.result()
-            if first is None:
+            if "segments" in frame:
                 done = {}
                 paths = [o["crop"] for o in frame["segments"]]
             else:
-                done = first.result()
+                done = first.result() if first is not None else {}
                 paths = [
                     v["crop"]
                     for tr in frame["tracks"]
@@ -172,6 +172,10 @@ class Flow:
             .get("settings", {})
             .get("always_ocr", True)
         )
+        self.readers = (
+            ("barcode", "visual", "ocr") if self.early_ocr else ("barcode", "visual")
+        )
+        self.eager = owner.cfg["settings"].get("eager_crops", True)
         self.lanes = {
             k: Lane(owner, k, self.depth)
             for k in ("segment", "track", *self.downstream)
@@ -195,10 +199,9 @@ class Flow:
         detected = next(self.detector).submit(context, initial={"views": [view]})
         segments = self.lanes["segment"].submit(context, [detected])
         frame = Frame(segments, {})
-        if self.parallel and early:
-            for node in ("barcode", "visual", "ocr"):
-                if node != "ocr" or self.early_ocr:
-                    frame.branches[node] = self.lanes[node].crops(context, segments)
+        if self.parallel and early and self.eager:
+            for node in self.readers:
+                frame.branches[node] = self.lanes[node].crops(context, segments)
         if cache is not None:
             cache[key] = frame
         return frame
@@ -217,8 +220,10 @@ class Flow:
             # Overlap work on the opening frame with detection of later views.
             # Once tracks are ranked, enqueue only the additional selected crops.
             branches = {
-                node: self.lanes[node].crops(context, previous, first)
-                for node, first in frames[0].branches.items()
+                node: self.lanes[node].crops(
+                    context, previous, frames[0].branches.get(node)
+                )
+                for node in self.readers
             }
             previous = self.lanes["visual"].rank(context, previous, branches)
             if not self.early_ocr:

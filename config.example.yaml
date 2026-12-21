@@ -114,6 +114,7 @@ development:
 #   background_min_text: 6
 #   streaming: true
 #   parallel_crops: true       # FROST_PARALLEL_CROPS, Triton crop queues
+#   eager_crops: true          # FROST_EAGER_CROPS, start recognition on the first view
 #   queue_depth: 8
 #   slots: {detect: 2, visual: 8, ocr_det: 3, ocr_rec: 2}
 # x64_settings: {}              # platform-specific overrides
