@@ -74,7 +74,18 @@ def run(d, c):
     for i, x in enumerate(inv):
         if i in seen or x["state"] == "removed":
             continue
-        if any(iou(x["box"], y["box"]) > 0.3 for y in after):
+        # A different confirmed SKU can be revealed behind a removed unit.
+        # Unresolved overlaps still protect against a spurious removal.
+        if any(
+            iou(x["box"], y["box"]) > 0.3
+            and not (
+                x.get("sku")
+                and y.get("sku")
+                and x["sku"] != y["sku"]
+                and admit(y) == "present"
+            )
+            for y in after
+        ):
             continue
         if x["state"] == "recently_removed":
             x["misses"] += 1

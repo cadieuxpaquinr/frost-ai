@@ -45,3 +45,11 @@ class Inventory(unittest.TestCase):
     def test_container(self):
         y = dict(item(), sku=None, category="container")
         self.assertEqual(step([], [y])[0]["state"], "unknown_present")
+
+    def test_revealed_product_does_not_preserve_missing_sku(self):
+        first = step([], [item()])
+        after = step(first, [dict(item(), sku="other")])
+        self.assertEqual(
+            {x["sku"]: x["state"] for x in after},
+            {"abc": "recently_removed", "other": "present"},
+        )
