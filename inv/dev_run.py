@@ -16,6 +16,7 @@ from inv.triton import check
 def stages(c):
     slots = c["triton"]["slots"]
     result = {
+        **({"probe": 1} if c.get("sampling") == "adaptive" else {}),
         "hands": 1,
         "detect": slots["detect"],
         "barcode": 1,

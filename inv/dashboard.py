@@ -88,6 +88,7 @@ class Stage:
         self.recent = deque()
         self.count = 0
         self.failures = 0
+        self.verdicts = {}
 
     def apply(self, e):
         key = e["id"]
@@ -101,7 +102,12 @@ class Stage:
             for slot in self.slots:
                 if slot and slot["id"] == key:
                     slot["busy"] = False
+                    if "verdict" in e:
+                        slot["verdict"] = e["verdict"]
             if e["event"] == "finish":
+                if "verdict" in e:
+                    result = e["verdict"]
+                    self.verdicts[result] = self.verdicts.get(result, 0) + 1
                 self.count += 1
                 self.active_seconds.add(int(e["time"] - self.start))
                 self.recent.append(e["time"])
@@ -119,6 +125,7 @@ class Stage:
             mean=round(self.count / max(1, len(self.active_seconds)), 2),
             count=self.count,
             failures=self.failures,
+            verdicts=self.verdicts.copy(),
         )
 
 

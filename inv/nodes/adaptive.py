@@ -1,10 +1,13 @@
 """Probe native luma before color conversion, JPEG writes or model inference."""
 
 from collections import deque
+from contextlib import nullcontext
 from pathlib import Path
 import av
 import cv2 as cv
 import numpy as np
+
+from inv import telemetry
 
 
 def probes(files, hz, low_memory=False):
@@ -42,7 +45,7 @@ def probes(files, hz, low_memory=False):
         yield t, image
 
 
-def measure(frame, thumbnail=None):
+def measure(frame, cfg, thumbnail=None):
     if frame.format.name in ("yuv420p", "yuvj420p", "nv12", "gray"):
         plane = frame.planes[0]
         y = np.frombuffer(plane, np.uint8, count=frame.height * plane.line_size)
@@ -54,9 +57,21 @@ def measure(frame, thumbnail=None):
     if thumbnail is not None:
         if not cv.imwrite(str(thumbnail), cv.resize(a, (216, 384))):
             raise IOError(thumbnail)
-    edge = float(cv.Laplacian(a, cv.CV_32F).var())
-    gradient = sum(float(cv.Sobel(a, cv.CV_32F, i, 1 - i).var()) for i in (0, 1))
-    return cv.resize(y, (200, 120)), edge, edge / (gradient + 1)
+    request = telemetry.Request("probe", a) if telemetry.folder else None
+    with request or nullcontext():
+        edge = float(cv.Laplacian(a, cv.CV_32F).var())
+        gradient = sum(float(cv.Sobel(a, cv.CV_32F, i, 1 - i).var()) for i in (0, 1))
+        detail = edge / (gradient + 1)
+        small = cv.resize(y, (200, 120))
+        light = float(small.mean())
+        verdict = "pass"
+        if not 15 < light < 245:
+            verdict = "light"
+        elif edge < cfg.get("min_edge", 80) or detail < cfg.get("min_detail", 0.035):
+            verdict = "blur"
+        if request:
+            request.fields["verdict"] = verdict
+    return small, edge, detail, light, verdict
 
 
 def adaptive(files, folder, cfg):
@@ -140,7 +155,7 @@ def steps(files, folder, cfg):
                     time=t, path=str(thumbnail), width=image.width, height=image.height
                 )
             )
-        small, edge, detail = measure(image, thumbnail)
+        small, edge, detail, light, verdict = measure(image, cfg, thumbnail)
         while len(history) > 1 and t - history[1][0] >= 0.24:
             history.popleft()
         delta = max(
@@ -148,18 +163,14 @@ def steps(files, folder, cfg):
             default=0,
         )
         history.append((t, small))
-        if (
-            edge < cfg.get("min_edge", 80)
-            or detail < cfg.get("min_detail", 0.035)
-            or not 15 < small.mean() < 245
-        ):
+        if verdict != "pass":
             flush()
             gap = True
             rejected += 1
             if delta > limit:
                 missing_motion = t
             continue
-        sample = t, image, delta, edge, detail, float(small.mean())
+        sample = t, image, delta, edge, detail, light
         if delta > limit:
             if first is not None or (motion is not None and t - burst >= 0.45):
                 flush()

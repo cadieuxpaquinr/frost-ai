@@ -33,6 +33,29 @@ class Adaptive(unittest.TestCase):
         frames = quality(report, self.cfg)["frames"]
         return report, select(dict(frames=frames, activity=[]), self.cfg)
 
+    def test_probe_dashboard(self):
+        from inv import telemetry
+        from inv.dashboard import Timeline
+        from inv.dev_run import stages
+        from inv.profiles import load
+
+        cfg = load("triton")["settings"]
+        rows = stages(cfg)
+        self.assertEqual(list(rows)[:2], ["probe", "hands"])
+        self.assertNotIn("probe", stages(dict(cfg, sampling="fixed")))
+        with patch.object(telemetry, "folder", self.path):
+            telemetry.emit("init", stages=rows, total=1, reader="cpu")
+            report, _ = self.process([self.sharp, self.blurred, self.sharp * 0])
+        row = Timeline(self.path).status(4, True)["stages"]["probe"]
+        self.assertEqual(report["rejected"], 2)
+        self.assertEqual(row["verdicts"], {"pass": 1, "blur": 1, "light": 1})
+        self.assertEqual(row["count"], report["probes"])
+        self.assertEqual(row["waiting"], 0)
+        slot = row["slots"][0]
+        self.assertFalse(slot["busy"])
+        self.assertEqual(slot["verdict"], "light")
+        self.assertTrue((self.path / (slot["image"] + ".jpg")).is_file())
+
     def test_blurry_frames_never_written(self):
         report, result = self.process([self.blurred] * 10)
         self.assertEqual(report["rejected"], 10)
