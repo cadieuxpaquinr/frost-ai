@@ -3,6 +3,7 @@
 from collections import deque
 from itertools import cycle, groupby, count
 
+from inv import telemetry
 from inv.runtime import Runtime, stages
 from inv.slots import Slots
 
@@ -21,7 +22,7 @@ class Lane:
         finally:
             self.queue.close()
 
-    def submit(self, context, dependencies=(), initial=None, ids=None):
+    def submit(self, context, dependencies=(), initial=None, ids=None, preview=None):
         def work():
             r = self.runtime
             r.session, r.correlation, r.parent = context
@@ -35,6 +36,8 @@ class Lane:
                 r.parent, data = dependencies[0].result()
             payload = {k: data[k] for k in stages[self.node][0].split()}
             output = r.call(self.node, **payload)
+            if self.node == "fusion" and preview:
+                telemetry.preview(preview, output["items"])
             if self.node == "track":
                 for track in output["tracks"]:
                     track["id"] = next(ids)
@@ -42,7 +45,14 @@ class Lane:
                 output = {**data, **output}
             return r.parent, output
 
-        return self.queue.submit(work)
+        monitor = None
+        if telemetry.folder and self.node == "detect":
+            monitor = (
+                "detect",
+                initial["views"][0]["path"],
+                int(self.runtime.suffix[1:]),
+            )
+        return self.queue.submit(work, monitor=monitor)
 
 
 class Flow:
@@ -87,7 +97,7 @@ class Flow:
                 crops.append(self.lanes["segment"].submit(context, [detected]))
             previous = self.lanes["track"].submit(context, crops, ids=ids)
             for k in self.downstream:
-                previous = self.lanes[k].submit(context, [previous])
+                previous = self.lanes[k].submit(context, [previous], preview=view)
             pending.append(previous)
             if len(pending) >= self.depth + 1:
                 collect()

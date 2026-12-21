@@ -1,4 +1,5 @@
 import cv2, zxingcpp
+from inv.telemetry import serial
 
 
 def run(d, c):
@@ -6,7 +7,8 @@ def run(d, c):
     for t in d["tracks"]:
         hits = set()
         for v in t["views"]:
-            for r in zxingcpp.read_barcodes(cv2.imread(v["crop"])):
+            image = cv2.imread(v["crop"])
+            for r in serial("barcode", image, zxingcpp.read_barcodes, image):
                 if (
                     r.valid
                     and r.text.isdigit()

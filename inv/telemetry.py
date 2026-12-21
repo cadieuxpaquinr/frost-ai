@@ -1,0 +1,116 @@
+"""Opt-in, per-run development events shared by independent Linux workers."""
+
+import json
+import os
+import threading
+import time
+import uuid
+from pathlib import Path
+
+folder = Path(os.environ["FROST_TRACE_DIR"]) if os.getenv("FROST_TRACE_DIR") else None
+
+
+def emit(event, **fields):
+    if not folder:
+        return
+    line = (
+        json.dumps(
+            dict(event=event, time=time.monotonic(), **fields), separators=(",", ":")
+        )
+        + "\n"
+    )
+    with (folder / "events.jsonl").open("ab", buffering=0) as f:
+        f.write(line.encode())
+
+
+def image(source, size=144):
+    import cv2 as cv
+
+    if isinstance(source, str):
+        source = cv.imread(
+            source, cv.IMREAD_REDUCED_COLOR_4 if size < 200 else cv.IMREAD_COLOR
+        )
+    if source is None:
+        return None
+    if source.ndim == 4:
+        import numpy as np
+
+        # Triton OCR requests use BCHW image tensors, sometimes a batch of lines.
+        parts = []
+        for a in source:
+            a = a.transpose(1, 2, 0).astype("float32")
+            parts.append(
+                np.clip(
+                    (a - a.min()) * 255 / max(float(np.ptp(a)), 1e-5), 0, 255
+                ).astype("uint8")
+            )
+        source = np.vstack(parts)
+    scale = min(1, size / max(source.shape[:2]))
+    output = cv.resize(
+        source,
+        (
+            max(1, round(source.shape[1] * scale)),
+            max(1, round(source.shape[0] * scale)),
+        ),
+    )
+    key = uuid.uuid4().hex
+    if not cv.imwrite(
+        str(folder / (key + ".jpg")), output, [cv.IMWRITE_JPEG_QUALITY, 84]
+    ):
+        raise IOError("Could not create development image")
+    return key
+
+
+class Request:
+    def __init__(self, stage, source, slot=0):
+        self.slot = slot
+        self.fields = dict(stage=stage, id=uuid.uuid4().hex)
+        emit("queue", image=image(source), **self.fields)
+
+    def __enter__(self):
+        slot = self.slot
+        if slot is None:
+            slot = int(threading.current_thread().name.rsplit("_", 1)[1])
+        emit("start", slot=slot, **self.fields)
+
+    def __exit__(self, exc, *_):
+        emit("failed" if exc else "finish", **self.fields)
+
+    def cancel(self):
+        emit("cancel", **self.fields)
+
+
+def serial(stage, source, fn, *args):
+    if not folder:
+        return fn(*args)
+    with Request(stage, source):
+        return fn(*args)
+
+
+def preview(view, items, final=False):
+    if not folder:
+        return
+    boxes = []
+    for x in items:
+        if final and x["state"] not in ("present", "unknown_present"):
+            continue
+        rect = x.get("bbox") or [
+            p / s for p, s in zip(x["box"], [view["width"], view["height"]] * 2)
+        ]
+        boxes.append(
+            dict(
+                box=rect,
+                sku=x.get("sku"),
+                name=" ".join(str(s) for s in (x.get("sku_meta") or [])[:2] if s)
+                or x["label"],
+                hidden=x.get("visibility") == "occluded",
+                z=x.get("z", 0),
+            )
+        )
+    emit(
+        "preview",
+        image=image(view["path"], 1440),
+        boxes=boxes,
+        final=final,
+        at=view["time"],
+    )

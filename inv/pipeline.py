@@ -1,6 +1,7 @@
 import time, traceback, shutil, json, fcntl
 from pathlib import Path
 from contextlib import contextmanager
+from inv import telemetry
 from inv.runtime import Runtime, stages
 from inv.nodes.store import latest, db, history
 
@@ -51,6 +52,8 @@ def analyze(cfg, root, job, files, final, runtime=None):
         selection = r.call("select", frames=frames, activity=activity)
         views = selection["views"]
         events = selection["events"]
+        if views:
+            telemetry.preview(views[0], [])
         if settings.get("triton") and settings.get("streaming", True):
             data = dict(items=r.recognize(views))
         else:
@@ -135,6 +138,8 @@ def analyze(cfg, root, job, files, final, runtime=None):
             observations=items,
         )
         r.call("store", snapshot=snapshot, session=key, final=final, root=str(root))
+        if views:
+            telemetry.preview(views[-1], result["inventory"], final=True)
         return snapshot
     finally:
         if runtime is None:

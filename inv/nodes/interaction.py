@@ -1,4 +1,5 @@
 import cv2 as cv
+from inv.telemetry import serial
 
 
 def scan(d, c, kind, model):
@@ -6,7 +7,8 @@ def scan(d, c, kind, model):
     for f in d["frames"]:
         x = cv.imread(f["path"])
         s = min(1, 960 / max(x.shape[:2]))
-        for p in model(cv.resize(x, None, fx=s, fy=s)):
+        scaled = cv.resize(x, None, fx=s, fy=s)
+        for p in serial("arms" if kind == "partial" else kind, scaled, model, scaled):
             if kind == "hands":
                 points = p
             elif kind == "pose":
