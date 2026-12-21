@@ -55,7 +55,26 @@ sed 's/^storage: .*/storage: demo/' inventory.yaml > demo.local.yaml
 ./inventory catalog index --folder state/demo/gallery --resume --config demo.local.yaml
 ```
 
-For a shelf of packaged goods, start with [the packaged profile](profiles/packaged.yaml). Copy it to a local configuration and use the storage ID where you built your index. This profile checks label text on every eligible track and favors bottles, jars, cans and cartons. Keep the general profile for loose foods and leftovers.
+### Choose a processing profile
+
+Use `./inventory profiles` to list the presets. For packaged goods, try **fast** first. It checks for blur before saving frames and keeps models loaded between door cycles.
+
+| Profile | When to use it | What it does |
+|---|---|---|
+| [fast](profiles/fast.yaml) | Frequent door cycles | Checks motion and sharpness about 12 times per second, keeps clear views, uses hands and motion, box crops and mobile OCR |
+| [accuracy](profiles/packaged.yaml) | Compare with the original packaged pipeline | Samples at 4 Hz and uses learned blur scoring, arm and pose models, SAM segmentation and server OCR |
+| [general](inventory.yaml) | Loose foods, leftovers and packages | Uses the original mixed-food configuration. This remains the default. |
+
+To use the fast profile with the demo catalog, save the following as `fast-demo.local.yaml`.
+
+```yaml
+profile: fast
+storage: demo
+settings:
+  probe_hz: 12
+```
+
+Use `--config fast-demo.local.yaml` on the commands below. A complete YAML file also works without registration. For a named preset alone, use `--profile fast`. See [profile settings](docs/operations.md#processing-profiles) for overrides and memory use.
 
 ### Replay a door opening
 

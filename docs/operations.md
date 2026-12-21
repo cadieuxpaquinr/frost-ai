@@ -26,9 +26,36 @@ Replay treats one file as a complete open/close session. Use **one** running ser
 
 File replay encodes H.264 on loopback with display rotation applied. Only the first video stream is sent. V4L2 and CSI also publish locally. All sources use an FFmpeg RTSP/TCP receiver. Keep loopback TCP available. Replay is paced by source timestamps and may run slower than the source on a busy CPU.
 
-The service saves compressed segments while open. Network inputs use stream copy, so select 4K60 at the source. V4L2 requests 3840×2160 at 60 Hz with NVENC. The recording boundary depends on camera startup and keyframes. The service samples about four frames per second. A provisional pass requires a completed segment. It may not finish before a short session closes. Preview passes replay the available prefix, and final analysis reruns the whole session. This prioritizes reproducibility over throughput. Allow disk headroom for queued video and sampled JPEG frames.
+The service saves compressed segments while open. Network inputs use stream copy, so select 4K60 at the source. V4L2 requests 3840×2160 at 60 Hz with NVENC. The recording boundary depends on camera startup and keyframes. The general and accuracy profiles sample about four frames per second. A provisional pass requires a completed segment. It may not finish before a short session closes. Preview passes replay the available prefix, and final analysis reruns the whole session. This prioritizes reproducibility over throughput. Allow disk headroom for queued video and sampled JPEG frames.
 
 Final snapshots are committed in time order. A failed session blocks later commits and its provisional snapshot is withdrawn. Network socket operations time out after ten seconds. Stop the service between sessions before running `./inventory retry`. For failed, unrecoverable captures use `./inventory skip EXACT_JOB_ID`. Skipping retains files for diagnosis. Check the job folder and node logs under state/STORAGE. Do not delete an active job. Successful live and replay sessions remove temporary video. Source files supplied for replay are never removed. Crops and observations persist locally. Protect this directory as personal data.
+
+## Processing profiles
+
+`./inventory profiles` lists processing presets. These are independent of the hardware profile passed to install.sh. Run the installer again after upgrading to install PyAV for adaptive decoding.
+
+```sh
+./inventory replay clip.mov --profile fast
+./inventory start --profile accuracy
+./inventory benchmark --profile fast --config site.local.yaml --scenario cases.local.yaml
+./inventory start --config custom.local.yaml
+```
+
+Use an unused storage ID when comparing presets. Set `settings.gallery` to the same index in each test. The CLI accepts a full unregistered YAML path via either option. For a partial file, specify the base with `--profile` or a top-level `profile` key in the file. Choose one location. Mappings merge recursively and explicit settings, lists and commands replace inherited values. Passing an entire old configuration as overrides can replace most of a preset. Relative paths resolve from the repository root.
+
+### Adaptive sampling
+
+The fast profile decodes every video packet and probes brightness at approximately `probe_hz` using frame timestamps. It also examines the final frame. The sampler measures Laplacian variance and the ratio of edge strength to gradient energy at up to 640 pixels on the longer side. It discards underexposed, overexposed and soft probes before full-resolution color conversion or JPEG output. `min_edge` and `min_detail` are minimum scores. Increase them to reject more blur. They are camera-dependent heuristics. A textureless shelf may fail both checks. A rejected final probe prevents committing changes based on earlier clear views.
+
+The sampler compares small brightness images across approximately 250 ms. During motion it retains a sharp representative per roughly 450 ms for hand checks. During stable intervals it ranks opening, middle and closing candidates by edge detail. Two views must be separated by at least 220 ms for confirmation. Only selected stable frames feed package detection. A barcode visible exclusively during motion can still be missed. The original timestamps remain on retained frames. A dropped interval splits adjacent groups. Benchmark rows report probes, rejections for quality or light, retained frames, and selected detection views.
+
+Fast uses motion and hands, mobile OCR and unsegmented product boxes. To use adaptive sampling with the accuracy profile's learned blur classifier and full set of models, set `profile: accuracy` and override `settings.sampling` with `adaptive`. The learned blur check runs on the retained frames. Use `sampling: fixed` and `sample_hz` for periodic sampling.
+
+### Model lifetime
+
+Fast preloads the detector, Marqo and OCR in their own processes. Loading can overlap recording. A live service or a single multi-session benchmark keeps workers warm across door cycles. Separate replay commands start cold. The benchmark reports setup, capture and post-close analysis separately. Setup covers worker handshakes. Model initialization can continue during capture or the first request. Compare total elapsed time as well as post-close latency.
+
+Set `settings.keep_warm: []` to release GPU workers after each stage on memory-constrained devices. Set `settings.preload: false` for lazy initialization. A custom worker keeps its existing message contract and is never sent a model preload request.
 
 ## Decisions
 
@@ -65,7 +92,7 @@ Use the same `--config` for indexing and recognition. By default the index lives
 
 The supervisor invokes one worker at a time over local ZeroMQ IPC with UTF-8 JSON, version 1. The worker binds a REP socket on the last command-line argument. The supervisor connects a REQ socket and sends `{"op":"describe"}`. Reply with the matching manifest from `./inventory contracts`. For each request return a new envelope with output schema NODE.output, a new id, parent set to request id, the same session, camera, storage and correlation, producer, model, timestamp and validated payload. Errors return an object with an error string. Frame references are workspace-local paths valid for the processing pass. Coordinates are original image pixels in left, top, right, bottom order. Time within a video is in seconds. Envelope timestamps use Unix seconds.
 
-Override nodes.NAME.command with an argv array. See tests/sim.yaml and tests/detector.py. The topology is fixed for this prototype. Use `./inventory invoke NAME payload.json` to exercise an isolated worker. Preflight checks replacement contracts. Worker exits and timeouts retry once. GPU processes release their models after each stage. Use `./inventory nodes restart NAME` during execution to interrupt a built-in worker and exercise recovery. The capture service, queue scheduler and CLI are control-plane processes and use local files and SQLite. No remote service is needed.
+Override nodes.NAME.command with an argv array. See tests/sim.yaml and tests/detector.py. The topology is fixed for this prototype. Use `./inventory invoke NAME payload.json` to exercise an isolated worker. Preflight checks replacement contracts. Worker exits and timeouts retry once. GPU workers release their models after each stage unless configured to stay warm. Use `./inventory nodes restart NAME` during execution to interrupt a built-in worker and exercise recovery. The capture service, queue scheduler and CLI are control-plane processes and use local files and SQLite. No remote service is needed.
 
 ## Reproduction
 
