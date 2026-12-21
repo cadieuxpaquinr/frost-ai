@@ -12,7 +12,14 @@ def tokens(text):
     ) - set("the and avec les des from pour food foods inc canada sans produit".split())
 
 
-def evidence(m, text):
+def sizes(text):
+    # Require a unit. UPCs, nutrition percentages and dates are not pack sizes.
+    return set(
+        re.findall(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(ml|kg|g|l)\b", text.lower())
+    )
+
+
+def evidence(m, text, observed_sizes):
     brand, n, q = m["meta"]
 
     def match(w):
@@ -24,16 +31,22 @@ def evidence(m, text):
     b = [w for w in tokens(brand or "") if len(w) >= 3]
     terms = [w for w in tokens(n or "") - set(b) if len(w) >= 4]
     words = [w for w in terms if match(w)]
-    quantity = {w for w in tokens(q or "") if w.isdigit() and len(w) > 1}
-    numbers = {w for w in text if w.isdigit() and len(w) > 1}
-    conflict = bool(quantity and numbers and not quantity & numbers)
+    quantity = sizes(q or "")
+    exact = bool(quantity & observed_sizes)
+    conflict = bool(
+        quantity
+        and observed_sizes
+        and not exact
+        and any(u == v for _, u in quantity for _, v in observed_sizes)
+    )
+    variant = exact and bool(words) and any(map(match, b))
     bonus = (
         0.1 * any(map(match, b))
         + 0.05 * min(3, len(words))
-        + 0.07 * bool(quantity & numbers)
+        + 0.08 * variant
         - 0.12 * conflict
     )
-    return dict(m, bonus=bonus, words=words, conflict=conflict)
+    return dict(m, bonus=bonus, words=words, conflict=conflict, size_match=variant)
 
 
 def run(d, c):
@@ -43,14 +56,18 @@ def run(d, c):
     ):
         text = tokens(" ".join(set(txt)))
         known = len(hits) == 1 and len(m) == 1 and hits[0] == m[0]["code"]
-        ranked = [evidence(r, text) for r in m]
+        observed_sizes = sizes(" ".join(txt))
+        ranked = [evidence(r, text, observed_sizes) for r in m]
         first = ranked[0]
         pick = first
         if not known and len(m) > 1:
             alt = max(ranked, key=lambda r: r["score"] + r["bonus"])
             if (
                 alt != first
-                and set(alt["words"]) - set(first["words"])
+                and (
+                    set(alt["words"]) - set(first["words"])
+                    or (alt["size_match"] and not first["size_match"])
+                )
                 and alt["bonus"] >= first["bonus"] + 0.05
             ):
                 pick = alt
