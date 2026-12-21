@@ -128,3 +128,9 @@ Each [pipeline node](inv/nodes/) runs in its own process. A replacement can use 
 ## License
 
 FROST is licensed under [GNU AGPL version 3 only](LICENSE). [Third-party terms](THIRD_PARTY_NOTICES.md) apply to dependencies, models and data.
+
+## Check the web connection
+
+Run `python3 -m inv.web` from the project root to open a standalone Hello World page at http://127.0.0.1:8765/. It serves no inventory data or project files.
+
+For phone access on native Linux, set `FROST_WEB_HOST` to the computer's private LAN address and open that address on your phone using the same port. Set `FROST_WEB_PORT` to change the port. With WSL2 NAT, keep the loopback default and forward the Windows LAN address to Windows localhost on that port. Restrict inbound connections to your private subnet.
