@@ -1,25 +1,10 @@
 import time, traceback, shutil, json, fcntl
 from pathlib import Path
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from inv import telemetry
 from inv.runtime import Runtime
-from inv.stream import Evidence, enabled
+from inv.stream import Evidence, enabled, batches, interaction_frames
 from inv.nodes.store import latest, db, history
-
-
-def interaction_frames(node, frames, measured, cfg):
-    # Only the built-in selector promises to discard stationary partial hits.
-    # Replacement nodes still receive the full frame stream.
-    nodes = cfg.get("nodes", {})
-    if node != "arms" or any("command" in nodes.get(k, {}) for k in ("arms", "select")):
-        return frames
-    settings = {**cfg["settings"], **nodes.get("select", {}).get("settings", {})}
-    if not settings.get("partial_requires_motion", False):
-        return frames
-    moving = {
-        f["time"] for f in measured if f["delta"] > settings.get("stable_delta", 0.025)
-    }
-    return [f for f in frames if f["time"] in moving]
 
 
 def occupancy(items, clear):
@@ -34,7 +19,7 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
     work = job / "frames"
     work.mkdir(exist_ok=True)
     r = runtime or Runtime(cfg, root / "nodes")
-    if evidence is None or not evidence.cursor:
+    if evidence is None:
         r.begin(key)
     con = db(root)
     baseline = latest(con)
@@ -42,7 +27,7 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
     con.close()
     try:
         state = evidence or Evidence()
-        sampled, selection = state.advance(r, files, work, final, evidence is not None)
+        sampled, selection = state.advance(r, files, work)
         frames = state.frames
         views = selection["views"]
         events = selection["events"]
@@ -202,15 +187,20 @@ def consume(cfg, root, job, runtime=None):
     state = Evidence() if enabled(cfg) else None
     r = runtime or Runtime(cfg, root / "nodes")
     try:
-        while not (job / "failed").exists():
-            if (job / "closed").exists():
-                process(cfg, root, job, True, r, state)
-                return
-            if state and len(list(job.glob("*.mkv"))) > state.cursor + 1:
-                process(cfg, root, job, False, r, state)
-            else:
+        if state is None or (job / "closed").exists():
+            while not (job / "failed").exists():
+                if (job / "closed").exists():
+                    process(cfg, root, job, True, r)
+                    return
                 time.sleep(0.05)
-        raise RuntimeError("RTSP capture failed")
+            raise RuntimeError("RTSP capture failed")
+        r.begin(job.name)
+        with closing(batches(cfg, root, job)) as stream:
+            for final, state.report in stream:
+                if final:
+                    process(cfg, root, job, True, r, state)
+                else:
+                    analyze(cfg, root, job, None, False, r, state)
     finally:
         if runtime is None:
             r.close()

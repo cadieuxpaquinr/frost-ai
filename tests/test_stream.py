@@ -32,12 +32,15 @@ class StreamTests(TestCase):
             (job / "job.json").write_text('{"live":true}')
             seen = []
 
-            def analyze(cfg, root, job, files, final, runtime, state):
-                seen.append(([Path(f).name for f in files[state.cursor :]], final))
-                state.cursor = len(files)
+            def sample(k, files, final, **kwargs):
+                seen.append(([Path(f).name for f in files], final))
                 (job / "closed").touch()
+                return {"frames": []}
 
-            with patch("inv.pipeline.analyze", analyze):
+            with (
+                patch("inv.stream.Runtime.call", side_effect=sample),
+                patch("inv.pipeline.analyze"),
+            ):
                 consume({"settings": {}}, job, job, Mock())
             self.assertEqual(seen, [(["0.mkv"], False), (["1.mkv"], True)])
             self.assertTrue((job / "done").exists())
@@ -56,3 +59,28 @@ class StreamTests(TestCase):
         self.assertFalse(
             enabled({"settings": {}, "nodes": {"sample": {"command": ["custom"]}}})
         )
+
+    def test_sampler_runs_ahead_of_downstream_work(self):
+        from inv.stream import batches
+        from threading import Event
+
+        with TemporaryDirectory() as d:
+            job = Path(d)
+            for i in range(2):
+                (job / f"{i}.mkv").touch()
+            ready = Event()
+
+            def sample(k, files, cursor, **opts):
+                if cursor == 1:
+                    ready.set()
+                return cursor
+
+            with patch("inv.stream.Runtime.call", side_effect=sample):
+                stream = batches({"settings": {}}, job, job)
+                try:
+                    self.assertEqual(next(stream), (False, 0))
+                    (job / "closed").touch()
+                    self.assertTrue(ready.wait(3))
+                    self.assertEqual(next(stream), (True, 1))
+                finally:
+                    stream.close()

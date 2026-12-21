@@ -243,9 +243,9 @@ class Runtime:
                 }
             )
         gpu = (
-            k
+            (k == "quality" and (config.get("magika", True) or "command" in n))
+            or k
             in (
-                "quality",
                 "detect",
                 "arms",
                 "pose",

@@ -1,8 +1,25 @@
 """Session-local evidence. Only completed RTSP segments are readable."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from itertools import groupby
-from inv.runtime import stages
+from inv.runtime import Runtime, stages
 from inv import telemetry
+
+
+def interaction_frames(node, frames, measured, cfg):
+    # Only the built-in selector promises to discard stationary partial hits.
+    # Replacement nodes still receive the full frame stream.
+    nodes = cfg.get("nodes", {})
+    if node != "arms" or any("command" in nodes.get(k, {}) for k in ("arms", "select")):
+        return frames
+    settings = {**cfg["settings"], **nodes.get("select", {}).get("settings", {})}
+    if not settings.get("partial_requires_motion", False):
+        return frames
+    moving = {
+        f["time"] for f in measured if f["delta"] > settings.get("stable_delta", 0.025)
+    }
+    return [f for f in frames if f["time"] in moving]
 
 
 def enabled(cfg):
@@ -13,22 +30,62 @@ def enabled(cfg):
     )
 
 
+def batches(cfg, root, job):
+    """Decode one batch ahead. The sampler socket stays on its own thread."""
+    cancel = Event()
+    sampler = Runtime(cfg, root / "nodes")
+    sampler.begin(job.name)
+
+    def read(cursor):
+        while not cancel.is_set():
+            if (job / "failed").exists():
+                raise RuntimeError("RTSP capture failed")
+            final = (job / "closed").exists()
+            files = sorted(job.glob("*.mkv"))
+            if not final:
+                files = files[:-1]
+            if len(files) > cursor:
+                report = sampler.call(
+                    "sample",
+                    files=list(map(str, files[cursor:])),
+                    folder=str(job / "frames"),
+                    cursor=cursor,
+                    final=final,
+                )
+                return len(files), final, report
+            if final:
+                raise RuntimeError("No final segment")
+            cancel.wait(0.05)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            future = pool.submit(read, 0)
+            while True:
+                cursor, final, report = future.result()
+                if not final:
+                    future = pool.submit(read, cursor)
+                yield final, report
+                if final:
+                    return
+        finally:
+            cancel.set()
+            pool.submit(sampler.close).result()
+
+
 class Evidence:
     def __init__(self):
-        self.cursor = 0
+        self.report = None
         self.frames = []
         self.activity = []
         self.groups = {}
         self.crops = {}
 
-    def advance(self, r, files, folder, final, incremental):
-        from inv.pipeline import interaction_frames
-
-        opts = dict(cursor=self.cursor, final=final) if incremental else {}
-        sampled = r.call(
-            "sample", files=files[self.cursor :], folder=str(folder), **opts
+    def advance(self, r, files, folder):
+        sampled = (
+            self.report
+            if self.report is not None
+            else r.call("sample", files=files, folder=str(folder))
         )
-        self.cursor = len(files)
         frames = sampled["frames"][len(self.frames) :]
         if frames:
             previous = {}
