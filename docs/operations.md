@@ -32,6 +32,14 @@ Final snapshots are committed in time order. A failed session blocks later commi
 
 ## Processing profiles
 
+The master file is `config.yaml` at the repository root. The installer preserves an existing file. The fallback and preset template is [config.example.yaml](../config.example.yaml). Both the local file and its backups are ignored by Git.
+
+Only `./inventory profile NAME` replaces the master. It accepts a registered name and validates the replacement before installing it atomically. A byte-for-byte match with a generated preset or registered source YAML skips the backup. A comment-only edit counts as a change. Modified files are saved as `YYYYMMDDTHHMMSS.ffffffZ_config.yaml.bkp` in UTC. Restore one by copying it over `config.yaml`. Use `./inventory profile NAME --no-backup-profile` to discard edits intentionally.
+
+For ordinary CLI runs, a named `--profile` takes priority over `FROST_PROFILE`, then the master’s `profile`. The master’s explicit overrides still apply. An explicit `--config` or standalone profile path supplies a separate configuration for that invocation. Individual exported options override matching YAML fields. None of these temporary choices writes to disk as configuration.
+
+The web process reads `user.web` and `development.web` on startup. Development runs select the Triton preset with shared pipeline overrides. For their catalog, `FROST_GALLERY` wins over `development.gallery`, then the shared gallery. Leave `development.trace_dir` commented unless you intend to retain CLI images and event logs. Dashboard jobs choose their own trace directory.
+
 `./inventory profiles` lists processing presets. These are independent of the hardware profile passed to install.sh. Run the installer again after upgrading to install PyAV for adaptive decoding.
 
 ```sh

@@ -76,7 +76,25 @@ export FROST_HISTORY_BONUS=0
 
 See [recognition settings](docs/operations.md#recognition-settings) for all environment variables and defaults.
 
+### Configure FROST
+
+Edit `config.yaml` in the project root. The installer creates it from [the commented template](config.example.yaml) on first setup. Existing installations can run `cp -n config.example.yaml config.yaml`. FROST reads the template when the local file is absent.
+
+- **user** controls inventory storage, camera, gallery and the inventory web app.
+- **development** controls the dashboard, video library, isolated runs and Triton endpoints.
+- **settings** overrides individual pipeline defaults. Uncomment the section and only the keys you need.
+
+Exported `FROST_*` variables override YAML for the current process without editing the file. Restart running services to apply changes.
+
 ### Choose a processing profile
+
+```sh
+./inventory profile fast                     # replace config.yaml with the fast preset
+./inventory list --profile triton            # use triton once
+./inventory profile general --no-backup-profile  # discard local edits
+```
+
+**Switching with `./inventory profile NAME` resets the entire master file**, including web and camera settings. FROST first saves local edits beside it in a timestamped `*_config.yaml.bkp` file. Unchanged saved presets need no backup. To keep your edits while switching defaults, change just the `profile` line in YAML.
 
 Use `./inventory profiles` to list the presets. For packaged goods, try **fast** first. It checks for blur before saving frames and keeps models loaded between door cycles.
 
@@ -133,7 +151,7 @@ FROST is licensed under [GNU AGPL version 3 only](LICENSE). [Third-party terms](
 
 Run `.venv/bin/python -m inv.web` from the project root. Open [Home](http://127.0.0.1:22330/) and tap **Inventory** to see confirmed units, including manually named containers. Tap the red × on a row and confirm **Remove** to remove that unit. Other units of the same product stay in inventory. The app refreshes automatically.
 
-Open the [development dashboard](http://127.0.0.1:22331/) to run videos through the Triton profile. Start Triton and set `FROST_GALLERY` to your FP16 index first. Development replays use fresh storage separate from the end-user inventory.
+Open the [development dashboard](http://127.0.0.1:22331/) to run videos through the Triton profile. Start Triton and set `development.gallery` to your FP16 index or export `FROST_GALLERY`. Development replays use fresh storage separate from the end-user inventory.
 
 - **Run full pipeline** replays IMG_0883.mov and IMG_0884.mov separately, then IMG_0885.mov through IMG_0887.mov as one linked inventory.
 - **Run video** starts a new inventory from the selected recording. **Upload video** adds a MOV, MP4, MKV or WebM file to the development library.
@@ -155,6 +173,6 @@ Each inference row shows every configured slot and a limited preview of waiting 
 | `FROST_STATE` | state | State directory |
 | `FROST_STORAGE` | fridge | Storage ID under that directory |
 
-Set either switch to `false` to disable that listener. Restart the web process after changing settings. Match the state directory and storage ID to your pipeline. The web process uses environment variables directly.
+Set either switch to `false` to disable that listener. Restart the web process after changing settings. Match the state directory and storage ID to your pipeline. Set the listeners under `user.web` and `development.web` in `config.yaml`. The table lists the corresponding temporary overrides.
 
 For phone access on native Linux, set `FROST_WEB_HOST` to the computer’s private LAN address. With WSL2 NAT, keep the loopback default and forward each enabled port from the Windows LAN address to Windows localhost. Update forwarding and firewall rules if the ports or LAN address change. **Use only on a trusted network.** The app uses HTTP without authentication. Anyone with access to the inventory port can view and remove items. Anyone with access to the development port can upload recordings, view images and run GPU jobs. Uploaded videos and development run directories remain on disk until you remove them.
