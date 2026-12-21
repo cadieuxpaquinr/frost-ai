@@ -119,3 +119,34 @@ class Readers(unittest.TestCase):
         ):
             self.assertEqual(run(d, cfg)["texts"], [list("ABCD")])
             self.assertEqual(factory.call_count, 2)
+
+    def test_background_evidence_override(self):
+        import os
+        from unittest.mock import patch
+        from inv.profiles import load
+        from inv.nodes.consolidate import background
+
+        obj = dict(
+            category="unknown",
+            evidence=dict(candidates=[dict(score=0.35)], text=["! 1"]),
+            views=[dict(score=0.44)],
+        )
+        with patch.dict(os.environ, FROST_BACKGROUND_MIN_TEXT="6"):
+            c = load("triton")["settings"]
+            self.assertTrue(
+                background(
+                    obj, c["background_similarity_floor"], c["background_min_text"]
+                )
+            )
+            self.assertFalse(background(dict(obj, sku="known"), 0.4, 6))
+            self.assertFalse(background(dict(obj, category="apple"), 0.4, 6))
+            self.assertFalse(
+                background(
+                    dict(obj, evidence=dict(obj["evidence"], text=["tomato"])), 0.4, 6
+                )
+            )
+        with (
+            patch.dict(os.environ, FROST_BACKGROUND_MIN_TEXT="-1"),
+            self.assertRaises(ValueError),
+        ):
+            load("triton")

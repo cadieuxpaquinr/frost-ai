@@ -148,3 +148,7 @@ Choose only the sizes you need. Each size adds two directories named `frost_ocr_
 V6 recognition accepts FP32 N×3×48×W text lines. The exporter runs the greedy character selection on the server and verifies the compact FP32 N×T×2 output against the original ONNX model at two batch shapes. Each pair holds a character index and confidence. This avoids sending thousands of vocabulary scores per position. CPU clients still decode CTC. Each deployed model has one GPU instance. The [ONNX backend memory arena](https://github.com/triton-inference-server/onnxruntime_backend/blob/r26.05/README.md#cuda) grows by the requested amount to limit retained memory across the different readers.
 
 Both Triton benchmark commands accept `--reader v6-small` or another deployed reader. They contact the server directly and use `FROST_OCR_READER` when the flag is omitted. Use a scenario replay for local CPU OCR.
+
+### Background text
+
+`FROST_BACKGROUND_MIN_TEXT` overrides `settings.background_min_text` (2 for the Triton profile). It controls how many characters one OCR view must supply to keep an otherwise weak, unidentified detection from being discarded as background. The check applies only to unknown categories without a SKU or barcode when both detector and retrieval scores are low. A larger minimum can filter out punctuation from fixtures. It can also suppress legitimate items with short labels. Check both empty openings and occupied shelves when tuning.

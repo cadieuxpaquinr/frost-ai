@@ -71,6 +71,11 @@ def load(profile=None, config=None):
     from inv.ocr_models import configure
 
     configure(c)
+    if "FROST_BACKGROUND_MIN_TEXT" in os.environ:
+        c["background_min_text"] = int(os.environ["FROST_BACKGROUND_MIN_TEXT"])
+    minimum = c.get("background_min_text", 1)
+    if type(minimum) is not int or minimum < 0:
+        raise ValueError("background_min_text must be a nonnegative integer")
     if c.get("inference") == "triton":
         from inv.triton import settings, concurrency
 
