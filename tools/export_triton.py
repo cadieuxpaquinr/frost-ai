@@ -27,6 +27,15 @@ input [{{name: "{input_name}" data_type: TYPE_{"FP16" if visual else "FP32"} dim
 output [{{name: "{output_name}" data_type: TYPE_FP32 dims: [{outputs}]}}]
 instance_group [{{kind: KIND_GPU count: 1 gpus: [0]}}]
 '''
+    if name == "frost_ground_fp16":
+        # Let LibTorch optimize the fixed shape before the first real frame.
+        config += """model_warmup [{
+  name: "detector" batch_size: 1 count: 3
+  inputs [{key: "INPUT__0" value: {
+    data_type: TYPE_FP32 dims: [1,3,1333,750] zero_data: true
+  }}]
+}]
+"""
     if visual:
         config += "dynamic_batching { max_queue_delay_microseconds: 1000 }\n"
     if onnx:

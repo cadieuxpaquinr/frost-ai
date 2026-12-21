@@ -91,3 +91,17 @@ class Client(unittest.TestCase):
         meta["outputs"][0]["shape"] = [-1, 512]
         with self.assertRaises(ValueError):
             check_layout("visual", meta)
+
+    def test_fp16_detector_warms_up_with_fp32_wire_format(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from tools.export_triton import configure
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("frost_ground_fp16", "frost_ground"):
+                configure(root, name, Path(__file__))
+                config = (root / name / "config.pbtxt").read_text()
+                self.assertIn('name: "INPUT__0" data_type: TYPE_FP32', config)
+                self.assertIn('name: "OUTPUT__0" data_type: TYPE_FP32', config)
+                self.assertEqual("model_warmup" in config, name.endswith("_fp16"))

@@ -47,7 +47,7 @@ setsid env -u LD_PRELOAD -u PYTHONPATH MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_
   9>&- </dev/null >run/server.log 2>&1 &
 pid=$!
 echo "$pid $(awk '{print $22}' /proc/$pid/stat)" >run/server.pid
-for i in {1..300}; do
+for i in {1..900}; do
     kill -0 "$pid" 2>/dev/null || break
     if curl --noproxy '*' -fs --max-time 1 http://127.0.0.1:18000/v2/health/ready; then
         echo "Triton ready at http://127.0.0.1:18000 (PID $pid)"
