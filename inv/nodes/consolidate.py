@@ -171,7 +171,11 @@ def run(d, c):
         # Optional for packaged-only installations. Preserve unknown units,
         # legible text, and barcode observations even outside the catalog.
         floor = c.get("background_similarity_floor", 0)
-        out.extend(x for x in items if not background(x, floor))
+        out.extend(
+            x
+            for x in items
+            if not background(x, floor, c.get("background_min_text", 1))
+        )
         previous = items
     return dict(items=out)
 
@@ -221,7 +225,7 @@ def verify_visible_strip(old, blockers, frames):
     )
 
 
-def background(item, floor):
+def background(item, floor, min_text=1):
     e = item.get("evidence", {})
     candidates = e.get("candidates", [])
     return bool(
@@ -230,7 +234,7 @@ def background(item, floor):
         and not item.get("sku")
         and item.get("category") == "unknown"
         and not e.get("barcode")
-        and not any(t.strip() for t in e.get("text", []))
+        and not any(len(t.strip()) >= min_text for t in e.get("text", []))
         and max(m.get("score") or 0 for m in candidates) < floor
         and max((v.get("score", 1) for v in item["views"]), default=1) < 0.6
     )

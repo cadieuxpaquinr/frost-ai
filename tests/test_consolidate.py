@@ -77,6 +77,10 @@ class Consolidation(unittest.TestCase):
         data = {"items": [candidate]}
         self.assertEqual(len(run(data, {})["items"]), 1)
         self.assertEqual(len(run(data, cfg)["items"]), 0)
+        candidate["evidence"]["text"] = ["I"]
+        self.assertEqual(len(run(data, cfg)["items"]), 1)
+        cfg["background_min_text"] = 2
+        self.assertEqual(len(run(data, cfg)["items"]), 0)
         candidate["evidence"]["text"] = ["BRAND"]
         self.assertEqual(len(run(data, cfg)["items"]), 1)
         candidate["evidence"]["text"] = []
