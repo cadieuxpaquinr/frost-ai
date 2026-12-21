@@ -26,7 +26,7 @@ Replay treats one file as a complete open/close session. Use **one** running ser
 
 File replay encodes H.264 on loopback with display rotation applied. Only the first video stream is sent. V4L2 and CSI also publish locally. All sources use an FFmpeg RTSP/TCP receiver. Keep loopback TCP available. Replay is paced by source timestamps and may run slower than the source on a busy CPU.
 
-The service saves compressed segments while open. Network inputs use stream copy, so select 4K60 at the source. V4L2 requests 3840×2160 at 60 Hz with NVENC. The recording boundary depends on camera startup and keyframes. The general and accuracy profiles sample about four frames per second. A provisional pass requires a completed segment. It may not finish before a short session closes. Preview passes replay the available prefix, and final analysis reruns the whole session. This prioritizes reproducibility over throughput. Allow disk headroom for queued video and sampled JPEG frames.
+The service saves compressed segments while open. Network inputs use stream copy, so select 4K60 at the source. V4L2 requests 3840×2160 at 60 Hz with NVENC. The recording boundary depends on camera startup and keyframes. The general and `Legacy_00` profiles sample about four frames per second. A provisional pass requires a completed segment. It may not finish before a short session closes. Preview passes replay the available prefix, and final analysis reruns the whole session. This prioritizes reproducibility over throughput. Allow disk headroom for queued video and sampled JPEG frames.
 
 Final snapshots are committed in time order. A failed session blocks later commits and its provisional snapshot is withdrawn. Network socket operations time out after ten seconds. Stop the service between sessions before running `./inventory retry`. For failed, unrecoverable captures use `./inventory skip EXACT_JOB_ID`. Skipping retains files for diagnosis. Check the job folder and node logs under state/STORAGE. Do not delete an active job. Successful live and replay sessions remove temporary video. Source files supplied for replay are never removed. Crops and observations persist locally. Protect this directory as personal data.
 
@@ -36,7 +36,7 @@ Final snapshots are committed in time order. A failed session blocks later commi
 
 ```sh
 ./inventory replay clip.mov --profile fast
-./inventory start --profile accuracy
+./inventory start --profile Legacy_00
 ./inventory benchmark --profile fast --config site.local.yaml --scenario cases.local.yaml
 ./inventory start --config custom.local.yaml
 ```
@@ -49,7 +49,7 @@ The fast profile decodes every video packet and probes brightness at approximate
 
 The sampler compares small brightness images across approximately 250 ms. During motion it retains a sharp representative per roughly 450 ms for hand checks. During stable intervals it ranks opening, middle and closing candidates by edge detail. Two views must be separated by at least 220 ms for confirmation. Only selected stable frames feed package detection. A barcode visible exclusively during motion can still be missed. The original timestamps remain on retained frames. A dropped interval splits adjacent groups. Benchmark rows report probes, rejections for quality or light, retained frames, and selected detection views.
 
-Fast uses motion and hands, OCR and unsegmented product boxes. On x64, the loader applies each file's `x64_settings` over its `settings` before merging user overrides. The general, fast and triton profiles default to CPU PP-OCRv6 Small and `background_min_text: 6`. For local general and fast profiles, use `FROST_OCR_BACKEND=auto` to follow the main device setting. To use adaptive sampling with the accuracy profile's learned blur classifier and full set of models, set `profile: accuracy` and override `settings.sampling` with `adaptive`. The learned blur check runs on the retained frames. Use `sampling: fixed` and `sample_hz` for periodic sampling.
+Fast uses motion and hands, OCR and unsegmented product boxes. On x64, the loader applies each file's `x64_settings` over its `settings` before merging user overrides. The general, fast and triton profiles default to CPU PP-OCRv6 Small and `background_min_text: 6`. For local general and fast profiles, use `FROST_OCR_BACKEND=auto` to follow the main device setting. To use adaptive sampling with the `Legacy_00` profile's learned blur classifier and full set of models, set `profile: Legacy_00` and override `settings.sampling` with `adaptive`. The learned blur check runs on the retained frames. Use `sampling: fixed` and `sample_hz` for periodic sampling.
 
 ### Model lifetime
 

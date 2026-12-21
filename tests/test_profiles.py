@@ -13,8 +13,8 @@ class Profiles(unittest.TestCase):
 
     def test_compatibility(self):
         self.assertEqual(load(), load(config="inventory.yaml"))
-        self.assertEqual(load("accuracy"), load(config="profiles/packaged.yaml"))
-        self.assertEqual(load("accuracy")["settings"]["sample_hz"], 4)
+        self.assertEqual(load("Legacy_00"), load(config="profiles/packaged.yaml"))
+        self.assertEqual(load("Legacy_00")["settings"]["sample_hz"], 4)
         self.assertEqual(load("fast")["settings"]["sampling"], "adaptive")
 
     def test_standalone(self):
@@ -32,7 +32,7 @@ class Profiles(unittest.TestCase):
         self.config.write_text("profile: fast\n" + overrides)
         self.assertEqual(load(config=self.config), cfg)
         with self.assertRaises(ValueError):
-            load("accuracy", self.config)
+            load("Legacy_00", self.config)
 
     def test_invalid(self):
         for value in [
@@ -57,10 +57,10 @@ class Profiles(unittest.TestCase):
                     ("general", "server", 1),
                     ("fast", "mobile", 2),
                     ("triton", "mobile", 2),
-                    ("accuracy", "server", 1),
+                    ("Legacy_00", "server", 1),
                 ):
                     c = load(name)["settings"]
-                    if arch == "aarch64" or name == "accuracy":
+                    if arch == "aarch64" or name == "Legacy_00":
                         self.assertEqual(c["reader"], old_reader)
                         self.assertEqual(c.get("background_min_text", 1), old_min)
                         self.assertEqual(

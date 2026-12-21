@@ -8,7 +8,7 @@ import yaml
 
 PROFILES = {
     "general": "inventory.yaml",
-    "accuracy": "profiles/packaged.yaml",
+    "Legacy_00": "profiles/packaged.yaml",
     "fast": "profiles/fast.yaml",
     "triton": "profiles/triton.yaml",
 }

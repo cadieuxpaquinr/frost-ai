@@ -59,13 +59,13 @@ sed 's/^storage: .*/storage: demo/' inventory.yaml > demo.local.yaml
 
 Use `./inventory profiles` to list the presets. For packaged goods, try **fast** first. It checks for blur before saving frames and keeps models loaded between door cycles.
 
-On x64, **general**, **fast** and **triton** use PP-OCRv6 Small on CPU. Weak, unidentified boxes need at least six characters in one OCR view to survive background filtering. Existing installations can fetch the new weights with `.venv/bin/python -m tools.assets --only ocr`. Jetson and the original **accuracy** preset retain their previous settings.
+On x64, **general**, **fast** and **triton** use PP-OCRv6 Small on CPU. Weak, unidentified boxes need at least six characters in one OCR view to survive background filtering. Existing installations can fetch the new weights with `.venv/bin/python -m tools.assets --only ocr`. Jetson and the original **Legacy_00** preset retain their previous settings.
 
 | Profile | When to use it | What it does |
 |---|---|---|
 | [fast](profiles/fast.yaml) | Frequent door cycles | Checks motion and sharpness about 12 times per second, keeps clear views, uses hands and motion, box crops and OCR |
 | [triton](profiles/triton.yaml) | Several pipelines sharing one local RTX GPU | Sends detection and Marqo to the native Triton server and runs OCR locally by default |
-| [accuracy](profiles/packaged.yaml) | Compare with the original packaged pipeline | Samples at 4 Hz and uses learned blur scoring, arm and pose models, SAM segmentation and server OCR |
+| [Legacy_00](profiles/packaged.yaml) | Compare with the original packaged pipeline | Samples at 4 Hz and uses learned blur scoring, arm and pose models, SAM segmentation and server OCR |
 | [general](inventory.yaml) | Loose foods, leftovers and packages | Uses the original mixed-food configuration. This remains the default. |
 
 If the [local Triton server](docs/triton.md) already has the FROST models, run `./inventory hardware --profile triton` to check them. To use it for every command in your shell, copy [the environment template](triton.env.example) to `frost.local.env`, edit the values and run `source frost.local.env`. The template lets you tune simultaneous requests for each model and the number of waiting jobs. You can also [choose an OCR reader](docs/triton.md#choose-an-ocr-reader) and run it on the CPU while keeping product detection and visual matching on the GPU.
