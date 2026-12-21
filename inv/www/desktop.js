@@ -242,6 +242,9 @@ const desk=(()=>{
     }catch{el("timeReadout").textContent="Trace unavailable";}
     finally{busy=false;if(s!==data&&!data.running&&!trace.done)update(data);}
   }
+  matchMedia("(min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3)").addEventListener("change",()=>{
+    if(enabled()&&data)update(data);
+  });
   reset();
   return {reset,enabled,hit,view,select,update};
 })();

@@ -152,7 +152,7 @@ function render(s) {
     source.value=pick==="dev"||s.sources?.[pick]?pick:"auto";
     source.dataset.signature=signature;
   }
-  if(s.camera!==previous?.camera){
+  if(s.camera!==previous?.camera||s.camera&&$("#inset").hidden){
     $("#inset").hidden=!s.camera;
     if(s.camera)$("#inset img").src="data:image/jpeg;base64,"+s.camera;
     else $("#inset img").removeAttribute("src");
@@ -269,7 +269,10 @@ function follow(){
       render({...snapshot});
     });
   };
-  stream.onerror=()=>text($("#phase"),"Reconnecting…");
+  stream.onerror=()=>{
+    $("#inset").hidden=true;
+    text($("#phase"),"Reconnecting…");
+  };
 }
 $("#source").onchange=follow;
 document.addEventListener("visibilitychange",follow);

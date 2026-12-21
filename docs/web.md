@@ -23,6 +23,10 @@ Open the [development dashboard](http://127.0.0.1:22331/) to follow active infer
 
 ### Desktop dashboard
 
+The main preview stays aligned with the analyzed image. During recording, the **Live** inset shows a newer camera view without boxes. Local FFmpeg publishers reuse decoded frames for the inset. Native RTSP and CSI previews follow source keyframes to limit decoding work, so a long keyframe interval can make the inset update less frequently. Closing the recording removes the inset. The inference pipeline still uses the RTSP recording.
+
+The dashboard subscribes to changes through `/api/updates` using server-sent events. Keep response buffering disabled if you put a reverse proxy in front of the dev GUI. Hidden tabs disconnect and refresh on return. A short request can finish between updates. The timeline retains its measured duration.
+
 Click a numbered box or its list entry to open **Inspector** in the pipeline area. Choose another object from the menu or click **Pipeline** to return to the queues. The inspector shows retained views with frame times and detector scores, OCR text, barcode reads and ranked candidates. A selected SKU can differ from the highest visual score when tracking or other evidence affects the decision. Older clips may have only final inventory evidence.
 
 The vertical graph shows stage activity and queue counts. A dashed reader group indicates an older trace with no recorded concurrency configuration. Click a stage to expand its slots on the timeline below the preview. Hover a request for execution and queue time, click for its input, and scroll over the chart to zoom at the pointer. Amber lines mark door close. Request spans include client waits and do not measure GPU kernel overlap.

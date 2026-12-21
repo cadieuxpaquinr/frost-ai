@@ -2,6 +2,7 @@
 
 import json
 import time
+import zlib
 import yaml
 from inv import admin
 import fcntl
@@ -219,6 +220,10 @@ def handler(
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Accel-Buffering", "no")
+            compressor = None
+            if "gzip" in self.headers.get("Accept-Encoding", "").split(", "):
+                compressor = zlib.compressobj(level=1, wbits=31)
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Connection", "close")
             self.end_headers()
             if self.command == "HEAD":
@@ -231,7 +236,13 @@ def handler(
                     status["camera"] = stream.camera(dashboard.camera(status))
                     packet = stream.encode(status, dashboard.image)
                     if packet or time.monotonic() >= heartbeat:
-                        self.wfile.write(packet or b": alive\n\n")
+                        payload = packet or b": alive\n\n"
+                        if compressor:
+                            # Never hold slot changes until a compression block fills.
+                            payload = compressor.compress(payload) + compressor.flush(
+                                zlib.Z_SYNC_FLUSH
+                            )
+                        self.wfile.write(payload)
                         heartbeat = time.monotonic() + 5
                     time.sleep(0.075 if status["running"] else 0.55)
             except (ConnectionError, TimeoutError):
