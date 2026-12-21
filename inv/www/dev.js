@@ -129,6 +129,13 @@ function disabled() {
   if($("#run").disabled!==noVideo)$("#run").disabled=noVideo;
   if($("#upload").disabled!==uploading)$("#upload").disabled=uploading;
 }
+function camera(bytes){
+  const button=$("#inset");
+  button.disabled=!bytes;
+  button.setAttribute("aria-label",bytes?"Enlarge live camera image":"no stream");
+  if(bytes)button.firstChild.src="data:image/jpeg;base64,"+bytes;
+  else button.firstChild.removeAttribute("src");
+}
 function render(s) {
   const previous=state;
   if (s.run!==state?.run) {
@@ -152,11 +159,7 @@ function render(s) {
     source.value=pick==="dev"||s.sources?.[pick]?pick:"auto";
     source.dataset.signature=signature;
   }
-  if(s.camera!==previous?.camera||s.camera&&$("#inset").hidden){
-    $("#inset").hidden=!s.camera;
-    if(s.camera)$("#inset img").src="data:image/jpeg;base64,"+s.camera;
-    else $("#inset img").removeAttribute("src");
-  }
+  if(s.camera!==previous?.camera||s.camera&&$("#inset").disabled)camera(s.camera);
   state=s;
   disabled();
   text($("#post"),(s.post_close||0).toFixed(2)+"s");
@@ -270,7 +273,7 @@ function follow(){
     });
   };
   stream.onerror=()=>{
-    $("#inset").hidden=true;
+    camera(null);
     text($("#phase"),"Reconnecting…");
   };
 }
