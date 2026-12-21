@@ -48,7 +48,7 @@ The site variables override the corresponding fields on this profile only. Keep 
 | PP-OCRv5 Mobile detection | ONNX Runtime | Dynamic FP32 image tensor, one probability map per image |
 | PP-OCRv5 Latin recognition | ONNX Runtime | Dynamic FP32 text lines, 504 classes per position |
 
-The detector uses the packaged prompt and a fixed portrait canvas. Other aspect ratios are padded and mapped back to original coordinates. Check accuracy again for wide cameras. The export targets logical CUDA device 0. CPU tracing of this detector can bake CPU operations into the graph. Marqo is traced on CPU in half precision. OCR uses the existing ONNX assets. The [native ONNX backend's cuDNN setting](https://github.com/triton-inference-server/onnxruntime_backend/blob/r26.05/src/onnxruntime.cc#L762-L793) is set to 2 for changing text sizes.
+The detector uses the packaged prompt and a fixed portrait canvas. Other aspect ratios are padded and mapped back to original coordinates. Check accuracy again for wide cameras. The export targets logical CUDA device 0. CPU tracing of this detector can bake CPU operations into the graph. Marqo is traced on CPU in half precision. OCR uses the existing ONNX assets. The [native ONNX backend's cuDNN setting](https://github.com/triton-inference-server/onnxruntime_backend/blob/r26.05/src/onnxruntime.cc#L762-L793) is set to 2 for changing text sizes. This improved post-close times on variable-sized fridge crops. Fixed-size synthetic OCR requests were slower with this setting, so benchmark workloads that reuse one shape separately.
 
 ## Stage a fresh deployment
 
