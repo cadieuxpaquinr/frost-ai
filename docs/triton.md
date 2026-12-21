@@ -117,17 +117,25 @@ The benchmark and slot sweep follow the Triton profile. Use `--reader` only to i
 
 ## Concurrent inference
 
-The Triton profile queues selected frames after the sampler, quality checks, hand analysis and stable-view selection. Each detector slot owns a CPU client process. The crop node consumes frame results in order. Tracking waits for the views of one stable interval, then passes that interval through barcode lookup, Marqo, OCR and fusion while detection continues. Marqo queues full and inset crops. Independent OCR queues let the recognizer read one crop while the text detector works on another. Consolidation and the inventory transaction wait for all intervals.
+The Triton profile keeps reading sealed RTSP segments as recognition runs. The sampler, quality checks, hand analysis and stable-view selection feed the detector queue. Each detector slot owns a CPU client. Tracking links detections in timestamp order across the views of a stable interval.
+
+ZXing, Marqo and unconditional OCR have independent queues. With eager processing, all three can start on the first frame while DINO detects products in later views. Tracking decides which additional crops to process. By default, the three readers start together on the tracker's selected crops. This reduces duplicate work when several views look alike.
+
+Barcode matches still take precedence. Marqo embeds full and inset crops concurrently. Only selected views contribute to ranking and fusion. When `always_ocr` is false, OCR waits for the shortlist to decide which products need text. A single writer publishes provisional snapshots in order. Finalization waits for outstanding results, and a failed branch prevents a final commit. The dev GUI shows client requests, which can overlap while Triton schedules GPU execution.
+
+Set `FROST_PARALLEL_CROPS=false` to restore the previous sequential recognition path. Replacing tracking, barcode, visual, OCR or fusion with a custom command also uses the original track-based path.
 
 | Environment override | YAML under settings | Default |
 |---|---|---:|
+| FROST_PARALLEL_CROPS | parallel_crops | true |
+| FROST_EAGER_CROPS | eager_crops | false |
 | FROST_TRITON_DETECT_SLOTS | slots.detect | 2 |
 | FROST_TRITON_VISUAL_SLOTS | slots.visual | 8 |
 | FROST_TRITON_OCR_DET_SLOTS | slots.ocr_det | 3 |
 | FROST_TRITON_OCR_REC_SLOTS | slots.ocr_rec | 2 |
 | FROST_TRITON_QUEUE_DEPTH | queue_depth | 8 |
 
-Slots limit simultaneous client requests per pipeline. Each queue also admits up to the configured number of waiting jobs. Full queues block producers and preserve selected frames. All values must be positive integers. A server with one instance may serialize requests or batch them. Higher client concurrency can increase latency and memory use.
+Slots limit simultaneous client requests per pipeline. Each queue also admits up to the configured number of waiting jobs. Full queues block producers and preserve selected frames. Slot counts and queue depth must be positive integers. A server with one instance may serialize requests or batch them. Higher client concurrency can increase latency and memory use.
 
 Replacement nodes must support per-frame detection and cropping, then per-interval recognition with independent tracks. For nodes requiring an entire session in one message, set both `settings.streaming` and `settings.incremental` to `false`. Set all four slot counts to one as well to serialize model calls. Local profiles also consume closed segments incrementally.
 
