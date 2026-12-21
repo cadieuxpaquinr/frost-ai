@@ -149,3 +149,21 @@ Run the web server in a separate terminal and leave it running.
 - Open [Dashboard](http://127.0.0.1:22331/) for isolated video tests. Replays require [Triton](docs/triton.md) and an FP16 index. Set `development.gallery` to that index, or set `development.web.enabled` to `false` if you only want Inventory.
 
 Both apps default to localhost and use HTTP without authentication. See [phone access and web settings](docs/web.md) before exposing either port. Keep `state/` private. It contains inventory history, selected images and any dashboard uploads.
+
+## 9. Run a persistent server
+
+After building your catalog, stop any standalone camera or web process using the same storage or ports. Start FROST in one terminal.
+
+```sh
+./inventory --release
+```
+
+In another terminal, submit a recording of one door cycle. This updates your actual inventory.
+
+```sh
+./inventory submit /path/to/video.mov
+./inventory status
+./inventory list
+```
+
+The server also runs the enabled web apps. See [Server operation](docs/server.md) for camera input, RTSP publishing, door signals, recovery and optional systemd setup.

@@ -33,7 +33,7 @@ Prefer to do it yourself? Follow [SETUP.md](SETUP.md).
 - [Inventory](http://127.0.0.1:22330/) shows what’s in the fridge. You can remove one item at a time.
 - [Dashboard](http://127.0.0.1:22331/) shows what the camera sees and which frames each model is processing. Test runs use a separate inventory.
 
-[Phone access](docs/web.md) · [Profiles](docs/operations.md#processing-profiles) · [Tracking](docs/operations.md#spatial-tracking) · [Replacing a node](docs/operations.md#worker-protocol)
+[Server](docs/server.md) · [Phone access](docs/web.md) · [Profiles](docs/operations.md#processing-profiles) · [Tracking](docs/operations.md#spatial-tracking) · [Replacing a node](docs/operations.md#worker-protocol)
 
 ## License
 

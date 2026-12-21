@@ -1,0 +1,84 @@
+# Run FROST as a server
+
+Run `./inventory --release` from the checkout after [setup](../SETUP.md). Keep it running across door cycles. One server owns one storage and one camera angle. It starts the enabled web apps and a separate HTTP control API. Stop it with Ctrl+C or SIGTERM.
+
+Choose **one** input in `config.yaml` and restart to switch. Keep the same storage, config file and control address in every terminal. Exported environment variables override YAML for that process.
+
+```yaml
+user:
+  server:
+    input: file
+    control: {host: 127.0.0.1, port: 22332}
+    push: {host: 127.0.0.1, port: 8554, path: /inventory}
+    queue_depth: 8
+    retries: 1
+    upload_mb: 1024
+  source: rtsp://127.0.0.1:8555/fridge
+```
+
+These are the server defaults. The example camera URL only applies to pull mode. Prefix server keys with `FROST_SERVER_` and flatten nested keys with underscores, for example `FROST_SERVER_INPUT`, `FROST_SERVER_CONTROL_PORT` or `FROST_SERVER_PUSH_PATH`. Use `FROST_SOURCE` for the camera. Logging defaults to `release` unless overridden by `development.log_level`, `FROST_LOG_LEVEL` or `--log-level`.
+
+## File
+
+Upload one door cycle from [Inventory](http://127.0.0.1:22330/) or run these commands in another terminal.
+
+```sh
+./inventory submit /path/to/video.mov
+./inventory status
+./inventory status SESSION_ID
+```
+
+Use MOV, MP4, MKV or WebM. The server checks the file header and probes the video stream. It accepts one upload at a time, up to 1024 MiB by default. Submitting identical bytes returns the original session ID. Accepted files replay over local RTSP. Each changes the real inventory. The [development dashboard](http://127.0.0.1:22331/) keeps its own test inventory.
+
+## Pull
+
+Set `user.server.input` to `pull` and `user.source` to the camera's RTSP URL, V4L2 device or [Jetson CSI source](../SETUP.md#7-connect-a-camera). The camera should keep streaming until close. Use `./inventory door open` to begin and `./inventory door close` to finish. Allow time for the first keyframe and keep a clear view of the shelf before and after each reach.
+
+A sensor can send the same events directly to the control API.
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:22332/api/door/open
+# When the door closes
+curl -fsS -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:22332/api/door/close
+```
+
+## Push
+
+Set `user.server.input` to `push`. Publish one RTSP/TCP stream per door cycle. The first recorded segment starts a session. Disconnect to finish it. A network disconnect also ends the session. Wait for `ready: true` and `capturing: null` in `./inventory status` before connecting another publisher.
+
+```sh
+ffmpeg -re -i recording.mp4 -an -c:v libx264 -tune zerolatency \
+  -force_key_frames 'expr:gte(t,n_forced*1)' -f rtsp -rtsp_transport tcp \
+  rtsp://127.0.0.1:8554/inventory
+```
+
+## Access and recovery
+
+HTTP and RTSP have no authentication or encryption. Keep listeners on loopback or a trusted, restricted network. The [web settings](web.md) control ports 22330 and 22331 independently. The control API remains available with both apps disabled.
+
+| Control request | Result |
+|---|---|
+| GET /api/health | Readiness flag |
+| GET /api/status | Mode, capture, active analysis, waiting IDs and last result |
+| GET /api/sessions/ID | State, queue position, attempt and any error |
+| GET /api/inventory | Inventory shown in the user app |
+| POST /api/upload | Raw application/octet-stream with Content-Length and URL-encoded X-Frost-Filename |
+| POST /api/door/open or /api/door/close | Pull event with JSON body |
+
+HTTP 202 acknowledges submission. HTTP 409 indicates a conflicting action or unavailable capacity. The queue limit counts waiting sessions. Capture can continue while earlier sessions finish. Analysis follows arrival order and can begin before close.
+
+On restart, use the same state directory. FROST resumes queued jobs and skips finalized inventory writes. An interrupted file can replay from its saved copy. Failed processing retries once by default. If provisional evidence exists, FROST applies it as `review` and rechecks uncertain changes on the next clear session. Without usable evidence the job becomes `failed`. Later sessions can proceed. Look under `STATE/STORAGE/queue/ID/` for capture and error logs. Successful sessions discard recordings and keep selected evidence. Check disk usage after failures. Protect the state directory and camera credentials.
+
+## Optional systemd user service
+
+From the checkout, adapt the unit path to your installation. The unit reads the checkout's config.yaml. Shell exports do not automatically reach systemd. Add service-specific overrides with `systemctl --user edit frost.service` if needed.
+
+```sh
+mkdir -p ~/.config/systemd/user
+sed "s|%h/frost-ai|$PWD|g" deploy/frost.service > ~/.config/systemd/user/frost.service
+systemctl --user daemon-reload
+systemctl --user enable --now frost.service
+journalctl --user -u frost.service -f
+```
+
+Use `systemctl --user disable --now frost.service` to stop and disable it. A user service depends on the user's systemd manager being active.
