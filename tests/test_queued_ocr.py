@@ -9,10 +9,10 @@ class OCR(unittest.TestCase):
         cfg = {"slots": {"ocr_det": 2, "ocr_rec": 2}, "queue_depth": 1}
         det = Session(cfg, "ocr_det")
         rec = Session(cfg, "ocr_rec")
-        barrier = threading.Barrier(2)
+        barriers = {k: threading.Barrier(2) for k in ("ocr_det", "ocr_rec")}
 
         def infer(c, k, x):
-            barrier.wait(timeout=3)
+            barriers[k].wait(timeout=3)
             return x + k
 
         data = dict(

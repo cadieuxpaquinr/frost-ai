@@ -3,7 +3,9 @@
 from collections import deque
 from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
+
+_creation = Lock()
 
 
 class Slots:
@@ -61,7 +63,8 @@ def stage(config, role):
         if role == "crop"
         else sizes.get(role, 1)
     )
-    return _pool(role, workers, config.get("queue_depth", 8))
+    with _creation:
+        return _pool(role, workers, config.get("queue_depth", 8))
 
 
 @lru_cache(maxsize=8)
