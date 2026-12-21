@@ -55,3 +55,20 @@ class Persistence(unittest.TestCase):
             with db(root) as migrated:
                 self.assertEqual(history(migrated), {"a": meta})
             migrated.close()
+
+    def test_remove_one_unit_across_late_commits(self):
+        from inv.nodes.store import remove_unit, history
+
+        with tempfile.TemporaryDirectory() as d:
+            con = db(Path(d))
+            items = [dict(id=i, sku="same", state="present") for i in ("a", "b")]
+            commit(con, "1", True, dict(session="1", inventory=items))
+            self.assertTrue(remove_unit(con, "1", "a"))
+            self.assertFalse(remove_unit(con, "1", "a"))
+            commit(con, "2", True, dict(session="2", inventory=items))
+            self.assertFalse(remove_unit(con, "1", "b"))
+            self.assertEqual(
+                [x["state"] for x in latest(con)["inventory"]], ["removed", "present"]
+            )
+            self.assertIn("same", history(con))
+            con.close()

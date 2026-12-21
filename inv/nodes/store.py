@@ -5,6 +5,7 @@ def db(root):
     con = sqlite3.connect(root / "inventory.sqlite", timeout=30)
     con.executescript("""pragma journal_mode=WAL;
  create table if not exists sessions(id text primary key,final integer,stamp real,data text);
+ create table if not exists manual_removals(id text primary key,session text,stamp real);
  create table if not exists names(id text primary key,name text);""")
     if not con.execute(
         "select 1 from sqlite_master where type='table' and name='sku_history'"
@@ -51,7 +52,34 @@ def latest(con, preview=False, root=None):
     ).fetchone()
     if row and not row[2] and root and (root / "queue" / row[1] / "failed").exists():
         return latest(con)
-    return json.loads(row[0]) if row else dict(inventory=[], status="uninitialized")
+    if not row:
+        return dict(inventory=[], status="uninitialized")
+    snapshot = json.loads(row[0])
+    # Preserve original observations. Apply corrections even to a concurrent
+    # analysis that started before a user removed this physical unit.
+    removed = {r[0] for r in con.execute("select id from manual_removals")}
+    for item in snapshot.get("inventory", []):
+        if item.get("id") in removed:
+            item.update(state="removed", visibility="unobserved", manually_removed=True)
+    return snapshot
+
+
+def remove_unit(con, session, unit):
+    """Reject stale screens, duplicate taps, and unconfirmed units."""
+    with con:
+        con.execute("begin immediate")
+        snapshot = latest(con)
+        if not session or snapshot.get("session") != session:
+            return False
+        if not any(
+            x.get("id") == unit and x["state"] in ("present", "unknown_present")
+            for x in snapshot["inventory"]
+        ):
+            return False
+        con.execute(
+            "insert into manual_removals values(?,?,?)", (unit, session, time.time())
+        )
+        return True
 
 
 def commit(con, key, final, data):
