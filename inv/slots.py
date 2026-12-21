@@ -1,6 +1,7 @@
 """Bounded FIFO admission for independent inference requests."""
 
 from collections import deque
+from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 from threading import BoundedSemaphore
 
@@ -50,3 +51,19 @@ class Slots:
 
     def __exit__(self, *_):
         self.close()
+
+
+def stage(config, role):
+    """One persistent pool per role in a worker with a fixed configuration."""
+    sizes = config.get("slots", {})
+    workers = (
+        sizes.get("ocr_det", 1) + sizes.get("ocr_rec", 1)
+        if role == "crop"
+        else sizes.get(role, 1)
+    )
+    return _pool(role, workers, config.get("queue_depth", 8))
+
+
+@lru_cache(maxsize=8)
+def _pool(role, workers, depth):
+    return Slots(role, workers, depth)

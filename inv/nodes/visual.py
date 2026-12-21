@@ -83,26 +83,39 @@ def run(d, c):
     codes = data["codes"].tolist()
     ref = data["gallery"]
     meta = json.loads(str(data["metadata"]))
-    enc = None
+    pairs = list(zip(d["tracks"], d["codes"], strict=True))
+
+    def known(hits):
+        return len(hits) == 1 and hits[0] in codes
+
+    def images():
+        for tr, hits in pairs:
+            if not known(hits):
+                for view in tr["views"]:
+                    x = cv.imread(view["crop"])
+                    h, w = x.shape[:2]
+                    yield x
+                    yield x[h // 10 : h - h // 10, w // 10 : w - w // 10]
+
+    def encoded():
+        if c.get("triton"):
+            from inv.slots import stage
+
+            cfg = c["triton"]
+            yield from stage(cfg, "visual").map(remote_encoder(cfg), images())
+        else:
+            enc = build(mode, c.get("device", "cuda"))
+            yield from map(enc, images())
+
+    embeddings = encoded()
     matches = []
-    for tr, hits in zip(d["tracks"], d["codes"], strict=True):
-        if len(hits) == 1 and hits[0] in codes:
+    for tr, hits in pairs:
+        if known(hits):
             matches.append([dict(code=hits[0], score=None, meta=meta[hits[0]][:3])])
             continue
-        if enc is None:
-            enc = (
-                remote_encoder(c["triton"])
-                if c.get("triton")
-                else build(mode, c.get("device", "cuda"))
-            )
-        vectors = []
-        for v in tr["views"]:
-            x = cv.imread(v["crop"])
-            h, w = x.shape[:2]
-            vectors.append(
-                0.75 * enc(x)
-                + 0.25 * enc(x[h // 10 : h - h // 10, w // 10 : w - w // 10])
-            )
+        vectors = [
+            0.75 * next(embeddings) + 0.25 * next(embeddings) for _ in tr["views"]
+        ]
         scores = np.mean(vectors, axis=0) @ ref.T
         best = {}
         for j in np.argsort(-scores):

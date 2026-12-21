@@ -1,0 +1,37 @@
+from pathlib import Path
+import json, tempfile, threading, unittest
+from unittest.mock import patch
+import numpy as np
+from inv.nodes.visual import run
+
+
+class Visual(unittest.TestCase):
+    def test_concurrent_pairs_and_barcode_bypass(self):
+        gate = threading.Barrier(2)
+
+        def enc(img):
+            gate.wait(timeout=3)
+            return np.eye(2)[img[0, 0, 0]]
+
+        with tempfile.TemporaryDirectory() as t:
+            np.savez(
+                Path(t) / "L-fp16.npz",
+                codes=["a", "b"],
+                gallery=np.eye(2),
+                metadata=json.dumps({"a": ["a"], "b": ["b"]}),
+            )
+            data = dict(
+                tracks=[dict(views=[dict(crop=k)]) for k in ["0", "skip", "1"]],
+                codes=[[], ["b"], []],
+            )
+            cfg = dict(gallery=t, triton=dict(slots=dict(visual=2), queue_depth=1))
+            with (
+                patch("inv.nodes.visual.remote_encoder", return_value=enc),
+                patch(
+                    "inv.nodes.visual.cv.imread",
+                    side_effect=lambda k: np.full((20, 20, 3), int(k)),
+                ),
+            ):
+                matches = run(data, cfg)["matches"]
+            self.assertEqual([m[0]["code"] for m in matches], ["a", "b", "b"])
+            self.assertIsNone(matches[1][0]["score"])
