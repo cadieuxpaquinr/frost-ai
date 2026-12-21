@@ -17,6 +17,16 @@ class Profiles(unittest.TestCase):
         self.assertEqual(load("Legacy_00")["settings"]["sample_hz"], 4)
         self.assertEqual(load("fast")["settings"]["sampling"], "adaptive")
 
+    def test_balanced_triton(self):
+        from unittest.mock import patch
+
+        with patch("platform.machine", return_value="x86_64"):
+            cfg = load("triton")
+            self.assertTrue(cfg["settings"]["low_memory"])
+            self.assertTrue(cfg["capture"]["low_memory"])
+            with patch.dict("os.environ", FROST_LOW_MEMORY="false"):
+                self.assertFalse(load("triton").get("capture", {}).get("low_memory"))
+
     def test_standalone(self):
         self.config.write_text(Path("tests/sim.yaml").read_text())
         self.assertEqual(load(str(self.config)), load(config=self.config))

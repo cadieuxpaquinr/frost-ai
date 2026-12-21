@@ -99,6 +99,11 @@ class Adaptive(unittest.TestCase):
         for mode in ("fixed", "adaptive"):
             cfg = dict(self.cfg, sampling=mode, spatial_tracking=True)
             expected = sample(dict(files=files, folder=self.dir.name), cfg)
+            if mode == "adaptive":
+                actual = sample(
+                    dict(files=files, folder=self.dir.name), dict(cfg, low_memory=True)
+                )
+                self.assertEqual(actual, expected)
             previous = []
             for i, file in enumerate(files):
                 report = sample(

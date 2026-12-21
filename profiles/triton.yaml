@@ -36,6 +36,7 @@ settings:
   hands: true
   incremental: true
 x64_settings:
+  low_memory: true
   reader: v6-small
   background_min_text: 6
 nodes: {}

@@ -99,3 +99,22 @@ class Stream(unittest.TestCase):
             job, = (root / "queue").iterdir()
             self.assertTrue((job / "failed").exists())
             self.assertFalse((job / "closed").exists())
+
+
+class MemoryMode(unittest.TestCase):
+    def test_only_input_buffers_change(self):
+        from inv.rtsp import file_publisher
+        from inv.profiles import load
+        from unittest.mock import patch
+        import os
+
+        with patch.dict(os.environ, FROST_LOW_MEMORY="true"):
+            cfg = load(config="inventory.yaml")
+        self.assertTrue(cfg["settings"]["low_memory"])
+        self.assertTrue(cfg["capture"]["low_memory"])
+        args = ("movie.mov", "rtsp://localhost:8554", 0, None)
+        old = file_publisher(*args)
+        new = file_publisher(*args, low_memory=True)
+        self.assertNotIn("-threads", old)
+        self.assertIn("-threads", new[: new.index("-i")])
+        self.assertEqual(old[old.index("-i") :], new[new.index("-i") :])

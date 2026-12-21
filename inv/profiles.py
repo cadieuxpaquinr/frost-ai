@@ -49,6 +49,7 @@ def read(path):
 def recognition(c):
     for key, default in (
         ("incremental", True),
+        ("low_memory", False),
         ("retain_photos", True),
         ("spatial_tracking", True),
         ("optical_flow", True),
@@ -159,6 +160,8 @@ def load(profile=None, config=None, *, release=False):
 
     configure(c)
     recognition(c)
+    if c["low_memory"]:
+        cfg.setdefault("capture", {})["low_memory"] = True
     if "FROST_BACKGROUND_MIN_TEXT" in os.environ:
         c["background_min_text"] = int(os.environ["FROST_BACKGROUND_MIN_TEXT"])
     minimum = c.get("background_min_text", 1)

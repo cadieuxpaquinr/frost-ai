@@ -7,7 +7,7 @@ import cv2 as cv
 import numpy as np
 
 
-def probes(files, hz):
+def probes(files, hz, low_memory=False):
     offset = due = 0.0
     for file in files:
         if file is None:
@@ -15,7 +15,7 @@ def probes(files, hz):
             continue
         with av.open(file) as container:
             stream = container.streams.video[0]
-            stream.thread_count = 6
+            stream.thread_count = 4 if low_memory else 6
             stream.thread_type = "AUTO"
             period = 1 / float(stream.average_rate or 30)
             first = None
@@ -123,7 +123,7 @@ def steps(files, folder, cfg):
         tail.clear()
         first = middle = motion = None
 
-    for t, image in probes(files, hz):
+    for t, image in probes(files, hz, cfg.get("low_memory", False)):
         if image is None:
             # Once the opening sharpness window has passed its winner is fixed.
             if first is not None and not emitted and tail[-1][0] - begin >= 0.15:

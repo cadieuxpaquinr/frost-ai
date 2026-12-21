@@ -60,7 +60,7 @@ def receiver_command(url, job, local, segment_seconds=1):
     ]
 
 
-def file_publisher(source, url, start, duration):
+def file_publisher(source, url, start, duration, *, low_memory=False):
     # Decode before publishing so phone display matrices survive the RTP boundary.
     clip = ["-t", str(duration)] if duration is not None else []
     return [
@@ -68,6 +68,9 @@ def file_publisher(source, url, start, duration):
         "-v",
         "error",
         "-xerror",
+        # Bound the number of full-resolution 10-bit input frames in flight.
+        # Leave encoder settings alone so replay uses the same H.264 slices.
+        *(["-threads", "6", "-filter_threads", "4"] if low_memory else []),
         "-re",
         "-ss",
         str(start),
@@ -143,7 +146,13 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
         if local:
             wait_listen(receiver, url)
             cmd = (
-                file_publisher(source, url, start, duration)
+                file_publisher(
+                    source,
+                    url,
+                    start,
+                    duration,
+                    low_memory=(capture or {}).get("low_memory", False),
+                )
                 if file
                 else command(source, c, job, synthetic, url=url)
             )

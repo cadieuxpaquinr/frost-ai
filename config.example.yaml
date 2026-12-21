@@ -75,6 +75,7 @@ development:
 #   edge_check: true
 #   max_views: 5
 #   view_delta: 4
+#   low_memory: true           # FROST_LOW_MEMORY, enabled on x64 Triton
 #   incremental: true          # FROST_INCREMENTAL, false waits for close
 #   retain_photos: true        # FROST_RETAIN_PHOTOS, save gui pictures
 #   photo_overlap: 0.35        # FROST_PHOTO_OVERLAP, partial view threshold

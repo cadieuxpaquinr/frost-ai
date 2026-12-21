@@ -171,6 +171,10 @@ class Runtime:
             ],
         )
         env = {**os.environ, "OMP_NUM_THREADS": "4", "HF_HUB_OFFLINE": "1"}
+        if self.cfg.get("settings", {}).get("low_memory") and "command" not in n:
+            # Each worker repeatedly allocates and releases large frame buffers.
+            # Let glibc return those pages instead of growing per-thread heaps.
+            env.setdefault("MALLOC_MMAP_THRESHOLD_", "2097152")
         if self.cfg.get("settings", {}).get("triton"):
             env["CUDA_VISIBLE_DEVICES"] = ""
         with (self.root / (k + ".log")).open("a") as output:

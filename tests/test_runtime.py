@@ -74,3 +74,28 @@ class TestRuntime(unittest.TestCase):
                 replacement = runtime.live["detect"][0]
                 self.assertNotEqual(proc.pid, replacement.pid)
             self.assertIsNotNone(replacement.poll())
+
+
+class MemoryWorkers(unittest.TestCase):
+    def test_worker_environment(self):
+        import os
+        from unittest.mock import patch
+
+        for enabled, external in [(True, False), (True, True), (False, False)]:
+            config = dict(settings=dict(low_memory=enabled))
+            if external:
+                config["nodes"] = dict(arms=dict(command=["custom"]))
+            with tempfile.TemporaryDirectory() as folder, patch.dict(
+                os.environ, {}, clear=True
+            ), patch("inv.runtime.subprocess.Popen", side_effect=OSError) as spawn:
+                runtime = Runtime(config, folder)
+                try:
+                    with self.assertRaises(OSError):
+                        runtime.start("arms")
+                    env = spawn.call_args.kwargs["env"]
+                    self.assertEqual(
+                        "MALLOC_MMAP_THRESHOLD_" in env, enabled and not external
+                    )
+                    self.assertNotIn("OPENCV_FOR_THREADS_NUM", env)
+                finally:
+                    runtime.close()
