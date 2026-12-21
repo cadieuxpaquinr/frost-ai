@@ -1,11 +1,12 @@
 from functools import lru_cache
 import cv2
 from pathlib import Path
-import torch  # Preload CUDA libraries before ONNX Runtime.
+import json
 
 
 @lru_cache(maxsize=1)
 def reader(name, device):
+    import torch  # noqa: F401 - preload CUDA libraries before ONNX Runtime.
     import onnxruntime as ort
 
     if device == "cuda":
@@ -68,7 +69,12 @@ def run(d, c):
                 name = c.get("reader", "server")
                 if name not in ("server", "mobile"):
                     raise ValueError("unsupported OCR")
-                model = reader(name, c["device"])
+                if c.get("triton"):
+                    from inv.triton_ocr import reader as remote_reader
+
+                    model = remote_reader(json.dumps(c["triton"], sort_keys=True))
+                else:
+                    model = reader(name, c["device"])
             for v in tr["views"]:
                 texts.append(model(cv2.imread(v["crop"])))
         out.append(texts)
