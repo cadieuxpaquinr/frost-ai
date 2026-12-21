@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from inv.dashboard import Updates
+from inv.dashboard import Timeline, Updates
 from inv.notifications import Notifications
 
 
@@ -100,6 +100,18 @@ class EventHub:
                         paths.add(link.resolve().parent)
         self.watch.subscribe(paths, pids)
 
+    def recover(self):
+        # Kernel queue overflow can hide a directory replacement as well
+        # as individual writes. Rebuild subscriptions and replay durable data.
+        with self.dashboard.lock:
+            self.watch.subscribe(set(), set())
+            self.cameras.clear()
+            self.dashboard.live.clear()
+            if self.dashboard.timeline:
+                self.dashboard.timeline = Timeline(self.dashboard.timeline.folder)
+            if self.console:
+                self.console.changed.set()
+
     def collect(self, topology):
         d = self.dashboard
         with d.lock:
@@ -176,6 +188,8 @@ class EventHub:
         deadline = None
         while not self.closed:
             if events:
+                if "overflow" in events:
+                    self.recover()
                 if "config" in events and self.console:
                     self.console.changed.set()
                 topology = bool(

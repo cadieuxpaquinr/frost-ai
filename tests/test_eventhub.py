@@ -79,6 +79,34 @@ class HubTests(unittest.TestCase):
             self.until(lambda s: s["phase"] == "Draining")
         self.until(lambda s: not s["running"])
 
+    def test_burst_slow_viewer_and_reconnection(self):
+        from inv.dashboard import Updates
+
+        cfg = {
+            "_monitor": str(self.root),
+            "settings": {"reader": "cpu"},
+            "storage": "test",
+        }
+        with monitor.publisher(cfg), monitor.session(cfg, self.root):
+            initial = self.until(lambda s: s["running"])
+            slow = Updates()
+
+            def consume(viewer, status):
+                packet = viewer.encode(status, trace=self.dashboard.trace_data)
+                return json.loads(packet.removeprefix(b"data: "))
+
+            consume(slow, initial)
+            for i in range(50):
+                telemetry.emit("queue", stage="hands", image=None, id=str(i))
+                telemetry.emit("start", stage="hands", slot=0, id=str(i))
+                telemetry.emit("finish", stage="hands", id=str(i))
+            latest = self.until(lambda s: s["stages"]["hands"]["count"] == 50)
+            self.assertEqual(latest["stages"]["hands"]["slots"][0]["id"], "49")
+            for viewer in (slow, Updates()):
+                packet = consume(viewer, latest)
+                self.assertEqual(len(packet["timeline"]["spans"]), 50)
+            self.assertEqual(initial["stages"]["hands"]["count"], 0)
+
     def test_replace_and_idle(self):
         p = self.root / "run"
         p.mkdir()
