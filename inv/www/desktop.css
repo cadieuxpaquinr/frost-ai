@@ -76,3 +76,23 @@
   .sceneInfo li:focus-visible {outline:1px solid var(--ice);outline-offset:-1px}
   .timing .line h2 {font-size:15px}
 }
+.bench .pair,.bench #metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
+.bench #metrics {grid-template-columns:repeat(5,minmax(0,1fr))}
+.bench .panel {display:block;overflow-x:auto}
+.bench #metrics strong {display:block;font:600 clamp(18px,2vw,28px) monospace;margin:8px 0}
+.bench .gain {color:var(--green)}
+.bench .loss {color:#ff9d84}
+.bench p {color:var(--muted);margin:12px 0;font-size:14px}
+.bench label.panel {font-weight:650}
+.bench small {white-space:normal;overflow-wrap:anywhere}
+.bench label select {width:100%;margin:10px 0}
+.bench table {width:100%;border-collapse:collapse;font:13px monospace;white-space:nowrap}
+.bench td,.bench th {padding:10px 4px;text-align:right;border-bottom:1px solid var(--edge)}
+.bench th {font:600 13px system-ui;color:var(--muted)}
+.bench td:first-child,.bench th:first-child {text-align:left}
+.truthRow {display:grid;grid-template-columns:minmax(120px,1fr) 4fr;gap:6px;align-items:center;padding-top:12px}
+.truthRow small {grid-column:2}
+@media(max-width:860px){
+  .bench .pair,.bench #metrics {grid-template-columns:1fr}
+  .bench .line {flex-wrap:wrap}
+}

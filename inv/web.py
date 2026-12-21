@@ -119,6 +119,8 @@ DEV_ASSETS = {
     "/settings": ("settings.html", "text/html"),
     "/settings.js": ("settings.js", "text/javascript"),
     "/admin.js": ("admin.js", "text/javascript"),
+    "/benchmarks": ("benchmarks.html", "text/html"),
+    "/benchmarks.js": ("benchmarks.js", "text/javascript"),
     "/desktop.js": ("desktop.js", "text/javascript"),
     "/desktop.css": ("desktop.css", "text/css"),
     "/dev.js": ("dev.js", "text/javascript"),

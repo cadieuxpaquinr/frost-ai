@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FROST · Benchmarks</title>
+<link rel="stylesheet" href="/dev.css">
+<link rel="stylesheet" href="/desktop.css">
+<script src="/admin.js" defer></script>
+<script src="/benchmarks.js" defer></script>
+</head>
+<body class="config bench">
+<header><a href="/" class="back">← Dashboard</a><div class="brand">FROST <b>DEV</b></div></header>
+<div class="editor">
+<div class="line"><h1>Benchmarks</h1><div class="line">
+<button id="repeat" disabled>Repeat run B</button>
+<select aria-label="Export comparison" id="export" disabled><option value="">Export…</option><option>JSON</option><option>CSV</option><option>Markdown</option></select>
+</div></div>
+<p id="note" role="status">Loading completed replays…</p>
+<div id="results" hidden>
+<div class="pair">
+<label class="panel">A · Baseline<select id="a"></select><small></small></label>
+<label class="panel">B · Comparison<select id="b"></select><small></small></label>
+</div>
+<div id="metrics"></div>
+<div class="pair">
+<section class="panel"><h2>Processing by recording</h2><div id="clips"></div></section>
+<section class="panel"><h2>Stage P95 · milliseconds</h2><div id="stagesTable"></div></section>
+</div>
+<section class="panel">
+<div class="line"><h2>Expected inventory</h2><button class="primary" id="saveTruth">Save labels</button></div>
+<p>Labels apply to runs with the same recording names, order and grouping. Enter one barcode per unit, separated by spaces. Enter “empty” for no packaged products. Leave blank to skip scoring.</p>
+<div id="truth"></div><p id="saved" role="status"></p>
+</section>
+</div>
+</div>
+</body>
+</html>
