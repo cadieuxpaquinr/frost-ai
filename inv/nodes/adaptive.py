@@ -39,7 +39,7 @@ def probes(files, hz):
         yield t, image
 
 
-def measure(frame):
+def measure(frame, thumbnail=None):
     if frame.format.name in ("yuv420p", "yuvj420p", "nv12", "gray"):
         plane = frame.planes[0]
         y = np.frombuffer(plane, np.uint8, count=frame.height * plane.line_size)
@@ -48,6 +48,9 @@ def measure(frame):
         y = frame.to_ndarray(format="gray")
     scale = min(1, 640 / max(y.shape))
     a = cv.resize(y, None, fx=scale, fy=scale, interpolation=cv.INTER_AREA)
+    if thumbnail is not None:
+        if not cv.imwrite(str(thumbnail), cv.resize(a, (216, 384))):
+            raise IOError(thumbnail)
     edge = float(cv.Laplacian(a, cv.CV_32F).var())
     gradient = sum(float(cv.Sobel(a, cv.CV_32F, i, 1 - i).var()) for i in (0, 1))
     return cv.resize(y, (200, 120)), edge, edge / (gradient + 1)
@@ -57,6 +60,7 @@ def adaptive(files, folder, cfg):
     limit = cfg.get("stable_delta", 0.025)
     hz = cfg.get("probe_hz", 12)
     frames = []
+    timeline = []
     history = deque()
     tail = deque()
     first = middle = motion = None
@@ -111,7 +115,15 @@ def adaptive(files, folder, cfg):
 
     for t, image in probes(files, hz):
         count += 1
-        small, edge, detail = measure(image)
+        thumbnail = None
+        if cfg.get("spatial_tracking") and cfg.get("optical_flow", True):
+            thumbnail = folder / f"probe-{count}.jpg"
+            timeline.append(
+                dict(
+                    time=t, path=str(thumbnail), width=image.width, height=image.height
+                )
+            )
+        small, edge, detail = measure(image, thumbnail)
         while len(history) > 1 and t - history[1][0] >= 0.24:
             history.popleft()
         delta = max(
@@ -154,4 +166,4 @@ def adaptive(files, folder, cfg):
     flush()
     if frames and gap:
         frames[-1]["unclear_end"] = True
-    return dict(frames=frames, probes=count, rejected=rejected)
+    return dict(frames=frames, probes=count, rejected=rejected, timeline=timeline)

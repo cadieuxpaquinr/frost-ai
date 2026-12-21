@@ -38,6 +38,10 @@ def read(path):
 
 def recognition(c):
     for key, default in (
+        ("spatial_tracking", True),
+        ("optical_flow", True),
+        ("occlusion_tracking", True),
+        ("reuse_recognition", True),
         ("inventory_barcode_first", True),
         ("catalog_cache", True),
         ("always_ocr", False),
@@ -50,6 +54,23 @@ def recognition(c):
             c[key] = value in ("true", "1")
         if type(c.setdefault(key, default)) is not bool:
             raise ValueError(f"{key} must be boolean")
+    for key, default, low, high in (
+        ("probe_hz", 12, 0.01, 240),
+        ("occlusion_min", 0.8, 0.5, 1),
+        ("occlusion_entry", 0.3, 0.1, 1),
+        ("reid_similarity", 0.94, 0.5, 1),
+        ("reuse_delta", 3.0, 0, 30),
+        ("flow_min_motion", 0.08, 0.001, 1),
+        ("confirmation_sessions", 2, 1, 100),
+    ):
+        env = "FROST_" + key.upper()
+        if env in os.environ:
+            c[key] = (int if key == "confirmation_sessions" else float)(os.environ[env])
+        value = c.get(key, default)
+        if type(value) not in (int, float) or not low <= value <= high:
+            raise ValueError(f"{key} must be between {low} and {high}")
+        if key == "confirmation_sessions" and type(value) is not int:
+            raise ValueError("confirmation_sessions must be an integer")
     if "FROST_OCR_GAP" in os.environ:
         c["ocr_gap"] = float(os.environ["FROST_OCR_GAP"])
     gap = c.get("ocr_gap", 0.08)

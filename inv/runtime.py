@@ -44,6 +44,7 @@ stages = {
     "visual": ("tracks codes", "matches"),
     "ocr": ("tracks matches", "texts"),
     "fusion": ("tracks matches codes texts", "items"),
+    "motion": ("items frames views events", "items"),
     "consolidate": ("items views inventory", "items"),
     "reconcile": ("inventory before after events clear", "inventory changes"),
 }
