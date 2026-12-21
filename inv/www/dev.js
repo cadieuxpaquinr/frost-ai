@@ -17,7 +17,9 @@ function zoom(src) {
   $("dialog img").src=src;
   $("dialog").showModal();
 }
-$("#frame").onclick=()=>zoom($("canvas").toDataURL());
+$("#frame").onclick=e=>{
+  if(!desk.hit(e)) zoom($("canvas").toDataURL());
+};
 function preview(p) {
   if (!p || currentImage===p.image) return;
   currentImage=p.image;
@@ -51,6 +53,11 @@ function preview(p) {
       line.append(sku,(item.hidden?"Hidden · ":"")+item.name);
       li.classList.toggle("hidden",item.hidden);
       li.append(badge,line);
+      li.onclick=()=>desk.select(i);
+      if(desk.enabled()){
+        li.tabIndex=0;
+        li.onkeydown=e=>{if(e.key==="Enter") desk.select(i);};
+      }
       return li;
     }));
     for (const [x,y,color,n] of markers) {
@@ -59,6 +66,7 @@ function preview(p) {
       ctx.fillStyle="#071521";
       ctx.fillText(n,x+unit/2,y+unit/2);
     }
+    desk.view(p,markers);
     $("#caption").textContent=p.name+" · "+(p.final?"Final":"Preview");
     canvas.hidden=false;
     $("#frame span").hidden=true;
@@ -106,6 +114,7 @@ function disabled() {
 }
 function render(s) {
   if (s.run!==state?.run) {
+    desk.reset();
     $("#stages").replaceChildren();
     currentImage=null;
     $("#frame").disabled=true;
@@ -142,6 +151,7 @@ function render(s) {
   }
   choosePreview();
   lookupGraph(s);
+  desk.update(s);
   for(const el of [...$("#stages").children]) {
     if (!(el.id.slice(6) in s.stages)) el.remove();
   }

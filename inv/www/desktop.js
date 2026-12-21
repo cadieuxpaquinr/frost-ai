@@ -1,0 +1,229 @@
+"use strict";
+const desk=(()=>{
+  const el=id=>document.getElementById(id);
+  const enabled=()=>matchMedia("(min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3)").matches;
+  const chart=el("chart"),ctx=chart.getContext("2d");
+  const panel=el("inspector"),graph=el("graph");
+  const names={probe:"Quality",hands:"Hands",arms:"Arms",pose:"Pose",detect:"DINO",barcode:"ZXing",
+    visual:"Marqo",ocr_cpu:"OCR",ocr:"OCR",ocr_det:"Text det.",ocr_rec:"Text rec.",crop:"Crops"};
+  const label=k=>names[k]||k;
+  let trace, data, zoomLevel, center, focus, busy, hitAreas, activeView, markers, index, details;
+  function reset(){
+    trace={offset:0,spans:[],pending:[],markers:[]};
+    activeView=null;details=null;focus=null;index=0;zoomLevel=1;center=.5;hitAreas=[];
+    graph.replaceChildren();panel.replaceChildren();
+    showPanel(false);
+  }
+  function add(parent,tag,text,cls){
+    const node=document.createElement(tag);
+    if(text!=null) node.textContent=text;
+    if(cls)node.className=cls;
+    parent.append(node);
+    return node;
+  }
+  function showPanel(on){
+    document.querySelector("main").classList.toggle("inspect",on);
+    el("pipelineTab").classList.toggle("chosen",!on);
+    el("inspectTab").classList.toggle("chosen",on);
+    panel.hidden=!on;
+  }
+  el("pipelineTab").onclick=()=>showPanel(false);
+  el("inspectTab").onclick=()=>select(index);
+  function view(p,points){
+    activeView=p;markers=points;details=null;
+    if(!panel.hidden)select(Math.min(index,Math.max(0,p.boxes.length-1)));
+  }
+  function hit(e){
+    if(!enabled()||!activeView||e.detail===0)return false;
+    const canvas=el("frame").querySelector("canvas"),r=canvas.getBoundingClientRect();
+    const scale=Math.min(r.width/canvas.width,r.height/canvas.height);
+    const x=(e.clientX-r.left-r.width/2)/scale+canvas.width/2;
+    const y=(e.clientY-r.top-r.height/2)/scale+canvas.height/2;
+    const size=Math.max(canvas.width,canvas.height)/22;
+    let i=markers.findIndex(([a,b])=>x>=a&&x<=a+size&&y>=b&&y<=b+size);
+    if(i<0){
+      let area=Infinity;
+      activeView.boxes.forEach(({box:[l,t,r,b]},j)=>{
+        if(x>=l*canvas.width&&x<=r*canvas.width&&y>=t*canvas.height&&y<=b*canvas.height&&(r-l)*(b-t)<area){
+          i=j;area=(r-l)*(b-t);
+        }
+      });
+    }
+    if(i<0)return false;
+    select(i);return true;
+  }
+  async function select(i){
+    if(!enabled())return;
+    showPanel(true);
+    panel.replaceChildren();
+    const p=activeView;
+    if(!p?.boxes.length){add(panel,"p","Select a preview with detected products.");return;}
+    index=i;
+    [...el("labels").children].forEach((node,j)=>node.classList.toggle("current",i===j));
+    const menu=add(panel,"select");
+    menu.setAttribute("aria-label","Inspect object");
+    p.boxes.forEach((item,j)=>menu.add(new Option((j+1)+" · "+item.name,j)));
+    menu.selectedIndex=i;
+    menu.onchange=()=>select(menu.selectedIndex);
+    const item=p.boxes[i];
+    add(panel,"h2",item.name);
+    add(panel,"p",(item.sku||"No SKU")+" · Z "+item.z+(item.hidden?" · Occluded":""));
+    let rows;
+    try{
+      rows=details||await api("trace?run="+encodeURIComponent(data.run)+"&image="+p.image);
+    }catch{rows=[];}
+    if(activeView!==p||!menu.isConnected)return;
+    details=rows;
+    const d=rows[i];
+    if(!d||!d.views){add(panel,"p","No saved recognition evidence for this view.");return;}
+    add(panel,"p",[d.state||"Provisional",d.confidence&&d.confidence+" confidence",d.visibility,d.track!=null&&"Track "+d.track].filter(Boolean).join(" · "));
+    const views=add(panel,"div",null,"objectViews");
+    for(const v of d.views){
+      const b=add(views,"button");
+      if(v.image){
+        const img=add(b,"img");img.src=url(v.image);img.alt="Observed product";
+        b.onclick=()=>zoom(img.src);
+      }else b.disabled=true;
+      b.append((v.at??0).toFixed(2)+" s"+(v.score==null?"":" · "+v.score.toFixed(2)));
+      b.title="Frame time and detector score";
+    }
+    const selected=d.candidates.find(c=>c.code===item.sku);
+    const method=selected?.source|| (selected?.score!=null?"Visual ranking":selected&&d.barcode.length?"Barcode":"");
+    add(panel,"h3","Decision evidence");
+    add(panel,"p",[d.reason,method,selected?.reused_embedding&&"Reused embedding",d.gap!=null&&"Gap "+d.gap.toFixed(3)].filter(Boolean).join(" · ")||"No recorded rationale");
+    add(panel,"p","Barcode · "+(d.barcode.join(", ")||"No read"));
+    add(panel,"h3","Visual candidates · raw score");
+    if(!d.candidates.length)add(panel,"p","No candidate list retained.");
+    d.candidates.forEach((c,j)=>{
+      const row=add(panel,"div",null,"candidate"+(c===selected?" picked":""));
+      const info=add(row,"div",(c===selected?"✓ ":"")+(j+1)+". "+(c.meta||[]).filter(Boolean).join(" "));
+      add(info,"small",[c.code,c.words?.join(", "),c.conflict&&"Size conflict",c.size_match&&"Size match",c.bonus&&"OCR "+c.bonus.toFixed(2),c.history_bonus&&"History +"+c.history_bonus].filter(Boolean).join(" · "));
+      add(row,"b",c.score==null?"Barcode":c.score.toFixed(3));
+    });
+    add(panel,"h3","Recognized text");
+    add(panel,"p",d.text.filter(Boolean).join(" · ")||"No OCR text retained");
+    panel.scrollTop=0;
+  }
+  function choose(key){
+    focus=focus===key?null:key;
+    showPanel(false);nodes();draw();
+  }
+  function nodes(){
+    const stages=data.stages,keys=Object.keys(stages);
+    const signature=keys.join(",");
+    if(graph.dataset.keys!==signature||!graph.children.length){
+      graph.dataset.keys=signature;
+      graph.replaceChildren();
+      const arrow=()=>add(graph,"i",null,"arrow");
+      const node=(parent,k)=>{
+        const b=add(parent,"button",label(k));
+        b.dataset.key=k;add(b,"small");b.onclick=()=>choose(k);
+      };
+      add(graph,"div","RTSP","join");
+      for(const k of keys.filter(k=>["probe","hands","arms","pose","detect"].includes(k))){
+        arrow();node(graph,k);
+      }
+      arrow();add(graph,"div","Tracks","join");
+      const fork=add(graph,"div",null,"fork");
+      for(const k of keys.filter(k=>!["probe","hands","arms","pose","detect"].includes(k)))node(fork,k);
+      arrow();add(graph,"div","Fusion","join");arrow();add(graph,"div","Inventory","join");
+    }
+    for(const b of graph.querySelectorAll("button")){
+      const k=b.dataset.key,s=stages[k],n=s.slots.filter(j=>j?.busy).length;
+      b.classList.toggle("busy",n>0);b.classList.toggle("focused",k===focus);
+      b.querySelector("small").textContent=n+"/"+s.slots.length+" · "+s.waiting+" Q";
+      b.title=label(k)+" · "+s.count+" done · "+s.failures+" failed · Click to expand slots";
+      el("stage-"+k)?.classList.toggle("focused",k===focus);
+    }
+  }
+  function range(){
+    const total=Math.max(1,data.elapsed*1000),width=total/zoomLevel;
+    const start=Math.max(0,Math.min(total-width,center*total-width/2));
+    return {total,start,width};
+  }
+  function draw(){
+    if(!data||!enabled())return;
+    const w=chart.clientWidth,h=chart.clientHeight,dpr=devicePixelRatio;
+    if(!w||!h)return;
+    chart.width=w*dpr;chart.height=h*dpr;ctx.scale(dpr,dpr);
+    const left=58,{total,start,width}=range(),x=t=>left+(t-start)*(w-left-4)/width;
+    const rows=[];
+    for(const [key,s] of Object.entries(data.stages)){
+      if(focus===key)s.slots.forEach((_,slot)=>rows.push({key,slot}));
+      else rows.push({key});
+    }
+    const step=(h-16)/Math.max(1,rows.length);
+    hitAreas=[];
+    ctx.font=Math.min(11,Math.max(8,step-1))+"px system-ui";ctx.textBaseline="middle";
+    rows.forEach(({key,slot},i)=>{
+      ctx.fillStyle=focus===key?"#67ddff":"#bdd1e3";
+      ctx.fillText(label(key)+(slot==null?"":" "+(slot+1)),0,(i+.5)*step,left-3);
+      ctx.fillStyle="#1e3044";ctx.fillRect(left,i*step+1,w-left-4,step-2);
+    });
+    ctx.font="10px monospace";
+    for(let i=0;i<=4;i++){
+      const t=start+i*width/4;
+      ctx.fillStyle="#34485c";ctx.fillRect(x(t),0,1,h-16);
+      ctx.fillStyle="#a1b5c9";ctx.textAlign=i===4?"right":i===0?"left":"center";
+      ctx.fillText((t/1000).toFixed(width<10000?2:1)+"s",x(t),h-6);
+    }
+    ctx.textAlign="left";
+    for(const marker of trace.markers){
+      if(marker.at<start||marker.at>start+width)continue;
+      ctx.fillStyle=marker.kind==="phase"?"#ffbb6c":"#a1b5c9";
+      ctx.fillRect(x(marker.at),0,1,h-16);
+    }
+    for(const r of [...trace.spans,...trace.pending]){
+      if(r.start==null||r.start>start+width||(r.end??total)<start)continue;
+      const row=rows.findIndex(s=>s.key===r.stage&&(s.slot==null||s.slot===r.slot));
+      if(row<0)continue;
+      const a=x(Math.max(start,r.start)),b=Math.max(a+1,x(Math.min(start+width,r.end??total)));
+      ctx.fillStyle=r.result==="failed"?"#ff887c":r.end==null?"#fff":focus&&focus!==r.stage?"#466982":row%2?"#65efbf":"#67ddff";
+      ctx.fillRect(a,row*step+step*.19,b-a,step*.62);
+      hitAreas.push({a,b,row,r});
+    }
+    chart.onpointermove=e=>{
+      const row=Math.floor(e.offsetY/step);
+      const found=hitAreas.findLast(v=>v.row===row&&e.offsetX>=v.a-1&&e.offsetX<=v.b+1)?.r;
+      const msg=found?label(found.stage)+" #"+(found.slot+1)+" · "+((found.end??total)-found.start).toFixed(1)+" ms · wait "+(found.start-found.queued).toFixed(1)+" ms · "+(found.result||"active"):"Amber · door closed   /   Click a row for slots";
+      el("timeReadout").textContent=chart.title=msg;
+    };
+    chart.onclick=e=>{
+      const row=Math.floor(e.offsetY/step);
+      const found=hitAreas.findLast(v=>v.row===row&&e.offsetX>=v.a-1&&e.offsetX<=v.b+1)?.r;
+      if(found?.image)zoom(url(found.image));
+      else if(rows[row])choose(rows[row].key);
+    };
+  }
+  function scale(factor,pos=.5){
+    if(!data)return;
+    const {start,width,total}=range();
+    zoomLevel=Math.max(1,Math.min(128,zoomLevel*factor));
+    center=(start+width*pos)/total+(.5-pos)/zoomLevel;
+    draw();
+  }
+  el("in").onclick=()=>scale(2);
+  el("out").onclick=()=>scale(.5);
+  el("fit").onclick=()=>scale(0);
+  chart.onwheel=e=>{e.preventDefault();scale(e.deltaY<0?2:.5,Math.max(0,(e.offsetX-58)/(chart.clientWidth-58)));};
+  new ResizeObserver(draw).observe(chart);
+  async function update(s){
+    data=s;
+    if(!enabled())return;
+    nodes();
+    if(!s.run||busy||trace.done){draw();return;}
+    const current=trace;
+    busy=true;
+    try{
+      const page=await api("trace?run="+encodeURIComponent(s.run)+"&offset="+trace.offset);
+      if(current!==trace)return;
+      trace.spans.push(...page.spans);
+      Object.assign(trace,{offset:page.offset,markers:page.markers,pending:page.pending,done:!s.running});
+      if(s.run.startsWith("session-")&&s.phase==="Draining")trace.markers.push({kind:"phase",at:(s.elapsed-s.post_close)*1000});
+      draw();
+    }catch{el("timeReadout").textContent="Trace unavailable";}
+    finally{busy=false;}
+  }
+  reset();
+  return {reset,enabled,hit,view,select,update};
+})();

@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#0b131e">
 <title>FROST · Pipeline</title>
 <link rel="stylesheet" href="/dev.css">
+<link rel="stylesheet" href="/desktop.css">
+<script src="/desktop.js" defer></script>
 <script src="/admin.js" defer></script>
 <script src="/dev.js" defer></script>
 </head>
@@ -40,7 +42,16 @@
 </div>
 <p id="notice" role="alert" hidden></p>
 </section>
-<div class="line heading"><h1>Pipeline</h1><select id="source" aria-label="Monitor inference"><option value="auto">Follow active inference</option></select><span>Rate / s · P95 ms</span></div>
+<section class="panel desktop timing">
+<div class="line"><h2>Timeline</h2><div class="scale">
+<button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button>
+</div></div>
+<canvas id="chart" aria-label="Inference request timeline"></canvas>
+<div id="timeReadout">Select a stage to expand its slots</div>
+</section>
+<nav class="desktop panel topology" aria-label="Pipeline graph" id="graph"></nav>
+<section class="panel desktop" id="inspector" hidden></section>
+<div class="line heading"><h1><button id="pipelineTab" class="chosen">Pipeline</button><button id="inspectTab" class="desktop">Inspector</button></h1><select id="source" aria-label="Monitor inference"><option value="auto">Follow active inference</option></select><span>Rate / s · P95 ms</span></div>
 <div id="stages"></div>
 <aside class="panel lookups" aria-labelledby="lookupTitle">
 <h2 id="lookupTitle">Database lookups</h2>

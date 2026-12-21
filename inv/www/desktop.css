@@ -1,0 +1,78 @@
+.desktop,[hidden].desktop {display:none}
+.heading h1 {display:flex;align-items:center;gap:4px}
+.heading h1 button {color:inherit;font:inherit;background:none;padding:0;border:0;min-height:0}
+@media(min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3){
+  .desktop {display:block}
+  main {
+    grid-template-columns:minmax(0,32fr) minmax(86px,8fr) minmax(0,43fr) minmax(166px,17fr);
+    grid-template-rows:auto auto minmax(0,1fr) minmax(0,34%);
+    grid-template-areas:"scene controls controls graph" "scene heading heading graph" "scene topology stages graph" "timing topology stages graph";
+    column-gap:var(--gap);
+  }
+  .scene {grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .sceneInfo {max-height:none;gap:4px;padding:8px 6px}
+  .sceneInfo li {cursor:pointer;border-radius:6px;padding:8px 3px}
+  .sceneInfo li:hover,.sceneInfo li.current {background:#1a3b52}
+  .sceneInfo li,.sceneInfo li span {font-size:clamp(11px,.83vw,15px)}
+  #caption {font-size:11px;padding:0 4px}
+  #frame {cursor:pointer}
+  .heading h1 button {font-size:14px;color:var(--muted);padding:6px 10px;border-radius:8px}
+  .heading h1 button.chosen {background:#19374c;color:var(--ice)}
+  .timing {grid-area:timing;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:8px 12px;gap:4px}
+  .scale {display:flex;gap:4px}
+  .scale button {min-height:26px;padding:0 8px;font-size:12px;border-radius:6px}
+  #chart {width:100%;height:100%;min-width:0;min-height:0;cursor:crosshair;touch-action:none}
+  #timeReadout {color:var(--muted);font:11px monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topology {grid-area:topology;display:flex;flex-direction:column;padding:8px 5px;align-items:stretch;justify-content:space-evenly;background:#0e1926}
+  .topology button,.topology .join {font:600 clamp(10px,.8vw,14px) system-ui;position:relative;min-height:0;flex:0 1 46px;border-radius:8px;padding:2px;background:#15263a;border:1px solid #344d64;color:#c5d6e8}
+  .topology .join {display:grid;place-items:center;text-align:center;background:none;border:0;color:var(--muted);flex-basis:24px}
+  .topology button.busy {background:#103f38;border-color:var(--green);color:var(--green)}
+  .topology button.focused {outline:2px solid var(--ice)}
+  .topology small {margin:0;font-size:10px}
+  .topology .arrow {flex:1 1 18px;min-height:6px;position:relative}
+  .arrow:before {content:"";position:absolute;inset:0 49% 0 auto;border-left:1px solid #55839d}
+  .arrow:after {content:"";position:absolute;bottom:0;left:calc(51% - 3px);border:3px solid transparent;border-top:4px solid #55839d;border-bottom:0}
+  .fork {display:flex;flex-direction:column;justify-content:space-evenly;gap:5px;margin:0 3px;border-inline:1px solid #507d9a;padding:4px;position:relative;flex:1 1 35%}
+  .fork button {flex:1 1 0;min-height:0}
+  .fork button:before,.fork button:after {content:"";position:absolute;top:50%;width:5px;border-top:1px solid #507d9a}
+  .fork button:before {left:-6px}
+  .fork button:after {right:-6px}
+  .stage {grid-template-columns:clamp(121px,10vw,185px) minmax(0,1fr);padding-inline:var(--gap)}
+  .stage.focused {border-color:var(--ice)}
+  #stage-probe .queue {white-space:normal}
+  #inspector {grid-area:stages;overflow:auto;padding:16px}
+  #inspector p {color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+  #inspector h2 {color:var(--ice);overflow-wrap:anywhere}
+  #inspector h3 {font-size:13px;margin:18px 0 6px;color:#e6f1ff}
+  #inspector select {max-width:100%;width:100%;margin-bottom:12px}
+  .objectViews {display:flex;gap:8px;overflow-x:auto;margin-top:12px}
+  .objectViews button {padding:4px;background:#0b131e;font:12px monospace;flex:none}
+  .objectViews img {display:block;width:100px;height:100px;object-fit:contain;margin-bottom:4px}
+  .candidate {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;border-top:1px solid var(--edge);padding:9px 0;font-size:14px;overflow-wrap:anywhere}
+  .candidate small {white-space:normal;margin:4px 0 0}
+  .candidate.picked {color:var(--green)}
+  main.inspect #stages {display:none}
+  .stage .slotsLabel,.stage .queueLabel {font-size:clamp(10px,.75vw,13px)}
+  @media(max-width:1200px) {
+    .heading span {display:none}
+    .timing {padding:6px}
+    .tools {gap:5px}
+    .tools a {padding:4px}
+    .tools button {padding:0 5px}
+    .scene {grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+    .sceneInfo {max-height:19dvh;gap:0;padding:0 6px}
+    .sceneInfo li {padding:3px}
+    .stage h2 {font-size:13px}
+    .stage .waiting {min-width:0}
+    .topology small {display:none}
+    .stage .rates {gap:2px 4px}
+  }
+}
+@media(min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3){
+  .fork {border-block:1px solid #507d9a;border-radius:7px}
+  .topology .join {font-size:clamp(11px,.84vw,14px)}
+  .stage h2 {font-size:clamp(13px,1.05vw,17px)}
+  .topology button:hover {color:var(--ice)}
+  .sceneInfo li:focus-visible {outline:1px solid var(--ice);outline-offset:-1px}
+  .timing .line h2 {font-size:15px}
+}
