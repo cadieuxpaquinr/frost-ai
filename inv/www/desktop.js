@@ -11,7 +11,12 @@ const desk=(()=>{
   const label=k=>names[k]||k;
   let trace, data, zoomLevel, center, focus, hitAreas, activeView, markers, index, details;
   function reset(){
-    trace={offset:0,blocks:[],pending:[],markers:[]};
+    trace?.controller?.abort();
+    trace={offset:0,blocks:[],pending:[],markers:[],busy:false};
+    ctx.clearRect(0,0,chart.width,chart.height);
+    chart.onclick=chart.onpointermove=null;
+    chart.title="";
+    el("timeReadout").textContent="Select a stage to expand its slots";
     activeView=null;details=null;focus=null;index=0;zoomLevel=1;center=.5;hitAreas=[];
     buttons.clear();graph.replaceChildren();panel.replaceChildren();
     showPanel(false);
@@ -275,24 +280,58 @@ const desk=(()=>{
   el("fit").onclick=()=>scale(0);
   chart.onwheel=e=>{e.preventDefault();scale(e.deltaY<0?2:.5,Math.max(0,(e.offsetX-58)/(chart.clientWidth-58)));};
   new ResizeObserver(draw).observe(chart);
-  function update(s,previous,page){
+  // The live stream only invalidates history. Coalesce revisions and let a
+  // single low-priority reader catch up without blocking the next live paint.
+  function idle(fn){
+    if(window.requestIdleCallback)window.requestIdleCallback(fn,{timeout:500});
+    else setTimeout(fn,16);
+  }
+  function revision(s){
+    return [s.trace_revision,s.running,s.phase].join("/");
+  }
+  function schedule(t,delay){
+    if(t!==trace||t.busy||!data?.run||!enabled()||document.hidden)return;
+    t.busy=true;
+    setTimeout(()=>idle(()=>readPage(t)),delay);
+  }
+  async function readPage(t){
+    if(t!==trace||!enabled()||document.hidden){t.busy=false;return;}
+    const requested=revision(data);
+    const query=new URLSearchParams({run:data.run,generation:data.generation,offset:t.offset});
+    t.controller=new AbortController();
+    const timeout=setTimeout(()=>t.controller.abort(),10000);
+    try{
+      const page=await api("trace?"+query,{priority:"low",signal:t.controller.signal});
+      idle(()=>{
+        if(t!==trace)return;
+        t.busy=false;
+        append(page.spans);
+        t.offset=page.offset;
+        if(page.more){
+          schedule(t,0);
+          return;
+        }
+        t.loaded=requested;
+        t.markers=page.markers;
+        t.pending=page.pending;
+        if(data.run.startsWith("session-")&&data.phase==="Draining"){
+          t.markers.push({kind:"phase",at:(data.elapsed-data.post_close)*1000});
+        }
+        draw();
+        if(requested!==revision(data))schedule(t,data.running?750:0);
+      });
+    }catch{
+      t.busy=false;
+      schedule(t,2000);
+    }finally{
+      clearTimeout(timeout);
+    }
+  }
+  function update(s,previous){
     data=s;
     if(!enabled())return;
     if(!previous||!buttons.size||Object.keys(s.stages).some(k=>s.stages[k]!==previous.stages[k]))nodes(previous);
-    if(!page){
-      if(!s.run&&previous?.run)draw();
-      return;
-    }
-    // Reconnection delivers a complete snapshot. Append only unseen spans.
-    const skip=trace.offset-(page.offset-page.spans.length);
-    append(skip>0?page.spans.slice(skip):page.spans);
-    trace.offset=page.offset;
-    trace.markers=page.markers;
-    trace.pending=page.pending;
-    if(s.run.startsWith("session-")&&s.phase==="Draining"){
-      trace.markers.push({kind:"phase",at:(s.elapsed-s.post_close)*1000});
-    }
-    draw();
+    if(s.run&&trace.loaded!==revision(s))schedule(trace,s.running?750:0);
   }
   desktop.addEventListener("change",()=>follow());
   reset();
