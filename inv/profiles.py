@@ -3,8 +3,7 @@
 import math
 import os
 import platform
-from pathlib import Path
-import yaml
+from inv import master
 
 PROFILES = {
     "general": "inventory.yaml",
@@ -24,9 +23,15 @@ def merge(base, overrides):
 
 
 def read(path):
-    data = yaml.safe_load(Path(path).read_text())
-    if not isinstance(data, dict):
-        raise ValueError(f"{path} must contain a YAML mapping")
+    data = master.document(path)
+    user = data.pop("user", {})
+    user.pop("web", None)
+    if "gallery" in user:
+        data.setdefault("settings", {})["gallery"] = user.pop("gallery")
+    data.update(user)
+    development = data.pop("development", {})
+    if "triton" in development:
+        data["service"] = development["triton"]
     # Resolve platform defaults before merging any user overrides.
     x64 = data.pop("x64_settings", None)
     if x64 is not None and platform.machine().lower() in ("x86_64", "amd64"):
@@ -89,22 +94,31 @@ def recognition(c):
 
 
 def load(profile=None, config=None):
-    custom = read(config) if config else {}
-    declared = custom.pop("profile", None)
-    if declared is not None and profile is not None:
-        raise ValueError("Choose a profile in YAML or with --profile, not both")
-    name = profile if profile is not None else declared
-    if name is None and config is None:
-        name = os.getenv("FROST_PROFILE")
+    if config is not None:
+        custom = read(config)
+        declared = custom.pop("profile", None)
+        if declared is not None and profile is not None:
+            raise ValueError("Choose a profile in YAML or with --profile, not both")
+        name = profile if profile is not None else declared
+    else:
+        name = profile if profile is not None else os.getenv("FROST_PROFILE")
+        if name is not None and name not in PROFILES:
+            # A temporary standalone profile owns its paths and settings.
+            return load(config=name)
+        custom = read(None)
+        declared = custom.pop("profile", None)
+        name = name if name is not None else declared
     if name is None:
-        cfg = custom if config else read(PROFILES["general"])
+        cfg = custom
     else:
         if not isinstance(name, str) or not name:
             raise ValueError("Expected a profile name or YAML path")
         cfg = merge(read(PROFILES.get(name, name)), custom)
     for field in ("storage", "state", "source", "camera"):
-        if not isinstance(cfg.get(field), str) or not cfg[field]:
+        cfg[field] = os.getenv("FROST_" + field.upper(), cfg.get(field))
+        if not isinstance(cfg[field], str) or not cfg[field]:
             raise ValueError(f"Expected a nonempty {field} string")
+    service = cfg.pop("service", {})
     c = cfg.get("settings")
     if not isinstance(c, dict) or not isinstance(cfg.get("nodes", {}), dict):
         raise ValueError("settings and nodes must be mappings")
@@ -151,13 +165,13 @@ def load(profile=None, config=None):
         if c.get("precision", "auto") != "auto":
             raise ValueError("Triton uses automatic precision")
         c["triton"] = dict(
-            settings(c["reader"] if c["ocr_backend"] == "triton" else "mobile"),
+            settings(
+                c["reader"] if c["ocr_backend"] == "triton" else "mobile", service
+            ),
             **concurrency(c),
         )
         if c["ocr_backend"] == "cpu":
             c["triton"]["cpu_reader"] = c["reader"]
-        for field in ("source", "storage", "state", "camera"):
-            cfg[field] = os.getenv("FROST_" + field.upper(), cfg[field])
     if os.getenv("FROST_GALLERY"):
         c["gallery"] = os.environ["FROST_GALLERY"]
     return cfg

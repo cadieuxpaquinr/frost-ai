@@ -44,4 +44,5 @@ for env in .venv .hands; do
     uv pip install --python "$env/bin/python" --only-binary :all: -r "requirements/$lock.txt"
     uv pip check --python "$env/bin/python"
 done
+if [[ ! -e config.yaml ]]; then install -m 600 config.example.yaml config.yaml; fi
 ./inventory hardware

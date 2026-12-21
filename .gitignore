@@ -26,3 +26,6 @@ __pycache__/
 /results/
 /logs/
 /state/
+/config.yaml
+/*_config.yaml.bkp
+/.config.yaml.*

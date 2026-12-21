@@ -20,7 +20,7 @@ def main():
     )
     p.add_argument(
         "command",
-        choices="hardware start door replay history list scene name explain nodes catalog retry skip contracts invoke benchmark profiles".split(),
+        choices="hardware start door replay history list scene name explain nodes catalog retry skip contracts invoke benchmark profiles profile".split(),
     )
     p.add_argument("args", nargs="*")
     p.add_argument(
@@ -41,7 +41,23 @@ def main():
     p.add_argument("--scenario")
     p.add_argument("--folder", default="gallery")
     p.add_argument("--limit", type=int)
+    p.add_argument(
+        "--no-backup-profile",
+        action="store_true",
+        help="Replace a modified master without a backup (profile command only)",
+    )
     o = p.parse_args()
+    if o.no_backup_profile and o.command != "profile":
+        p.error("--no-backup-profile requires the profile command")
+    if o.command == "profile":
+        from inv.master import select
+
+        if len(o.args) != 1 or o.config or o.profile:
+            p.error("use ./inventory profile NAME [--no-backup-profile]")
+        try:
+            return show(select(o.args[0], backup=not o.no_backup_profile))
+        except (ValueError, OSError, yaml.YAMLError) as exc:
+            p.error(str(exc))
     if o.command == "profiles":
         return show(PROFILES)
     try:

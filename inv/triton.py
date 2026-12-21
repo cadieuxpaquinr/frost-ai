@@ -34,8 +34,17 @@ def concurrency(c):
     }
 
 
-def settings(reader="mobile"):
-    url = urlsplit(os.getenv("FROST_TRITON_URL", "http://127.0.0.1:18000"))
+def settings(reader="mobile", service=None):
+    if service is None:
+        from inv.master import document
+
+        service = document().get("development", {}).get("triton", {})
+
+    def option(env, default):
+        key = env.removeprefix("FROST_TRITON_").lower()
+        return os.environ.get(env, service.get(key, default))
+
+    url = urlsplit(option("FROST_TRITON_URL", "http://127.0.0.1:18000"))
     if (
         url.scheme != "http"
         or url.hostname not in ("127.0.0.1", "localhost")
@@ -46,23 +55,23 @@ def settings(reader="mobile"):
         or not url.port
     ):
         raise ValueError("FROST_TRITON_URL must be a loopback HTTP origin with a port")
-    timeout = float(os.getenv("FROST_TRITON_TIMEOUT", "30"))
+    timeout = float(option("FROST_TRITON_TIMEOUT", "30"))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Invalid FROST_TRITON_TIMEOUT")
-    models = {k: os.getenv("FROST_TRITON_" + k.upper(), v) for k, v in MODELS.items()}
+    models = {k: option("FROST_TRITON_" + k.upper(), v) for k, v in MODELS.items()}
     from inv.ocr_models import READERS
 
     det, rec = READERS[reader]
     for part, size in (("det", det), ("rec", rec)):
         if size != "mobile":
             key = f"frost_ocr_v6_{size}_{part}"
-            models["ocr_" + part] = os.getenv(
+            models["ocr_" + part] = option(
                 key.upper().replace("FROST_", "FROST_TRITON_"), key
             )
     if any(not re.fullmatch(r"[A-Za-z0-9_-]+", name) for name in models.values()):
         raise ValueError("Invalid Triton model name")
     chars = Path(
-        os.getenv(
+        option(
             "FROST_TRITON_CHARACTERS"
             if rec == "mobile"
             else f"FROST_TRITON_OCR_V6_{rec.upper()}_CHARACTERS",

@@ -1,0 +1,107 @@
+# FROST master configuration. Edit config.yaml locally.
+# Switch presets with ./inventory profile NAME. Exported FROST_* values are temporary.
+profile: general   # general, fast, Legacy_00, triton or a local YAML path
+
+# Everyday inventory, camera and end-user GUI
+user:
+  storage: fridge
+  state: state
+  camera: front
+  source: /dev/video0
+  # gallery: state/fridge/index  # default is STATE/STORAGE/index
+  web:
+    enabled: true
+    port: 22330
+    host: 127.0.0.1             # bind address for both listeners
+  # capture:
+  #   backend: auto             # auto, ffmpeg or argus
+  #   width: 3840
+  #   height: 2160
+  #   fps: 60
+  #   encoder: auto
+
+# Development GUI, isolated replays and local inference service
+development:
+  web:
+    enabled: true
+    port: 22331
+  videos: photos/custom
+  queue_preview: 4
+  # state: state/development
+  # upload_mb: 1024
+  # gallery: state/fridge/index  # independent FP16 index for development runs
+  # triton:
+  #   url: http://127.0.0.1:18000
+  #   timeout: 30
+  #   detect: frost_ground
+  #   visual: frost_marqo
+  #   ocr_det: frost_ocr_det
+  #   ocr_rec: frost_ocr_rec
+  #   characters: ~/nvidia/models/frost_ocr_rec/1/characters.json
+  #   ocr_v6_tiny_det: frost_ocr_v6_tiny_det
+  #   ocr_v6_tiny_rec: frost_ocr_v6_tiny_rec
+  #   ocr_v6_tiny_characters: ~/nvidia/models/frost_ocr_v6_tiny_rec/1/characters.json
+  #   ocr_v6_small_det: frost_ocr_v6_small_det
+  #   ocr_v6_small_rec: frost_ocr_v6_small_rec
+  #   ocr_v6_small_characters: ~/nvidia/models/frost_ocr_v6_small_rec/1/characters.json
+  #   ocr_v6_medium_det: frost_ocr_v6_medium_det
+  #   ocr_v6_medium_rec: frost_ocr_v6_medium_rec
+  #   ocr_v6_medium_characters: ~/nvidia/models/frost_ocr_v6_medium_rec/1/characters.json
+
+# Shared pipeline overrides. Uncomment settings: and the keys you want.
+# Omitted keys follow the selected preset and platform. Values below are examples.
+# settings:
+#   inference: local            # local or triton
+#   device: auto
+#   precision: auto
+#   allow_cpu_fallback: true
+#   sampling: fixed             # adaptive or fixed
+#   sample_hz: 4
+#   probe_hz: 12
+#   min_edge: 80
+#   min_detail: 0.035
+#   stable_delta: 0.025
+#   blur_limit: 0.6
+#   edge_check: true
+#   max_views: 5
+#   view_delta: 4
+#   preview_seconds: 10
+#   preload: false
+#   keep_warm: [detect, visual, ocr]
+#   hands: true
+#   arms: true
+#   pose: true
+#   partial_requires_motion: true
+#   magika: true
+#   segmentation: true
+#   tiles: true
+#   threshold: 0.23
+#   prompt: bottle. jar. can. carton. packaged food.
+#   stationary_features: true
+#   spatial_tracking: true
+#   optical_flow: true
+#   flow_min_motion: 0.08
+#   occlusion_tracking: true
+#   occlusion_entry: 0.30
+#   occlusion_min: 0.80
+#   reid_similarity: 0.94
+#   reuse_recognition: true
+#   reuse_delta: 3
+#   confirmation_sessions: 2
+#   inventory_barcode_first: true
+#   history_bonus: 0.01
+#   catalog_cache: true
+#   catalog_top_k: 5
+#   reader: v6-small            # FROST_OCR_READER
+#   ocr_backend: cpu
+#   ocr_workers: 2
+#   always_ocr: false
+#   ocr_gap: 0.08
+#   background_similarity_floor: 0.4
+#   background_min_text: 6
+#   streaming: true
+#   queue_depth: 8
+#   slots: {detect: 2, visual: 8, ocr_det: 3, ocr_rec: 2}
+# x64_settings: {}              # platform-specific overrides
+# timeout: 900                  # worker request timeout
+# nodes: {}                     # replacement commands and per-node settings

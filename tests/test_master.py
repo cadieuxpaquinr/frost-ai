@@ -1,0 +1,63 @@
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from inv import master
+from inv.profiles import load, PROFILES
+
+
+class MasterTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "config.yaml"
+        for scope in (
+            patch.object(master, "MASTER", self.path),
+            patch.dict(os.environ, {}, clear=True),
+        ):
+            scope.start()
+            self.addCleanup(scope.stop)
+
+    def test_stock(self):
+        for name in PROFILES:
+            self.assertIsNone(master.select(name)["backup"])
+            self.assertEqual(master.document()["profile"], name)
+            self.assertFalse(master.select(name)["changed"])
+            self.path.write_bytes(Path(PROFILES[name]).read_bytes())
+        master.select("general")
+        self.assertFalse(list(self.path.parent.glob("*.bkp")))
+
+    def test_custom(self):
+        edited = master.render("general") + b"# keep this\n"
+        self.path.write_bytes(edited)
+        with self.assertRaises(ValueError):
+            master.select("unknown")
+        self.assertEqual(self.path.read_bytes(), edited)
+        saved = Path(master.select("fast")["backup"])
+        self.assertRegex(saved.name, r"^\d{8}T\d{6}\.\d{6}Z_config.yaml.bkp$")
+        self.assertEqual(saved.read_bytes(), edited)
+        self.path.write_bytes(edited)
+        self.assertIsNone(master.select("fast", backup=False)["backup"])
+        self.assertEqual(self.path.read_bytes(), master.render("fast"))
+        self.assertEqual(list(self.path.parent.glob("*.bkp")), [saved])
+
+    def test_temporary(self):
+        data = """profile: fast
+user: {storage: kitchen, gallery: my-index}
+development:
+  triton: {url: 'http://127.0.0.1:18009'}
+settings: {catalog_top_k: 7}
+"""
+        self.path.write_text(data)
+        self.assertEqual(load()["storage"], "kitchen")
+        self.assertEqual(load()["settings"]["gallery"], "my-index")
+        self.assertEqual(
+            load("triton")["settings"]["triton"]["endpoint"], "127.0.0.1:18009"
+        )
+        with patch.dict(os.environ, FROST_STORAGE="example", FROST_CATALOG_TOP_K="8"):
+            self.assertEqual(load()["storage"], "example")
+            self.assertEqual(load()["settings"]["catalog_top_k"], 8)
+        self.assertEqual(load()["settings"]["catalog_top_k"], 7)
+        self.assertEqual(self.path.read_text(), data)
