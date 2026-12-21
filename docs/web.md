@@ -21,6 +21,20 @@ Open the [development dashboard](http://127.0.0.1:22331/) to follow active infer
 
 **Post-close** measures time spent draining the pipeline after recording ends. Dashboard replays accumulate this across clips. **P95** is the nearest-rank 95th percentile of completed request durations per stage, in milliseconds, excluding queue wait and failures.
 
+### Desktop dashboard
+
+Click a numbered box or its list entry to open **Inspector** in the pipeline area. Choose another object from the menu or click **Pipeline** to return to the queues. The inspector shows retained views with frame times and detector scores, OCR text, barcode reads and ranked candidates. A selected SKU can differ from the highest visual score when tracking or other evidence affects the decision. Older clips may have only final inventory evidence.
+
+The vertical graph shows stage activity and queue counts. A dashed reader group indicates an older trace with no recorded concurrency configuration. Click a stage to expand its slots on the timeline below the preview. Hover a request for execution and queue time, click for its input, and scroll over the chart to zoom at the pointer. Amber lines mark door close. Request spans include client waits and do not measure GPU kernel overlap.
+
+### Benchmarks
+
+Open [Benchmarks](http://127.0.0.1:22331/benchmarks) and choose a comparison run. The baseline menu filters to recordings with matching names, order and scenario groups. Verify that the underlying video files and starting inventory are comparable. Timing includes capture. Stage P95 excludes queue wait.
+
+Enter expected SKU numbers per recording, repeating a barcode for each visible unit. Enter `empty` for zero packaged SKUs. Blank recordings are excluded. Scores compare finalized present units by SKU and count, excluding unknowns. Labels are saved under the development state directory and shared by matching recording groups. Export the comparison as JSON, CSV or Markdown.
+
+**Repeat run B** uses the saved pipeline settings in a fresh development run. It reads the current files, seed database, weights and gallery, and runs the installed code. Older recordings without snapshots can still be compared. Saved configurations may contain sensitive paths and credentials. Keep the development state directory private.
+
 ### Server settings
 
 For profile changes, restarts and [Settings](http://127.0.0.1:22331/settings), enter the developer key once per browser tab. Read it on the server with `cat .local-profiles/admin.key`. Treat this key like shell access because node settings can include executable commands. Keep the console on a trusted network. HTTP sends the key unencrypted.
