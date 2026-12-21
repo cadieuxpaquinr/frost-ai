@@ -97,6 +97,27 @@ def catalog(c):
     )
 
 
+@lru_cache(maxsize=1)
+def recent(pass_id, mode):
+    return []
+
+
+def stationary(track, candidates, threshold):
+    from inv.nodes.track import iou
+
+    if track["count"] < 2:
+        return None
+    hits = []
+    for prior, vector in candidates:
+        if prior["group"] + 1 != track["group"] or prior["label"] != track["label"]:
+            continue
+        if iou(prior["box"], track["box"]) < 0.95:
+            continue
+        if np.abs(np.asarray(prior["sig"]) - track["sig"]).mean() <= threshold:
+            hits.append(vector)
+    return hits[0] if len(hits) == 1 else None
+
+
 def run(d, c):
     if not d["tracks"] and not d["codes"]:
         return {"matches": []}
@@ -124,8 +145,21 @@ def run(d, c):
         return dict(matches=matches)
     codes, ref, meta = bank or catalog(c)
 
+    previous = []
+    reuse = c.get("tracking_pass") and c.get("reuse_recognition", True)
+    if reuse:
+        previous = recent(c["tracking_pass"], mode)
+    cached = {
+        i: stationary(tr, previous, c.get("reuse_delta", 3.0))
+        for i, tr in todo
+        if previous and not pairs[i][1]
+    }
+    previous.clear()
+
     def images():
-        for _, tr in todo:
+        for i, tr in todo:
+            if cached.get(i) is not None:
+                continue
             for view in tr["views"]:
                 x = cv.imread(view["crop"])
                 h, w = x.shape[:2]
@@ -144,10 +178,12 @@ def run(d, c):
 
     embeddings = encoded()
     for i, tr in todo:
-        vectors = [
-            0.75 * next(embeddings) + 0.25 * next(embeddings) for _ in tr["views"]
-        ]
-        vector = np.mean(vectors, axis=0)
+        vector = cached.get(i)
+        if vector is None:
+            vectors = [
+                0.75 * next(embeddings) + 0.25 * next(embeddings) for _ in tr["views"]
+            ]
+            vector = np.mean(vectors, axis=0)
         scores = vector @ ref.T
         best = {}
         for j in np.argsort(-scores):
@@ -158,6 +194,17 @@ def run(d, c):
             if len(best) == c.get("catalog_top_k", 5):
                 break
         matches[i] = list(best.values())
+        if cached.get(i) is not None:
+            matches[i][0]["reused_embedding"] = True
+        elif (
+            reuse
+            and not pairs[i][1]
+            and tr["count"] >= 2
+            and len(best) > 1
+            and matches[i][0]["score"] >= 0.72
+            and matches[i][0]["score"] - matches[i][1]["score"] >= 0.12
+        ):
+            previous.append((tr, vector))
         if c.get("spatial_tracking"):
             # Store one compact appearance descriptor per track, independent of SKU.
             scale = max(1e-8, float(np.max(np.abs(vector))))

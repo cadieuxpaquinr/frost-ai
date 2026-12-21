@@ -113,3 +113,37 @@ class Visual(unittest.TestCase):
             [[m["code"] for m in row] for row in matches],
             [["old"], ["a", "b"], ["a", "b"], ["c"]],
         )
+
+    def test_stationary_one_interval_reuse_and_refresh(self):
+        from inv.nodes.visual import recent
+
+        recent.cache_clear()
+        cfg = dict(spatial_tracking=True, tracking_pass="one", device="cpu")
+        bank = (["a", "b"], np.eye(2), {"a": ["A"], "b": ["B"]})
+
+        def step(group):
+            tr = dict(
+                views=[dict(crop="image")],
+                label="jar",
+                box=[0, 0, 20, 20],
+                sig=[1, 2],
+                count=2,
+                group=group,
+            )
+            return run(dict(tracks=[tr], codes=[[]]), cfg)["matches"][0][0]
+
+        with (
+            patch("inv.nodes.visual.catalog", return_value=bank),
+            patch(
+                "inv.nodes.visual.build", return_value=lambda im: np.array([1.0, 0.0])
+            ),
+            patch(
+                "inv.nodes.visual.cv.imread", return_value=np.zeros((20, 20, 3))
+            ) as read,
+        ):
+            step(0)
+            self.assertTrue(step(1)["reused_embedding"])
+            self.assertNotIn("reused_embedding", step(2))
+            cfg["tracking_pass"] = "two"
+            self.assertNotIn("reused_embedding", step(3))
+            self.assertEqual(read.call_count, 3)

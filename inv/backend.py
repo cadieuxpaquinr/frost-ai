@@ -96,7 +96,10 @@ def used_model(name, payload, cfg, result):
     if name == "ocr":
         return any(result["texts"])
     if name == "visual":
-        return any(m and m[0]["score"] is not None for m in result["matches"])
+        return any(
+            m and m[0]["score"] is not None and not m[0].get("reused_embedding")
+            for m in result["matches"]
+        )
     if name == "segment":
         return cfg.get("segmentation", True) and bool(payload["objects"])
     if name == "quality":

@@ -225,6 +225,8 @@ class Runtime:
         check(msg, k, "input")
         # Supply only relevant history to replaceable workers, never a DB handle.
         config = msg["config"]
+        if k == "visual" and config.get("spatial_tracking"):
+            config["tracking_pass"] = self.correlation
         if k == "visual" and config.get("inventory_barcode_first", True):
             config["sku_history"] = {
                 hits[0]: self.history[hits[0]]
