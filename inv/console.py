@@ -66,6 +66,8 @@ def validate(path, cfg):
 
     options = master.web_options(path)
     ports = listeners(options)
+    if options.get("FROST_WEB_INVENTORY"):
+        inventory_file(options["FROST_WEB_INVENTORY"])
     server = Options.read(cfg)
     if server.control_port in ports:
         raise ValueError("Control and web ports must be distinct")
@@ -78,7 +80,7 @@ def validate(path, cfg):
         raise ValueError("Invalid queue preview or upload limit")
 
 
-def edit(payload):
+def edit(payload, standalone=False):
     raw = content()
     if payload.get("revision") != sha256(raw).hexdigest():
         raise ValueError("Configuration changed. Reload before saving.")
@@ -113,7 +115,15 @@ def edit(payload):
     if payload.get("inventory"):
         folder = inventory_file(payload["inventory"]).parent
         if payload.get("target") == "user":
-            data.setdefault("user", {}).update(state=str(folder.parent), storage=folder.name)
+            user = data.setdefault("user", {})
+            if standalone:
+                if os.getenv("FROST_WEB_INVENTORY"):
+                    raise ValueError("Unset FROST_WEB_INVENTORY before changing the GUI database.")
+                user.setdefault("web", {})["inventory"] = str(folder)
+            else:
+                if os.getenv("FROST_STATE") or os.getenv("FROST_STORAGE"):
+                    raise ValueError("Unset FROST_STATE and FROST_STORAGE before changing the release database.")
+                user.update(state=str(folder.parent), storage=folder.name)
         elif payload.get("target") == "development":
             data.setdefault("development", {})["inventory"] = str(folder)
         else:

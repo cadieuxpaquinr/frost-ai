@@ -19,6 +19,8 @@ user:
   web:
     enabled: true
     port: 22330
+    # inventory: state/fridge   # optional standalone GUI database folder
+    # gallery: state/fridge/index  # optional standalone GUI index
     host: 127.0.0.1             # bind address for both listeners
   # capture:
   #   backend: auto             # auto, ffmpeg or argus

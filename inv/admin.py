@@ -34,9 +34,6 @@ def allowed(handler):
     host = handler.headers.get("Host", "")
     if handler.headers.get("Origin") != "http://" + host:
         return False
-    if (handler.client_address[0] == "127.0.0.1"
-            and host.partition(":")[0] in ("localhost", "127.0.0.1")):
-        return True
     key = handler.headers.get("X-Frost-Key", "")
     return bool(key and key.isascii() and secrets.compare_digest(key, access_key()))
 
@@ -121,7 +118,7 @@ class Control:
             if self.restarting:
                 raise ValueError("Restart already in progress.")
             if action == "edit":
-                result = console.edit(data)
+                result = console.edit(data, standalone=self.service is None)
                 self.dashboard.refresh_idle()
                 return result
             if action != "restart" or data.get("target") not in ("frost", "triton"):

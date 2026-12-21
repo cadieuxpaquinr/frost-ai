@@ -148,7 +148,7 @@ $("#snapshot").onclick=async()=>{
 };
 $("#load").onclick=async()=>{
   const target=$("#target").value,inventory=$("#path").value.trim();
-  const detail=target==="user"?"After restarting FROST, the GUI and release pipeline will read and write this inventory.":"Each independent replay group starts from a fresh database copy. Reset development.inventory to start empty again.";
+  const detail=target==="user"?"After restart, the GUI will read and write this inventory. In release mode this also switches the attached pipeline.":"Each independent replay group starts from a fresh database copy. Reset development.inventory to start empty again.";
   if(await ask("Load "+inventory+"?",detail,"Load")) save({target,inventory});
 };
 $("#path").oninput=()=>{if(config)update();};

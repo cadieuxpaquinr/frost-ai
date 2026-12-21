@@ -490,6 +490,9 @@ def main():
     root = Path(options.get("FROST_STATE", "state")) / options.get(
         "FROST_STORAGE", "fridge"
     )
+    if options.get("FROST_WEB_INVENTORY"):
+        from inv.dev_run import inventory_file
+        root = inventory_file(options["FROST_WEB_INVENTORY"]).parent
     with ExitStack() as stack:
         servers = []
         for port, dev in listeners(options).items():
@@ -506,7 +509,7 @@ def main():
             server = stack.enter_context(
                 ThreadingHTTPServer(
                     (host, port),
-                    handler(root, dev, dashboard, gallery=options.get("FROST_GALLERY"), restart=lambda: servers[0].shutdown()),
+                    handler(root, dev, dashboard, gallery=options.get("FROST_WEB_GALLERY", options.get("FROST_GALLERY")), restart=lambda: servers[0].shutdown()),
                 )
             )
             if dashboard:

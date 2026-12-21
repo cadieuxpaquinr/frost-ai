@@ -124,7 +124,7 @@ def web_options(path=None):
     for prefix, section, keys in (
         ("", user, ("state", "storage", "gallery")),
         ("", dev, ("log_level",)),
-        ("WEB_", user.get("web", {}), ("enabled", "host", "port")),
+        ("WEB_", user.get("web", {}), ("enabled", "host", "port", "inventory", "gallery")),
         ("DEV_WEB_", dev.get("web", {}), ("enabled", "port")),
         ("DEV_", dev, ("state", "videos", "queue_preview", "upload_mb")),
     ):

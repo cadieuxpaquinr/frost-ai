@@ -50,6 +50,10 @@ class SettingsTests(unittest.TestCase):
         self.edit(inventory=str(root), target="development")
         self.assertEqual(master.document()["user"]["storage"], "fridge")
         self.assertEqual(master.document()["development"]["inventory"], str(root))
+        console.edit(dict(inventory=str(root), target="user",
+                          revision=console.profiles()["revision"]), standalone=True)
+        self.assertEqual(master.web_options()["FROST_WEB_INVENTORY"], str(root))
+        self.assertEqual(master.document()["user"]["storage"], "fridge")
         self.edit(inventory=str(root / "inventory.sqlite"), target="user")
         self.assertEqual(master.document()["user"]["storage"], "custom")
         self.assertEqual(master.document()["user"]["state"], str(root.parent))
