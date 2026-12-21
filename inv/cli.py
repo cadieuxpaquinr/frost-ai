@@ -2,6 +2,7 @@ import argparse, json, yaml, os, time, signal
 from pathlib import Path
 from inv.capture import replay, write, serve
 from inv.nodes.store import db, latest
+from inv.visibility import possibly_occluded
 from inv.runtime import Runtime, stages, spec, envelope
 from inv.pipeline import process, lock, pending
 
@@ -167,6 +168,7 @@ def main():
         show(
             dict(
                 status=x["status"],
+                possibly_occluded=possibly_occluded(x),
                 counts=dict(
                     Counter(
                         v.get("sku") or display(v)

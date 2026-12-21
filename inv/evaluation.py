@@ -2,6 +2,7 @@
 
 from collections import Counter
 from pathlib import Path
+from inv.visibility import possibly_occluded
 
 
 def barcode_label(path):
@@ -50,6 +51,7 @@ def compare(data, expected):
         status=data["status"],
         opening_status=data.get("opening_status"),
         counts=dict(actual),
+        possibly_occluded=possibly_occluded(data),
         recently_removed=[
             x.get("sku") for x in data["inventory"] if x["state"] == "recently_removed"
         ],

@@ -99,6 +99,7 @@ def analyze(cfg, root, job, files, final):
             events=events,
             frame_count=len(frames),
             views=[v["time"] for v in views],
+            closing_group=last,
             observations=items,
         )
         r.call("store", snapshot=snapshot, session=key, final=final, root=str(root))
