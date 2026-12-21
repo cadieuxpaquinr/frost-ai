@@ -70,23 +70,42 @@ def remote_encoder(config):
     return encode
 
 
-def run(d, c):
-    if not d["tracks"] and not d["codes"]:
-        return {"matches": []}
+def load_catalog(path):
+    with np.load(path) as data:
+        codes = data["codes"].tolist()
+        meta = json.loads(str(data["metadata"]))
+        return codes, data["gallery"], {code: meta[code] for code in codes}
+
+
+@lru_cache(maxsize=1)
+def cached_catalog(path, version):
+    return load_catalog(path)
+
+
+def catalog(c):
     mode = c.get("precision", "fp16")
     p = Path(c["gallery"]) / ("L-" + mode + ".npz")
     if not p.exists():
         raise FileNotFoundError(
             f"Missing {p}. Run catalog index with {mode} precision."
         )
-    data = np.load(p)
-    codes = data["codes"].tolist()
-    ref = data["gallery"]
-    meta = json.loads(str(data["metadata"]))
+    if not c.get("catalog_cache", True):
+        return load_catalog(p)
+    stat = p.stat()
+    return cached_catalog(
+        p.resolve(), (stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size)
+    )
+
+
+def run(d, c):
+    if not d["tracks"] and not d["codes"]:
+        return {"matches": []}
+    mode = c.get("precision", "fp16")
+    codes, ref, meta = catalog(c)
     pairs = list(zip(d["tracks"], d["codes"], strict=True))
 
     def known(hits):
-        return len(hits) == 1 and hits[0] in codes
+        return len(hits) == 1 and hits[0] in meta
 
     def images():
         for tr, hits in pairs:
@@ -123,7 +142,7 @@ def run(d, c):
             best.setdefault(
                 code, dict(code=code, score=float(scores[j]), meta=meta[code][:3])
             )
-            if len(best) == 5:
+            if len(best) == c.get("catalog_top_k", 5):
                 break
         matches.append(list(best.values()))
     return dict(matches=matches)

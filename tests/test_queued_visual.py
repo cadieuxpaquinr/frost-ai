@@ -35,3 +35,30 @@ class Visual(unittest.TestCase):
                 matches = run(data, cfg)["matches"]
             self.assertEqual([m[0]["code"] for m in matches], ["a", "b", "b"])
             self.assertIsNone(matches[1][0]["score"])
+
+    def test_cache_reload_and_bypass(self):
+        from inv.nodes.visual import catalog
+
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / "L-fp16.npz"
+
+            def replace(code):
+                tmp = path.with_name("new.npz")
+                np.savez(
+                    tmp,
+                    codes=[code],
+                    gallery=np.eye(1),
+                    metadata=json.dumps({code: [code]}),
+                )
+                tmp.replace(path)
+
+            replace("a")
+            cfg = dict(gallery=t)
+            bank = catalog(cfg)
+            self.assertIs(catalog(cfg), bank)
+            self.assertIsNot(catalog(dict(cfg, catalog_cache=False)), bank)
+            replace("b")
+            self.assertEqual(catalog(cfg)[0], ["b"])
+            path.unlink()
+            with self.assertRaises(FileNotFoundError):
+                catalog(cfg)

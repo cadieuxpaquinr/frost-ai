@@ -36,6 +36,23 @@ def read(path):
     return data
 
 
+def recognition(c):
+    for key, default in (("catalog_cache", True), ("always_ocr", False)):
+        env = "FROST_" + key.upper()
+        if env in os.environ:
+            value = os.environ[env].strip().lower()
+            if value not in ("true", "false", "1", "0"):
+                raise ValueError(f"{env} must be true, false, 1 or 0")
+            c[key] = value in ("true", "1")
+        if type(c.setdefault(key, default)) is not bool:
+            raise ValueError(f"{key} must be boolean")
+    if "FROST_CATALOG_TOP_K" in os.environ:
+        c["catalog_top_k"] = int(os.environ["FROST_CATALOG_TOP_K"])
+    k = c.setdefault("catalog_top_k", 5)
+    if type(k) is not int or k < 2:
+        raise ValueError("catalog_top_k must be an integer >= 2")
+
+
 def load(profile=None, config=None):
     custom = read(config) if config else {}
     declared = custom.pop("profile", None)
@@ -78,6 +95,7 @@ def load(profile=None, config=None):
     from inv.ocr_models import configure
 
     configure(c)
+    recognition(c)
     if "FROST_BACKGROUND_MIN_TEXT" in os.environ:
         c["background_min_text"] = int(os.environ["FROST_BACKGROUND_MIN_TEXT"])
     minimum = c.get("background_min_text", 1)
