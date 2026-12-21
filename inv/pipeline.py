@@ -98,7 +98,6 @@ def analyze(cfg, root, job, files, final, runtime=None):
                 dest = evidence / src.name
                 shutil.copyfile(src, dest)
                 v["crop"] = str(dest)
-                v.pop("path", None)
         if settings.get("spatial_tracking"):
             spatial = r.call(
                 "spatial",
@@ -110,6 +109,9 @@ def analyze(cfg, root, job, files, final, runtime=None):
                 session=key,
             )
             items, after = spatial["items"], spatial["after"]
+        for tr in items + after + before:
+            for v in tr.get("views", []):
+                v.pop("path", None)
         result = r.call(
             "reconcile",
             inventory=baseline["inventory"],
