@@ -159,3 +159,71 @@ class Evidence:
         self.crops = {key: value for key, value in self.crops.items() if key in active}
         results = [x for group in self.groups.values() for x in group]
         return [dict(item, id=i) for i, item in enumerate(results)], bool(fresh)
+
+
+class Pending:
+    """A stable selection and its ordered results, independent of later selections."""
+
+    def __init__(self, report, frames, selection, groups, changed, candidate):
+        self.report = report
+        self.frames = frames
+        self.selection = selection
+        self.groups = groups
+        self.changed = changed
+        self.candidate = candidate
+
+    def advance(self, r, files, folder):
+        return self.report, self.selection
+
+    def recognize(self, r, selection, final):
+        items = []
+        for future in self.groups:
+            r.parent, result = future.result()
+            items.extend(result["items"])
+        if self.candidate:
+            self.candidate.wait()
+        return [dict(item, id=i) for i, item in enumerate(items)], self.changed
+
+
+class Continuous(Evidence):
+    """Advance the temporal front end without waiting for recognition or storage."""
+
+    def schedule(self, r, report, folder, final):
+        from itertools import count
+        from inv.flow import Flow
+
+        self.report = report
+        _, selection = self.advance(r, None, folder)
+        if r.flow is None:
+            r.flow = Flow(r)
+        context = r.session, r.correlation, r.parent
+        pending = {}
+        active = set()
+        changed = False
+        ids = count()
+        for _, views in groupby(selection["views"], key=lambda v: v["group"]):
+            views = list(views)
+            key = tuple((v["group"], v["path"]) for v in views)
+            active.update(key)
+            if key in self.groups:
+                pending[key] = self.groups[key]
+            else:
+                if not pending and not self.groups:
+                    telemetry.preview(views[0], [])
+                changed = True
+                pending[key] = r.flow.submit_group(context, views, self.crops, ids)
+        early = None
+        candidate = selection.get("candidate") if not final else None
+        if candidate:
+            active.add((candidate["group"], candidate["path"]))
+            early = r.flow.crop(context, candidate, self.crops)
+        self.groups = pending
+        self.crops = {k: f for k, f in self.crops.items() if k in active}
+        return Pending(
+            report,
+            list(self.frames),
+            selection,
+            tuple(pending.values()),
+            changed,
+            early,
+        )

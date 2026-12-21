@@ -84,3 +84,57 @@ class StreamTests(TestCase):
                     self.assertEqual(next(stream), (True, 1))
                 finally:
                     stream.close()
+
+    def test_continuous_selection_advances_while_first_publish_waits(self):
+        from threading import Event
+        from inv.pipeline import continuous
+        from inv.runtime import Runtime
+
+        ready = Event()
+        order = []
+        cfg = {"settings": {"triton": {"queue_depth": 1}}}
+
+        def schedule(r, report, folder, final):
+            if final:
+                ready.set()
+            return report
+
+        def publish(*args):
+            self.assertTrue(ready.wait(3))
+            order.append(args[-1])
+
+        with (
+            TemporaryDirectory() as d,
+            patch("inv.stream.Continuous.schedule", side_effect=schedule),
+            patch("inv.pipeline.analyze", side_effect=publish),
+            patch("inv.pipeline.process", side_effect=publish),
+        ):
+            root = Path(d)
+            runtime = Runtime(cfg, root)
+            runtime.begin("a")
+            try:
+                continuous(cfg, root, root, runtime, [(False, 1), (True, 2)])
+                self.assertEqual(order, [1, 2])
+            finally:
+                runtime.close()
+
+    def test_failed_pending_evidence_blocks_final_commit(self):
+        from inv.pipeline import continuous
+        from inv.runtime import Runtime
+
+        cfg = {"settings": {"triton": {"queue_depth": 1}}}
+        with (
+            TemporaryDirectory() as d,
+            patch("inv.stream.Continuous.schedule"),
+            patch("inv.pipeline.analyze", side_effect=ValueError("failed branch")),
+            patch("inv.pipeline.process") as commit,
+        ):
+            root = Path(d)
+            runtime = Runtime(cfg, root)
+            runtime.begin("a")
+            try:
+                with self.assertRaisesRegex(ValueError, "failed branch"):
+                    continuous(cfg, root, root, runtime, [(False, 1), (True, 2)])
+                commit.assert_not_called()
+            finally:
+                runtime.close()

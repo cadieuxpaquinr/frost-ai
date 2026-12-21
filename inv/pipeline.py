@@ -120,6 +120,7 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
             snapshot["needs_review"] = True
         if final:
             from inv.photos import retain
+
             retain(snapshot, baseline, views, evidence, cfg["camera"], settings, clear)
         r.call("store", snapshot=snapshot, session=key, final=final, root=str(root))
         log(
@@ -204,6 +205,54 @@ def queue(cfg, root, stop):
         _queue(cfg, root, stop, runtime)
 
 
+def continuous(cfg, root, job, r, stream):
+    """One producer, one ordered commit lane. Never share worker sockets."""
+    from collections import deque
+    from inv.slots import Slots
+    from inv.stream import Continuous
+
+    with closing(db(root)) as con:
+        r.history = history(con)
+    state = Continuous()
+    writer = Runtime(cfg, root / "nodes")
+    writer.begin(job.name)
+    writer.correlation = r.correlation
+    depth = cfg["settings"]["triton"]["queue_depth"]
+    pending = deque()
+
+    def publish(snapshot, final):
+        if final:
+            process(cfg, root, job, True, writer, snapshot)
+        else:
+            analyze(cfg, root, job, None, False, writer, snapshot)
+
+    try:
+        with Slots("publish", 1, depth) as queue:
+            try:
+                for final, report in stream:
+                    while pending and (
+                        pending[0].done() or len(pending) >= queue.capacity
+                    ):
+                        pending.popleft().result()
+                    snapshot = state.schedule(r, report, job / "frames", final)
+                    # A previous failure must prevent the final transaction.
+                    if final:
+                        while pending:
+                            pending.popleft().result()
+                    pending.append(queue.submit(publish, snapshot, final))
+                while pending:
+                    pending.popleft().result()
+            finally:
+                for f in pending:
+                    f.cancel()
+                queue.submit(writer.close).result()
+    except BaseException:
+        if r.flow:
+            r.flow.close()
+            r.flow = None
+        raise
+
+
 def consume(cfg, root, job, runtime=None):
     """Follow a single producer, draining its last segment only after validation."""
     state = Evidence() if enabled(cfg) else None
@@ -218,7 +267,12 @@ def consume(cfg, root, job, runtime=None):
                 time.sleep(0.05)
             raise RuntimeError("RTSP capture failed")
         r.begin(job.name)
+        from inv.flow import parallel
+
         with closing(batches(cfg, root, job)) as stream:
+            if parallel(cfg):
+                continuous(cfg, root, job, r, stream)
+                return
             for final, state.report in stream:
                 if final:
                     process(cfg, root, job, True, r, state)
