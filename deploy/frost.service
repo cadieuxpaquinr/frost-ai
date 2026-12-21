@@ -1,0 +1,16 @@
+[Unit]
+Description=FROST inventory server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/frost-ai
+ExecStart=%h/frost-ai/inventory --release
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=180
+UMask=0077
+
+[Install]
+WantedBy=default.target
