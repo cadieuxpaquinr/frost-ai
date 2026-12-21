@@ -22,11 +22,12 @@ def run(d, c):
         x = cv.imread(f["path"])
         h, w = x.shape[:2]
         found = []
-        for a, b, u, v in [(0, 0, w, h)] + [
+        tiles = [
             (a, b, round(w * 0.63), round(h * 0.63))
             for a in (0, int(w * 0.37))
             for b in (0, int(h * 0.37))
-        ]:
+        ]
+        for a, b, u, v in [(0, 0, w, h)] + (tiles if c.get("tiles", True) else []):
             inp = p(
                 images=x[b : b + v, a : a + u, ::-1].copy(),
                 text=prompt,
