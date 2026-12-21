@@ -1,0 +1,78 @@
+from tempfile import TemporaryDirectory
+from threading import Event
+from unittest import TestCase
+from unittest.mock import patch
+
+from inv.runtime import Runtime
+
+
+class TestFlow(TestCase):
+    def setUp(self):
+        root = TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.r = Runtime(
+            dict(settings=dict(triton=dict(slots=dict(detect=2), queue_depth=1))),
+            root.name,
+        )
+        self.addCleanup(self.r.close)
+        self.r.begin("first")
+
+    def test_overlap_and_reassembly(self):
+        second = Event()
+        ocr = Event()
+        later = Event()
+
+        def call(r, node, **data):
+            self.assertEqual(r.correlation, self.r.correlation)
+            self.assertEqual(r.session, self.r.session)
+            if node != "detect":
+                self.assertEqual(
+                    r.parent,
+                    {
+                        "segment": "detect",
+                        "track": "segment",
+                        "barcode": "track",
+                        "visual": "barcode",
+                        "ocr": "visual",
+                        "fusion": "ocr",
+                    }[node],
+                )
+            r.parent = node
+            if node == "detect":
+                i = data["views"][0]["time"]
+                if i == 0:
+                    self.assertTrue(second.wait(3))
+                elif i == 1:
+                    second.set()
+                elif i == 2:
+                    later.set()
+                    self.assertTrue(ocr.wait(3))
+                return dict(objects=data["views"])
+            if node == "segment":
+                return dict(segments=data["objects"])
+            if node == "track":
+                return dict(tracks=data["segments"])
+            if node == "ocr":
+                ocr.set()
+                self.assertTrue(later.wait(3))
+            if node == "fusion":
+                return dict(items=data["tracks"])
+            return dict(codes=[], matches=[], texts=[])
+
+        with patch.object(Runtime, "call", call):
+            for session in ("first", "second"):
+                self.r.begin(session)
+                result = self.r.recognize(
+                    [dict(time=i, group=i // 2) for i in range(12)]
+                )
+                self.assertEqual(
+                    [(v["time"], v["id"]) for v in result], [(i, i) for i in range(12)]
+                )
+                self.assertEqual(self.r.parent, "fusion")
+
+    def test_failure_drains_before_return(self):
+        with patch.object(Runtime, "call", side_effect=ValueError("bad frame")):
+            with self.assertRaisesRegex(ValueError, "bad frame"):
+                self.r.recognize([dict(group=i) for i in range(5)])
+        self.assertIsNone(self.r.flow)
+        self.assertEqual(self.r.recognize([]), [])

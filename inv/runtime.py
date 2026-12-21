@@ -2,6 +2,7 @@
 
 import time, json, sys, os, subprocess, tempfile, uuid, traceback
 from pathlib import Path
+from functools import lru_cache
 import zmq, jsonschema
 
 types = {
@@ -75,11 +76,19 @@ envelope = dict(
 )
 
 
+_envelope = jsonschema.Draft202012Validator(envelope)
+
+
+@lru_cache
+def validator(k, side):
+    return jsonschema.Draft202012Validator(spec(k)[side])
+
+
 def check(msg, k, side):
-    jsonschema.validate(msg, envelope)
+    _envelope.validate(msg)
     if msg["schema"] != k + "." + side:
         raise ValueError("incompatible schema")
-    jsonschema.validate(msg["payload"], spec(k)[side])
+    validator(k, side).validate(msg["payload"])
 
 
 def uid():
@@ -87,7 +96,9 @@ def uid():
 
 
 class Runtime:
-    def __init__(self, cfg, root):
+    def __init__(self, cfg, root, suffix=""):
+        self.suffix = suffix
+        self.flow = None
         self.cfg = cfg
         self.root = Path(root)
         self.root.mkdir(exist_ok=True, parents=True)
@@ -118,9 +129,24 @@ class Runtime:
                 except subprocess.TimeoutExpired:
                     p.kill()
                     p.wait()
-            (self.root / (k + ".pid")).unlink(missing_ok=True)
+            (self.root / (k + self.suffix + ".pid")).unlink(missing_ok=True)
+
+    def recognize(self, views):
+        from inv.flow import Flow
+
+        if self.flow is None:
+            self.flow = Flow(self)
+        try:
+            return self.flow.run(views)
+        except BaseException:
+            self.flow.close()
+            self.flow = None
+            raise
 
     def close(self):
+        if self.flow:
+            self.flow.close()
+            self.flow = None
         for k in list(self.live):
             self.stop(k)
         self.tmp.cleanup()
@@ -150,7 +176,7 @@ class Runtime:
         s = self.context.socket(zmq.REQ)
         s.connect(endpoint)
         self.live[k] = (p, s)
-        (self.root / (k + ".pid")).write_text(str(p.pid))
+        (self.root / (k + self.suffix + ".pid")).write_text(str(p.pid))
         handshake = {"op": "describe"}
         if prepare and "command" not in n:
             handshake["prepare"] = {**self.cfg["settings"], **n.get("settings", {})}
@@ -192,15 +218,19 @@ class Runtime:
             config={**self.cfg.get("settings", {}), **n.get("settings", {})},
         )
         check(msg, k, "input")
-        gpu = k in (
-            "quality",
-            "detect",
-            "arms",
-            "pose",
-            "segment",
-            "visual",
-            "ocr",
-        ) or n.get("gpu")
+        gpu = (
+            k
+            in (
+                "quality",
+                "detect",
+                "arms",
+                "pose",
+                "visual",
+                "ocr",
+            )
+            or (k == "segment" and not self.cfg["settings"].get("triton"))
+            or n.get("gpu")
+        )
         for attempt in range(2):
             try:
                 if k not in self.live:
@@ -226,6 +256,7 @@ class Runtime:
                             dict(
                                 node=k,
                                 session=self.session,
+                                started=start,
                                 seconds=time.monotonic() - start,
                                 attempt=attempt,
                                 backend=ans.get("backend"),

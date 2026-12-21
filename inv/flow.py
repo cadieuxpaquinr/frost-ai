@@ -1,0 +1,94 @@
+"""Ordered, bounded handoffs between independent node processes."""
+
+from collections import deque
+from itertools import cycle, groupby, count
+
+from inv.runtime import Runtime, stages
+from inv.slots import Slots
+
+
+class Lane:
+    """Keep the REQ socket on its owning thread for the entire session."""
+
+    def __init__(self, owner, node, depth, suffix=""):
+        self.runtime = Runtime(owner.cfg, owner.root, suffix)
+        self.queue = Slots(node + suffix, 1, depth)
+        self.node = node
+
+    def close(self):
+        try:
+            self.queue.submit(self.runtime.close).result()
+        finally:
+            self.queue.close()
+
+    def submit(self, context, dependencies=(), initial=None, ids=None):
+        def work():
+            r = self.runtime
+            r.session, r.correlation, r.parent = context
+            data = initial or {}
+            if self.node == "track":
+                data["segments"] = []
+                for dep in dependencies:
+                    r.parent, frame = dep.result()
+                    data["segments"].extend(frame["segments"])
+            elif dependencies:
+                r.parent, data = dependencies[0].result()
+            payload = {k: data[k] for k in stages[self.node][0].split()}
+            output = r.call(self.node, **payload)
+            if self.node == "track":
+                for track in output["tracks"]:
+                    track["id"] = next(ids)
+            if self.node in ("barcode", "visual", "ocr"):
+                output = {**data, **output}
+            return r.parent, output
+
+        return self.queue.submit(work)
+
+
+class Flow:
+    downstream = ("barcode", "visual", "ocr", "fusion")
+
+    def __init__(self, owner):
+        self.owner = owner
+        cfg = owner.cfg["settings"]["triton"]
+        self.depth = cfg["queue_depth"]
+        self.detectors = [
+            Lane(owner, "detect", self.depth, f"-{i}")
+            for i in range(cfg["slots"]["detect"])
+        ]
+        self.lanes = {
+            k: Lane(owner, k, self.depth)
+            for k in ("segment", "track", *self.downstream)
+        }
+
+    def close(self):
+        for lane in [*self.detectors, *self.lanes.values()]:
+            lane.close()
+
+    def run(self, views):
+        context = self.owner.session, self.owner.correlation, self.owner.parent
+        detectors = cycle(self.detectors)
+        ids = count()
+        pending = deque()
+        items = []
+
+        def collect():
+            self.owner.parent, result = pending.popleft().result()
+            items.extend(result["items"])
+
+        # Tracks only link views in the same stable interval. Wait for that
+        # interval in timestamp order while detection advances into the next.
+        for _, group in groupby(views, key=lambda v: v["group"]):
+            crops = []
+            for view in group:
+                detected = next(detectors).submit(context, initial={"views": [view]})
+                crops.append(self.lanes["segment"].submit(context, [detected]))
+            previous = self.lanes["track"].submit(context, crops, ids=ids)
+            for k in self.downstream:
+                previous = self.lanes[k].submit(context, [previous])
+            pending.append(previous)
+            if len(pending) >= self.depth + 1:
+                collect()
+        while pending:
+            collect()
+        return items

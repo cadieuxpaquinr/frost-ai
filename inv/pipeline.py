@@ -50,11 +50,16 @@ def analyze(cfg, root, job, files, final, runtime=None):
         selection = r.call("select", frames=frames, activity=activity)
         views = selection["views"]
         events = selection["events"]
-        objects = r.call("detect", views=views)
-        tracks = r.call("track", **r.call("segment", **objects))
-        data = dict(tracks)
-        for node in ("barcode", "visual", "ocr", "fusion"):
-            data.update(r.call(node, **{k: data[k] for k in stages[node][0].split()}))
+        if settings.get("triton") and settings.get("streaming", True):
+            data = dict(items=r.recognize(views))
+        else:
+            objects = r.call("detect", views=views)
+            tracks = r.call("track", **r.call("segment", **objects))
+            data = dict(tracks)
+            for node in ("barcode", "visual", "ocr", "fusion"):
+                data.update(
+                    r.call(node, **{k: data[k] for k in stages[node][0].split()})
+                )
         items = r.call(
             "consolidate",
             items=data["items"],
