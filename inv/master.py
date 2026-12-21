@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 import fcntl
 import os
+import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -33,9 +34,14 @@ def render(name):
 
     if name not in PROFILES:
         raise ValueError("Unknown saved profile. Choose from " + ", ".join(PROFILES))
-    return TEMPLATE.read_bytes().replace(
-        b"profile: general ", b"profile: " + name.encode() + b" ", 1
+    content, count = re.subn(
+        rb"(?m)^profile:[ \t]+general\b",
+        b"profile: " + name.encode(),
+        TEMPLATE.read_bytes(),
     )
+    if count != 1:
+        raise ValueError("Expected one default profile in config.example.yaml")
+    return content
 
 
 def select(name, backup=True):

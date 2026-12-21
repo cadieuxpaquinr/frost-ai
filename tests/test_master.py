@@ -81,3 +81,16 @@ development:
         self.assertEqual(dashboard.limit, 0)
         self.assertEqual(dashboard.cap, 5 * 1024**2)
         self.assertEqual(dashboard.library, Path("local-clips").resolve())
+
+    def test_cli_skip(self):
+        from inv.cli import main
+
+        self.path.write_bytes(b"# local edits\n")
+        args = ["inventory", "profile", "fast", "--no-backup-profile"]
+        with patch("sys.argv", args), patch("inv.cli.show") as show:
+            main()
+            show.assert_called_once_with(
+                dict(profile="fast", changed=True, backup=None)
+            )
+        self.assertEqual(self.path.read_bytes(), master.render("fast"))
+        self.assertFalse(list(self.path.parent.glob("*.bkp")))
