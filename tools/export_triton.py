@@ -64,6 +64,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("directory", type=Path)
     p.add_argument("--include-ocr", action="store_true", help="Also stage PP-OCRv5 Mobile")
+    p.add_argument("--ground-only", action="store_true", help="Skip Marqo export")
+    p.add_argument("--ground-precision", choices=("fp16", "fp32"), default="fp16")
     args = p.parse_args()
     root = args.directory
     root.mkdir(parents=True, exist_ok=False)
@@ -74,8 +76,9 @@ def main():
     torch.set_num_threads(4)
     torch.manual_seed(42)
     with torch.no_grad():
-        export_visual(root)
-        export_ground(root)
+        if not args.ground_only:
+            export_visual(root)
+        export_ground(root, args.ground_precision)
 
 
 def export_visual(root):
@@ -106,7 +109,7 @@ def export_visual(root):
     configure(root, "frost_marqo", traced)
 
 
-def export_ground(root):
+def export_ground(root, precision="fp16"):
     import torch
     from inv.nodes.detect import build
 
@@ -132,10 +135,30 @@ def export_ground(root):
             )
             return torch.cat(
                 [o.pred_boxes, o.logits[:, :, : self.ids.size(1)].sigmoid()], dim=2
-            )
+            ).float()
 
     model = Ground().eval().cuda()
+    torch.manual_seed(42)
     x = torch.randn(1, 3, 1333, 750, device="cuda")
+    if precision == "fp16":
+        # Bake autocast decisions into the graph while retaining FP32 HTTP tensors.
+        previous = torch._C._jit_set_autocast_mode(False)
+        try:
+            with torch.no_grad(), torch.autocast("cuda", dtype=torch.float16, cache_enabled=False):
+                reference = model(x)
+                traced = torch.jit.trace(model, x, check_trace=False)
+        finally:
+            torch._C._jit_set_autocast_mode(previous)
+        frozen = torch.jit.freeze(traced.eval())
+        actual = frozen(x)
+        # Low-confidence query order can change after freezing. Check active boxes.
+        for prediction in (reference, actual):
+            if not torch.isfinite(prediction).all():
+                raise RuntimeError("Non-finite Grounding DINO prediction")
+        active = reference[..., 4:].amax(-1) > 0.3
+        torch.testing.assert_close(actual[active], reference[active], atol=0.01, rtol=0.01)
+        configure(root, "frost_ground_fp16", frozen)
+        return
     traced = torch.jit.trace(model, x, check_trace=False)
     y = torch.rand_like(x)
     torch.testing.assert_close(traced(y), model(y))
