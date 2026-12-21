@@ -142,7 +142,10 @@ def main():
         from inv.release import Server
         from inv.master import web_options
 
-        return Server(cfg, root).run(web_options(o.config))
+        try:
+            return Server(cfg, root).run(web_options(o.config))
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
     con = db(root)
     if k == "benchmark":
         from inv.scenario import benchmark

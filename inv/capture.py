@@ -76,6 +76,7 @@ def serve(cfg, root):
             if not plugin(name):
                 raise RuntimeError("Missing GStreamer plugin " + name)
     guard = lock(root)
+    (root / "release.pid").unlink(missing_ok=True)
     for old in pending(root):
         if not (old / "closed").exists():
             (old / "failed").touch()

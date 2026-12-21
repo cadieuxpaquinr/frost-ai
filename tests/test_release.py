@@ -19,6 +19,17 @@ class ReleaseTests(TestCase):
         self.cfg = {"server": {"queue_depth": 1}, "settings": {}}
         self.s = Server(self.cfg, self.root)
 
+    def test_listener_readiness(self):
+        import socket
+        from inv.release import listening
+
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+            self.assertFalse(listening(os.getpid(), port))
+            sock.listen()
+            self.assertTrue(listening(os.getpid(), port))
+
     def test_options(self):
         with patch.dict(os.environ, FROST_SERVER_CONTROL_PORT="25552"):
             self.assertEqual(Options.read({}).control_port, 25552)

@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -46,6 +47,22 @@ def recover(root, job):
             data["needs_review"] = True
             commit(con, job.name, True, data)
         return "review" if data.get("needs_review") else "complete"
+
+
+def listening(pid, port):
+    # A TCP probe would consume the single-publisher FFmpeg listener.
+    sockets = {
+        f"socket:[{parts[9]}]"
+        for row in Path("/proc/net/tcp").read_text().splitlines()[1:]
+        if (parts := row.split())[3] == "0A" and parts[1].endswith(f":{port:04X}")
+    }
+    for fd in Path(f"/proc/{pid}/fd").glob("*"):
+        try:
+            if os.readlink(fd) in sockets:
+                return True
+        except FileNotFoundError:
+            continue
+    return False
 
 
 class Server:
@@ -184,10 +201,12 @@ class Server:
                 proc = subprocess.Popen(
                     cmd, stdin=subprocess.PIPE, stdout=output, stderr=output
                 )
-                self.listener = proc
                 try:
                     while True:
                         done = proc.poll() is not None
+                        if not done and not self.listener and not accepted:
+                            if listening(proc.pid, o.push_port):
+                                self.listener = proc
                         if not accepted and any(job.glob("*.mkv")):
                             with self.guard:
                                 self.live = job
@@ -311,10 +330,11 @@ class Server:
                 self.crashed = True
                 self.stop.set()
 
-        self.threads = [t for t in self.threads if t.is_alive()]
-        t = threading.Thread(target=run)
-        self.threads.append(t)
-        t.start()
+        with self.guard:
+            self.threads = [t for t in self.threads if t.is_alive()]
+            t = threading.Thread(target=run)
+            self.threads.append(t)
+            t.start()
 
     def run(self, options):
         from inv.web import serve_release
@@ -325,6 +345,10 @@ class Server:
             for sig in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(sig, lambda *_: self.stop.set())
             with serve_release(self, options), ExitStack() as stack:
+                if self.opts.input == "push":
+                    with socket.socket() as probe:
+                        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                        probe.bind((self.opts.push_host, self.opts.push_port))
                 pid = self.root / "release.pid"
                 pid.write_text(str(os.getpid()))
                 stack.callback(pid.unlink, missing_ok=True)

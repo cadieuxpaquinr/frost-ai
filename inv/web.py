@@ -60,6 +60,8 @@ def handler(root, dev, dashboard=None, service=None, control=False):
             path = getattr(self, "path", "").partition("?")[0]
             if path.startswith("/api/image/"):
                 path = "/api/image"
+            elif path.startswith("/api/sessions/"):
+                path = "/api/sessions"
             elif (
                 path not in ASSETS
                 and path not in DEV_ASSETS
@@ -67,6 +69,9 @@ def handler(root, dev, dashboard=None, service=None, control=False):
                 not in (
                     "/api/inventory",
                     "/api/status",
+                    "/api/health",
+                    "/api/door/open",
+                    "/api/door/close",
                     "/api/videos",
                     "/api/run",
                     "/api/upload",
