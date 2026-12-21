@@ -1,7 +1,9 @@
 "use strict";
 const desk=(()=>{
   const el=id=>document.getElementById(id);
-  const enabled=()=>matchMedia("(min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3)").matches;
+  const desktop=matchMedia("(min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3)");
+  const enabled=()=>desktop.matches;
+  const buttons=new Map();
   const chart=el("chart"),ctx=chart.getContext("2d");
   const panel=el("inspector"),graph=el("graph");
   const names={probe:"Quality",hands:"Hands",arms:"Arms",pose:"Pose",detect:"DINO",barcode:"ZXing",
@@ -9,9 +11,9 @@ const desk=(()=>{
   const label=k=>names[k]||k;
   let trace, data, zoomLevel, center, focus, busy, hitAreas, activeView, markers, index, details;
   function reset(){
-    trace={offset:0,spans:[],pending:[],markers:[]};
+    trace={offset:0,blocks:[],pending:[],markers:[]};
     activeView=null;details=null;focus=null;index=0;zoomLevel=1;center=.5;hitAreas=[];
-    graph.replaceChildren();panel.replaceChildren();
+    buttons.clear();graph.replaceChildren();panel.replaceChildren();
     showPanel(false);
   }
   function add(parent,tag,text,cls){
@@ -113,11 +115,12 @@ const desk=(()=>{
     const signature=JSON.stringify([keys,data.concurrent]);
     if(graph.dataset.keys!==signature||!graph.children.length){
       graph.dataset.keys=signature;
-      graph.replaceChildren();
+      buttons.clear();graph.replaceChildren();
       const arrow=()=>add(graph,"i",null,"arrow");
       const node=(parent,k)=>{
         const b=add(parent,"button",label(k));
         b.dataset.key=k;add(b,"small");b.onclick=()=>choose(k);
+        buttons.set(k,b);
       };
       add(graph,"div","RTSP","join");
       for(const k of keys.filter(k=>["probe","hands","arms","pose","detect"].includes(k))){
@@ -139,13 +142,28 @@ const desk=(()=>{
       }
       arrow();add(graph,"div","Fusion","join");arrow();add(graph,"div","Inventory","join");
     }
-    for(const b of graph.querySelectorAll("button")){
-      const k=b.dataset.key,s=stages[k],n=s.slots.filter(j=>j?.busy).length;
+    for(const [k,b] of buttons){
+      const s=stages[k];
       if(s===previous?.stages[k])continue;
+      const n=s.slots.filter(j=>j?.busy).length;
       b.classList.toggle("busy",n>0);b.classList.toggle("focused",k===focus);
       text(b.querySelector("small"),n+"/"+s.slots.length+" · "+s.waiting+" Q");
       b.title=label(k)+" · "+s.count+" done · "+s.failures+" failed · Click to expand slots";
       el("stage-"+k)?.classList.toggle("focused",k===focus);
+    }
+  }
+  function append(spans){
+    // Completion order can differ from start order across slots. Bound both
+    // ends of each block instead of assuming every span is sorted by start.
+    for(const span of spans){
+      let block=trace.blocks.at(-1);
+      if(!block||block.jobs.length===128){
+        block={start:span.start,end:span.end,jobs:[]};
+        trace.blocks.push(block);
+      }
+      block.start=Math.min(span.start,block.start);
+      block.end=Math.max(span.end,block.end);
+      block.jobs.push(span);
     }
   }
   function range(){
@@ -169,7 +187,12 @@ const desk=(()=>{
       else rows.push({key});
     }
     const step=(h-16)/Math.max(1,rows.length);
-    hitAreas=[];
+    const lanes=new Map();
+    hitAreas=rows.map(({key,slot},i)=>{
+      if(!lanes.has(key))lanes.set(key,[]);
+      lanes.get(key)[slot??0]=i;
+      return new Array(w);
+    });
     ctx.font=Math.min(11,Math.max(8,step-1))+"px system-ui";ctx.textBaseline="middle";
     rows.forEach(({key,slot},i)=>{
       ctx.fillStyle=focus===key?"#67ddff":"#bdd1e3";
@@ -189,24 +212,50 @@ const desk=(()=>{
       ctx.fillStyle=marker.kind==="phase"?"#ffbb6c":"#a1b5c9";
       ctx.fillRect(x(marker.at),0,1,h-16);
     }
-    for(const r of [...trace.spans,...trace.pending]){
-      if(r.start==null||r.start>start+width||(r.end??total)<start)continue;
-      const row=rows.findIndex(s=>s.key===r.stage&&(s.slot==null||s.slot===r.slot));
-      if(row<0)continue;
-      const a=x(Math.max(start,r.start)),b=Math.max(a+1,x(Math.min(start+width,r.end??total)));
-      ctx.fillStyle=r.result==="failed"?"#ff887c":r.end==null?"#fff":focus&&focus!==r.stage?"#466982":row%2?"#65efbf":"#67ddff";
-      ctx.fillRect(a,row*step+step*.19,b-a,step*.62);
-      hitAreas.push({a,b,row,r});
+    // Index visible requests by screen column. Later requests cover earlier
+    // ones in collapsed rows, just as they do in the expanded slot view.
+    const right=start+width;
+    function plot(r){
+      if(r.start==null||r.start>right||(r.end??total)<start)return;
+      const row=lanes.get(r.stage)?.[focus===r.stage?r.slot:0];
+      if(row==null)return;
+      const a=Math.floor(x(Math.max(start,r.start)));
+      const b=Math.max(a+1,Math.ceil(x(Math.min(right,r.end??total))));
+      if(b===a+1)hitAreas[row][a]=r;
+      else hitAreas[row].fill(r,a,b);
+    }
+    for(const block of trace.blocks){
+      if(block.end>=start&&block.start<=right)for(const job of block.jobs)plot(job);
+    }
+    for(const job of trace.pending)plot(job);
+    // Batch contiguous pixels of the same color into one draw operation.
+    hitAreas.forEach((pixels,row)=>{
+      const normal=focus&&focus!==rows[row].key?"#466982":row%2?"#65efbf":"#67ddff";
+      let color,from;
+      for(let i=left;i<=w;i++){
+        const r=pixels[i];
+        const next=!r?null:r.result==="failed"?"#ff887c":r.end==null?"#fff":normal;
+        if(color===next)continue;
+        if(color){
+          ctx.fillStyle=color;
+          ctx.fillRect(from,row*step+step*.19,i-from,step*.62);
+        }
+        color=next;from=i;
+      }
+    });
+    function requestAt(row,offset){
+      const pixels=hitAreas[row],i=Math.floor(offset);
+      return pixels?.[i]||pixels?.[i-1]||pixels?.[i+1];
     }
     chart.onpointermove=e=>{
       const row=Math.floor(e.offsetY/step);
-      const found=hitAreas.findLast(v=>v.row===row&&e.offsetX>=v.a-1&&e.offsetX<=v.b+1)?.r;
+      const found=requestAt(row,e.offsetX);
       const msg=found?label(found.stage)+" #"+(found.slot+1)+" · "+((found.end??total)-found.start).toFixed(1)+" ms · wait "+(found.start-found.queued).toFixed(1)+" ms · "+(found.result||"active"):"Amber · door closed   /   Click a row for slots";
-      el("timeReadout").textContent=chart.title=msg;
+      if(chart.title!==msg)el("timeReadout").textContent=chart.title=msg;
     };
     chart.onclick=e=>{
       const row=Math.floor(e.offsetY/step);
-      const found=hitAreas.findLast(v=>v.row===row&&e.offsetX>=v.a-1&&e.offsetX<=v.b+1)?.r;
+      const found=requestAt(row,e.offsetX);
       if(found?.image)zoom(url(found.image));
       else if(rows[row])choose(rows[row].key);
     };
@@ -235,14 +284,14 @@ const desk=(()=>{
     try{
       const page=await api("trace?run="+encodeURIComponent(s.run)+"&offset="+trace.offset);
       if(current!==trace)return;
-      trace.spans.push(...page.spans);
+      append(page.spans);
       Object.assign(trace,{offset:page.offset,markers:page.markers,pending:page.pending,done:!s.running});
       if(s.run.startsWith("session-")&&s.phase==="Draining")trace.markers.push({kind:"phase",at:(s.elapsed-s.post_close)*1000});
       draw();
     }catch{el("timeReadout").textContent="Trace unavailable";}
     finally{busy=false;if(s!==data&&!data.running&&!trace.done)update(data);}
   }
-  matchMedia("(min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3)").addEventListener("change",()=>{
+  desktop.addEventListener("change",()=>{
     if(enabled()&&data)update(data);
   });
   reset();
