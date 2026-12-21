@@ -2,7 +2,7 @@
 
 from pathlib import Path
 import math, yaml, time, json
-from inv.capture import play as replay
+from inv.capture import play
 from inv.evaluation import compare, expected_counts
 from inv.pipeline import lock, pending, session_runtime
 from inv.nodes.store import db, latest
@@ -45,7 +45,7 @@ def _run(cfg, root, cases, runtime):
     results = []
     for src, start, duration, expected in cases:
         t0 = time.monotonic()
-        job, t = replay(root, src, cfg, runtime, start, duration)
+        job, closed = play(root, src, cfg, runtime, start, duration)
         con = db(root)
         data = latest(con)
         con.close()
@@ -58,9 +58,10 @@ def _run(cfg, root, cases, runtime):
             selected=len(data.get("views", [])),
             session=job.name,
             source=src.name,
-            capture_seconds=t - t0,
+            capture_seconds=closed - t0,
             recording=json.loads((job / "recording.json").read_text()),
-            seconds=end - t,
+            seconds=end - closed,  # legacy report field
+            post_close_seconds=end - closed,
             total_seconds=end - t0,
         )
         results.append(row)

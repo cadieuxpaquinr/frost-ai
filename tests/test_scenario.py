@@ -7,7 +7,7 @@ from inv.scenario import benchmark
 
 
 class Scenario(unittest.TestCase):
-    @patch("inv.scenario.replay")
+    @patch("inv.scenario.play")
     def test_validate_all_intervals_before_capture(self, replay):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

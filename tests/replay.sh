@@ -11,6 +11,9 @@ import sys,json,sqlite3
 root=sys.argv[1]
 r=json.load(open(root+'/report.json'))
 assert len(r)==5 and all(not row['extra'] and not row['missing'] for row in r),r
+for row in r:
+    assert row["seconds"] == row["post_close_seconds"] >= 0
+    assert abs(row["total_seconds"] - row["capture_seconds"] - row["post_close_seconds"]) < 1e-6
 assert all(row["recording"]["transport"]=="rtsp/tcp" for row in r)
 from pathlib import Path
 assert Path(root+"/source.mp4").is_file()
