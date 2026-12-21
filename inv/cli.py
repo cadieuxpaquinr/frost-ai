@@ -134,7 +134,7 @@ def main():
         with con:
             con.execute("insert or replace into names values(?,?)", (a[0], a[1]))
     elif k in ("list", "explain"):
-        x = latest(con, o.provisional)
+        x = latest(con, o.provisional, root)
         names = dict(con.execute("select id,name from names"))
         if k == "explain":
             return show(next((v for v in x["inventory"] if v["id"] == a[0]), None))

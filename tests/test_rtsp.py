@@ -57,3 +57,14 @@ class Stream(unittest.TestCase):
             a[a.index("-rtsp_transport") :], b[b.index("-rtsp_transport") :]
         )
         self.assertNotIn("listen", b)
+
+    def test_corrupt_input_is_never_finalizable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "bad.mov"
+            source.write_bytes(b"corrupt")
+            with self.assertRaises((ValueError, RuntimeError, subprocess.CalledProcessError)):
+                replay(root, source, {})
+            job, = (root / "queue").iterdir()
+            self.assertTrue((job / "failed").exists())
+            self.assertFalse((job / "closed").exists())

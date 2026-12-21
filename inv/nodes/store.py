@@ -9,12 +9,14 @@ def db(root):
     return con
 
 
-def latest(con, preview=False):
+def latest(con, preview=False, root=None):
     row = con.execute(
-        "select data from sessions "
+        "select data,id,final from sessions "
         + ("" if preview else "where final=1 ")
         + "order by id desc limit 1"
     ).fetchone()
+    if row and not row[2] and root and (root / "queue" / row[1] / "failed").exists():
+        return latest(con)
     return json.loads(row[0]) if row else dict(inventory=[], status="uninitialized")
 
 
