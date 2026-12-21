@@ -96,3 +96,75 @@ class ReleaseTests(TestCase):
         )
         self.assertEqual(result["inventory"][0]["state"], "recently_removed")
         self.assertNotIn("needs_review", result["inventory"][0])
+
+    def test_http_modes(self):
+        import socket
+        from contextlib import ExitStack
+        from http.client import HTTPConnection
+        from inv.web import serve_release
+        from inv.release import client
+
+        with ExitStack() as ports:
+
+            def reserve():
+                sock = ports.enter_context(socket.socket())
+                sock.bind(("127.0.0.1", 0))
+                return sock.getsockname()[1]
+
+            control, user, dev = reserve(), reserve(), reserve()
+        cfg = {"settings": {}, "server": {"control": {"port": control}}}
+        opts = {
+            "FROST_WEB_PORT": str(user),
+            "FROST_DEV_WEB_PORT": str(dev),
+            "FROST_DEV_STATE": str(self.root / "development"),
+        }
+
+        def request(port, path, method="GET", headers=None):
+            conn = HTTPConnection("127.0.0.1", port, timeout=4)
+            try:
+                conn.request(method, path, headers=headers or {})
+                res = conn.getresponse()
+                res.read()
+                return res.status
+            finally:
+                conn.close()
+
+        for a, b in [(True, True), (True, False), (False, True), (False, False)]:
+            opts.update(FROST_WEB_ENABLED=str(a), FROST_DEV_WEB_ENABLED=str(b))
+            with serve_release(Server(cfg, self.root), opts):
+                self.assertTrue(client(cfg, "status", [])["ready"])
+                self.assertEqual(request(control, "/"), 404)
+                self.assertEqual(
+                    request(
+                        control,
+                        "/api/door/open",
+                        "POST",
+                        {"Content-Type": "application/json"},
+                    ),
+                    409,
+                )
+                self.assertEqual(
+                    request(
+                        control, "/api/upload", "POST", {"Origin": "http://unknown"}
+                    ),
+                    403,
+                )
+                for active, port in ((a, user), (b, dev)):
+                    if active:
+                        self.assertEqual(request(port, "/"), 200)
+                    else:
+                        with self.assertRaises(ConnectionRefusedError):
+                            request(port, "/")
+
+    def test_already_committed_after_crash(self):
+        job = self.s.new()
+        self.s.enqueue(job, "file")
+        con = db(self.root)
+        self.addCleanup(con.close)
+        commit(con, job.name, True, dict(inventory=[], changes=[]))
+        other = Server(self.cfg, self.root)
+        other.restore()
+        with patch("inv.release.consume") as run:
+            other.process(other.waiting.popleft(), None)
+            run.assert_not_called()
+        self.assertEqual(other.last["state"], "complete")
