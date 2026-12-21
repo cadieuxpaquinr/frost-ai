@@ -17,7 +17,9 @@ EXTENSIONS = {".mov", ".mp4", ".mkv", ".webm"}
 
 
 class Stage:
-    def __init__(self, size):
+    def __init__(self, size, start=0):
+        self.start = start
+        self.active_seconds = set()
         self.slots = [None] * size
         self.queue = {}
         self.recent = deque()
@@ -38,11 +40,12 @@ class Stage:
                     slot["busy"] = False
             if e["event"] == "finish":
                 self.count += 1
+                self.active_seconds.add(int(e["time"] - self.start))
                 self.recent.append(e["time"])
             else:
                 self.failures += 1
 
-    def status(self, now, elapsed, limit, running):
+    def status(self, now, limit, running):
         while self.recent and self.recent[0] < now - 1:
             self.recent.popleft()
         return dict(
@@ -50,7 +53,7 @@ class Stage:
             waiting=len(self.queue),
             queue=list(self.queue.values())[:limit],
             actual=len(self.recent) if running else 0,
-            mean=round(self.count / max(0.001, elapsed), 2),
+            mean=round(self.count / max(1, len(self.active_seconds)), 2),
             count=self.count,
             failures=self.failures,
         )
@@ -71,7 +74,7 @@ class Timeline:
         elif kind == "init":
             self.start = e["time"]
             self.info.update(total=e["total"], reader=e["reader"])
-            self.stages = {k: Stage(n) for k, n in e["stages"].items()}
+            self.stages = {k: Stage(n, self.start) for k, n in e["stages"].items()}
         elif kind == "clip":
             self.info.update(
                 phase="Recording",
@@ -123,7 +126,7 @@ class Timeline:
             running=running,
             elapsed=max(0, elapsed),
             stages={
-                name: s.status(now, elapsed, limit, running)
+                name: s.status(now, limit, running)
                 for name, s in self.stages.items()
             },
         )
@@ -144,7 +147,7 @@ class Dashboard:
             from inv.profiles import load
 
             self.idle = {
-                k: Stage(n).status(0, 0, self.limit, False)
+                k: Stage(n).status(0, self.limit, False)
                 for k, n in stages(load("triton")["settings"]).items()
             }
         except (ImportError, ValueError, FileNotFoundError):

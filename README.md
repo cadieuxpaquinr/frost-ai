@@ -139,7 +139,7 @@ Open the [development dashboard](http://127.0.0.1:22331/) to run videos through 
 - **Run video** starts a new inventory from the selected recording. **Upload video** adds a MOV, MP4, MKV or WebM file to the development library.
 - **Latest view** follows the latest analyzed image. Numbered boxes correspond to SKU labels beside the image. Amber dashed boxes show inferred occlusions. Pick a completed clip to inspect its final scene. Tap an image to enlarge it.
 
-Each inference row shows every configured slot and a limited preview of waiting inputs. Bright tiles are active, dim tiles retain the last input. Live throughput counts completed requests in the preceding second. Mean throughput divides completed requests by total elapsed run time including RTSP replay. CPU OCR counts complete crop jobs. The GPU OCR backend exposes separate crop, text detection and text recognition queues.
+Each inference row shows every configured slot and a limited preview of waiting inputs. Bright tiles are active, dim tiles retain the last input. Live throughput counts completed requests in the preceding second. Each stage’s mean excludes seconds with zero completed requests. CPU OCR counts complete crop jobs. The GPU OCR backend exposes separate crop, text detection and text recognition queues.
 
 | Environment variable | Default | Purpose |
 |---|---|---|

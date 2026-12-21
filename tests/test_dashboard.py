@@ -17,17 +17,23 @@ class DashboardTests(unittest.TestCase):
             for key in ("a", "b", "c"):
                 s.apply(dict(event="queue", id=key, image=key))
             s.apply(dict(event="start", slot=1, id="a"))
-            data = s.status(6, 1, 1, True)
+            data = s.status(6, 1, True)
             self.assertEqual(data["queue"], ["b"])
             self.assertEqual(data["waiting"], 2)
             self.assertTrue(data["slots"][1]["busy"])
             s.apply(dict(event="finish", time=6, id="a"))
             s.apply(dict(event="cancel", id="b"))
-            data = s.status(6.5, 1.5, 1, True)
-            self.assertEqual((data["actual"], data["mean"]), (1, 0.67))
+            data = s.status(6.5, 1, True)
+            self.assertEqual((data["actual"], data["mean"]), (1, 1))
             self.assertFalse(data["slots"][1]["busy"])
-            self.assertEqual(s.status(9, 4, 0, True)["actual"], 0)
-            self.assertEqual(s.status(9, 4, 0, True)["queue"], [])
+            self.assertEqual(s.status(9, 0, True)["actual"], 0)
+            self.assertEqual(s.status(9, 0, True)["queue"], [])
+
+            self.assertEqual(s.status(9, 0, True)["mean"], 1)
+            s.apply(dict(event="finish", time=10.1, id="c"))
+            s.apply(dict(event="finish", time=10.8, id="d"))
+            self.assertEqual(s.status(11, 0, True)["mean"], 1.5)
+            self.assertEqual(s.status(100, 0, False)["mean"], 1.5)
 
     def test_reject_paths_and_oversize(self):
         with tempfile.TemporaryDirectory() as d:
