@@ -106,6 +106,30 @@ Booleans accept true, false, 1 and 0. Each storage builds its SQLite `sku_histor
 
 The supervisor passes matching barcode metadata in the visual worker’s `config.sku_history` and matching candidate codes in the fusion worker’s `config.prior_skus`. Fusion records each candidate’s `history_bonus` separately from its original visual score and OCR bonus. The bonus can help meet the acceptance margin but cannot independently promote confidence to high.
 
+### Spatial tracking
+
+The optional `motion` worker uses forward and backward Lucas-Kanade flow on grayscale probes between stable groups. It records normalized displacements, corner counts and hand or arm overlap. Adaptive probes include frames rejected for recognition and are deleted with the job’s temporary frame directory. Fixed sampling uses the sampled frames. The `spatial` worker consumes observations after consolidation. Both use the normal worker protocol and can be replaced with `nodes.NAME.command`. Use `./inventory contracts` for required fields.
+
+The supervisor stores the spatial worker’s annotated observations separately from its closing scene. Only the closing scene goes to final reconciliation. The persistent per-unit `id` equals `object_id` for tracked units. The normalized `bbox` contains left, top, right and bottom as fractions of the image. Historical snapshots retain previous boxes, crop paths, OCR, barcodes and optional compact appearance descriptors. A camera must stay fixed across sessions. Start a fresh storage ID if you move it.
+
+`./inventory scene` lists non-removed units, including pending and recently removed units. Filter on `state` for active inventory. `visibility` is visible, partially_occluded, occluded or unobserved. `visible_fraction` is a rectangular coverage estimate. Blocker IDs appear in `occluded_by`. Use `./inventory explain ID` for the full record. A hidden item keeps its last observed box and session. A released location without a matching object can lead to recently_removed. A single camera cannot prove what happened behind an obstruction. No first-run inference is possible for a unit never observed.
+
+| Variable | Default | Purpose |
+|---|---:|---|
+| `FROST_SPATIAL_TRACKING` | true | Enable persistent association and depth |
+| `FROST_OPTICAL_FLOW` | true | Follow features through intervening motion |
+| `FROST_PROBE_HZ` | 12 | Adaptive probe rate in Hz |
+| `FROST_FLOW_MIN_MOTION` | 0.08 | Minimum displacement along either normalized axis |
+| `FROST_OCCLUSION_TRACKING` | true | Allow inferred hidden units in the closing scene |
+| `FROST_OCCLUSION_ENTRY` | 0.30 | Minimum overlap for an intermediate loss supported by movement and interaction or an existing occlusion |
+| `FROST_OCCLUSION_MIN` | 0.80 | Minimum final area covered by confirmed foreground boxes |
+| `FROST_REID_SIMILARITY` | 0.94 | Minimum appearance cosine for restoring an unknown overlapping track |
+| `FROST_REUSE_RECOGNITION` | true | Reuse strong stationary embeddings on the next streamed group only. Catalog search and OCR policy still apply |
+| `FROST_REUSE_DELTA` | 3 | Maximum mean 6×6 color fingerprint difference for reuse |
+| `FROST_CONFIRMATION_SESSIONS` | 2 | Subsequent clear misses needed to finalize a removal |
+
+The Hungarian assignment considers SKU, predicted box overlap and appearance. Different known SKUs cannot match. For indistinguishable units, individual identity through a complete obstruction remains uncertain. Depth is relative and may change on each observation. For debugging, turn off recognition reuse independently of tracking.
+
 ## Worker protocol
 
 The supervisor invokes one worker at a time over local ZeroMQ IPC with UTF-8 JSON, version 1. The worker binds a REP socket on the last command-line argument. The supervisor connects a REQ socket and sends `{"op":"describe"}`. Reply with the matching manifest from `./inventory contracts`. For each request return a new envelope with output schema NODE.output, a new id, parent set to request id, the same session, camera, storage and correlation, producer, model, timestamp and validated payload. Errors return an object with an error string. Frame references are workspace-local paths valid for the processing pass. Coordinates are original image pixels in left, top, right, bottom order. Time within a video is in seconds. Envelope timestamps use Unix seconds.

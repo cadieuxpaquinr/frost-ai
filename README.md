@@ -55,6 +55,14 @@ sed 's/^storage: .*/storage: demo/' inventory.yaml > demo.local.yaml
 ./inventory catalog index --folder state/demo/gallery --resume --config demo.local.yaml
 ```
 
+### Tracking products behind other products
+
+FROST assigns a separate ID to each unit. With a fixed camera, it can keep a product in inventory when another product moves in front of it. Use `./inventory scene` with your usual profile or config to see the last known box, visibility and blockers. Add `--provisional` for a preview while the door is open.
+
+A higher `z` means closer to the camera where boxes overlap. Two products on opposite sides of a shelf can both be at layer zero. The box is the last observed position. A hidden product may have moved without being seen. FROST checks again when the obstruction clears.
+
+Set `FROST_SPATIAL_TRACKING=false` to disable spatial tracking. See [tracking settings](docs/operations.md#spatial-tracking) for individual controls.
+
 ### Recognizing returning products
 
 FROST checks a single readable barcode against this storage’s confirmed products first, including items you’ve already used up. If it misses, FROST checks the catalog. For visual matches, FROST searches the full catalog and keeps the five best distinct SKUs available for label comparison. A familiar product gets a small ranking boost only when OCR matches a word in its name and the package size doesn’t conflict.
