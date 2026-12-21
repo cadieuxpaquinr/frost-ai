@@ -1,7 +1,9 @@
+from functools import lru_cache
 import cv2 as cv
 from inv.nodes.interaction import scan
 
 
+@lru_cache(maxsize=1)
 def build():
     import mediapipe as mp
 

@@ -125,7 +125,7 @@ class Runtime:
             self.stop(k)
         self.tmp.cleanup()
 
-    def start(self, k):
+    def start(self, k, prepare=False):
         n = self.cfg.get("nodes", {}).get(k, {})
         endpoint = "ipc://" + self.tmp.name + "/" + uid()
         cmd = n.get(
@@ -148,7 +148,10 @@ class Runtime:
         s.connect(endpoint)
         self.live[k] = (p, s)
         (self.root / (k + ".pid")).write_text(str(p.pid))
-        if self.request(k, {"op": "describe"}) != spec(k):
+        handshake = {"op": "describe"}
+        if prepare and "command" not in n:
+            handshake["prepare"] = {**self.cfg["settings"], **n.get("settings", {})}
+        if self.request(k, handshake) != spec(k):
             raise ValueError("bad node manifest " + k)
 
     def request(self, k, m):
@@ -234,5 +237,5 @@ class Runtime:
                 if attempt:
                     raise
             finally:
-                if gpu:
+                if gpu and k not in self.cfg.get("settings", {}).get("keep_warm", []):
                     self.stop(k)

@@ -1,15 +1,39 @@
-import sys, traceback, time, zmq, importlib
+import os, sys, traceback, time, zmq, importlib
 from inv.backend import execute, ACCELERATED, used_model
 from inv.runtime import check, spec, uid
+
+
+def preload(name, settings):
+    module = importlib.import_module("inv.nodes." + name)
+
+    def load(c):
+        if name == "detect":
+            module.build(c["device"])
+        elif name == "visual":
+            module.build(c["precision"], c["device"])
+        elif name == "ocr":
+            module.reader(c.get("reader", "server"), c["device"])
+
+    execute(name, settings, load)
+
 
 k, endpoint = sys.argv[1:]
 s = zmq.Context.instance().socket(zmq.REP)
 s.bind(endpoint)
-while True:
+parent = os.getppid()
+while os.getppid() == parent:
+    if not s.poll(1000):
+        continue
     m = s.recv_json()
     try:
         if m.get("op") == "describe":
             s.send_json(spec(k))
+            if "prepare" in m:
+                # No second REP reply. A real call can retry a failed warm-up.
+                try:
+                    preload(k, m["prepare"])
+                except Exception:
+                    traceback.print_exc()
             continue
         check(m, k, "input")
         fn = getattr(importlib.import_module("inv.nodes." + k), "run")

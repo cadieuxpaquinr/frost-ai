@@ -1,7 +1,9 @@
+from functools import lru_cache
 import cv2 as cv, numpy as np, json, torch
 from pathlib import Path
 
 
+@lru_cache(maxsize=1)
 def build(mode, device="cuda"):
     import open_clip
 

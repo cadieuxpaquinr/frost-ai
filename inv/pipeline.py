@@ -1,5 +1,6 @@
 import time, traceback, shutil, json, fcntl
 from pathlib import Path
+from contextlib import contextmanager
 from inv.runtime import Runtime, stages
 from inv.nodes.store import latest, db
 
@@ -25,12 +26,12 @@ def occupancy(items, clear):
     return "occupied" if items else "empty"
 
 
-def analyze(cfg, root, job, files, final):
+def analyze(cfg, root, job, files, final, runtime=None):
     settings = cfg["settings"]
     key = job.name
     work = job / "frames"
     work.mkdir(exist_ok=True)
-    r = Runtime(cfg, root / "nodes")
+    r = runtime or Runtime(cfg, root / "nodes")
     r.begin(key)
     con = db(root)
     baseline = latest(con)
@@ -109,11 +110,12 @@ def analyze(cfg, root, job, files, final):
         r.call("store", snapshot=snapshot, session=key, final=final, root=str(root))
         return snapshot
     finally:
-        r.close()
+        if runtime is None:
+            r.close()
         shutil.rmtree(work, ignore_errors=True)
 
 
-def process(cfg, root, job, final):
+def process(cfg, root, job, final, runtime=None):
     meta = json.loads((job / "job.json").read_text())
     con = db(root)
     done = con.execute(
@@ -135,7 +137,7 @@ def process(cfg, root, job, final):
     if not files and not done:
         raise RuntimeError("no usable recordings")
     if not done:
-        analyze(cfg, root, job, list(map(str, files)), final)
+        analyze(cfg, root, job, list(map(str, files)), final, runtime)
     if final:
         if meta["live"]:
             for f in files:
@@ -158,7 +160,26 @@ def pending(root):
     )
 
 
+@contextmanager
+def session_runtime(cfg, root):
+    runtime = Runtime(cfg, root / "nodes") if cfg["settings"].get("keep_warm") else None
+    try:
+        if runtime and cfg["settings"].get("preload", False):
+            for k in dict.fromkeys(cfg["settings"]["keep_warm"]):
+                if "command" not in cfg.get("nodes", {}).get(k, {}):
+                    runtime.start(k, prepare=True)
+        yield runtime
+    finally:
+        if runtime:
+            runtime.close()
+
+
 def queue(cfg, root, stop):
+    with session_runtime(cfg, root) as runtime:
+        _queue(cfg, root, stop, runtime)
+
+
+def _queue(cfg, root, stop, runtime):
     seen = {}
     while not stop.is_set():
         jobs = pending(root)
@@ -175,7 +196,7 @@ def queue(cfg, root, stop):
                 + max(1, cfg["settings"].get("preview_seconds", 10) // 2)
             ):
                 try:
-                    process(cfg, root, j, final)
+                    process(cfg, root, j, final, runtime)
                     if final:
                         seen.pop(j, None)
                     else:

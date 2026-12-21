@@ -46,3 +46,31 @@ class TestRuntime(unittest.TestCase):
                 self.assertEqual(r.call("arms", frames=[]), {"activity": []})
             finally:
                 r.close()
+
+    def test_warm_replacement_survives_sessions_and_restarts_on_exit(self):
+        from pathlib import Path
+        from inv.pipeline import session_runtime
+
+        with tempfile.TemporaryDirectory() as t:
+            cfg = dict(
+                camera="a",
+                storage="fridge",
+                timeout=4,
+                settings=dict(keep_warm=["detect"], preload=True),
+                nodes=dict(detect=dict(command=[sys.executable, "tests/detector.py"])),
+            )
+            with session_runtime(cfg, Path(t)) as runtime:
+                self.assertFalse(runtime.live)
+                runtime.begin("one")
+                self.assertEqual(runtime.call("detect", views=[]), {"objects": []})
+                proc = runtime.live["detect"][0]
+                runtime.begin("two")
+                runtime.call("detect", views=[])
+                self.assertIs(runtime.live["detect"][0], proc)
+                proc.kill()
+                proc.wait()
+                runtime.begin("three")
+                runtime.call("detect", views=[])
+                replacement = runtime.live["detect"][0]
+                self.assertNotEqual(proc.pid, replacement.pid)
+            self.assertIsNotNone(replacement.poll())

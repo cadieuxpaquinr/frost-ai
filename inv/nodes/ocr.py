@@ -1,8 +1,10 @@
+from functools import lru_cache
 import cv2
 from pathlib import Path
 import torch  # Preload CUDA libraries before ONNX Runtime.
 
 
+@lru_cache(maxsize=1)
 def reader(name, device):
     import onnxruntime as ort
 

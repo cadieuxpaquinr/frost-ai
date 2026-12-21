@@ -1,18 +1,25 @@
+from functools import lru_cache
 import cv2 as cv, torch
 from torchvision.ops import nms
 from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
 
 
-def run(d, c):
-    if not d["views"]:
-        return {"objects": []}
+@lru_cache(maxsize=1)
+def build(device):
     torch.set_grad_enabled(False)
     p = AutoProcessor.from_pretrained("weights/ground")
     m = (
         AutoModelForZeroShotObjectDetection.from_pretrained("weights/ground")
         .eval()
-        .to(c["device"])
+        .to(device)
     )
+    return p, m
+
+
+def run(d, c):
+    if not d["views"]:
+        return {"objects": []}
+    p, m = build(c["device"])
     prompt = c.get(
         "prompt",
         "bottle. jar. carton. plastic tub. food package. can. box. bag. egg carton. container. apple. orange. banana. lettuce. vegetable. fruit.",
