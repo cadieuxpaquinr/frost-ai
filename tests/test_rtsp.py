@@ -1,10 +1,40 @@
 import json, subprocess, tempfile, unittest
 from pathlib import Path
 from inv.capture import replay
-from inv.rtsp import receiver_command
+from inv.rtsp import cleanup, endpoint, receiver_command, wait_listen
 
 
 class Stream(unittest.TestCase):
+    def test_push_with_reordered_h264_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            url = endpoint()
+            receiver = subprocess.Popen(receiver_command(url, job, True))
+            try:
+                wait_listen(receiver, url)
+                subprocess.run(
+                    [
+                        "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        "color=gray:size=160x120:rate=8:duration=5",
+                        "-c:v", "libx264", "-bf", "3", "-g", "8",
+                        "-f", "rtsp", "-rtsp_transport", "tcp", url,
+                    ],
+                    check=True,
+                    timeout=15,
+                )
+                self.assertEqual(receiver.wait(timeout=10), 0)
+                counts = [
+                    int(subprocess.check_output([
+                        "ffprobe", "-v", "error", "-count_packets",
+                        "-show_entries", "stream=nb_read_packets",
+                        "-of", "csv=p=0", str(path),
+                    ]))
+                    for path in job.glob("*.mkv")
+                ]
+                self.assertEqual(sum(counts), 40)
+            finally:
+                cleanup(receiver)
+
     def test_portrait_and_interval(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

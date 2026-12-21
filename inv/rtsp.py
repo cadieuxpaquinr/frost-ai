@@ -46,6 +46,10 @@ def receiver_command(url, job, local, segment_seconds=1):
         "0:v:0",
         "-c:v",
         "copy",
+        # Some RTSP encoders with B-frames omit the first presentation
+        # timestamp. Matroska refuses that packet and aborts the entire session.
+        "-bsf:v",
+        r"setts=pts=if(eq(PTS\,NOPTS)\,0\,PTS)",
         "-f",
         "segment",
         "-segment_time",
