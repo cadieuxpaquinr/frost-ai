@@ -11,7 +11,7 @@ import numpy as np
 
 from inv.slots import Slots
 from inv.ocr_models import READERS
-from inv.triton import benchmark_reader, MODELS, check, infer, settings, connect
+from inv.triton import benchmark_config, MODELS, check, infer, connect
 
 
 def tensors(cfg, frames, crops, roles):
@@ -31,7 +31,8 @@ def tensors(cfg, frames, crops, roles):
 
     with patch("inv.triton.infer", collect), patch("inv.triton_ocr.infer", collect):
         visual = remote_encoder(cfg)
-        ocr = reader(json.dumps(cfg, sort_keys=True))
+        if set(roles) & {"ocr_det", "ocr_rec"}:
+            ocr = reader(json.dumps(cfg, sort_keys=True))
         for path in sorted(crops.rglob("*.jpg"))[:32]:
             x = cv2.imread(str(path))
             if "visual" in roles:
@@ -108,12 +109,12 @@ def main():
     parser.add_argument("--slots", type=int, nargs="+", default=[1, 2, 3, 4, 6, 8])
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument(
-        "--roles", nargs="+", choices=list(MODELS), default=list(MODELS)
+        "--roles", nargs="+", choices=list(MODELS)
     )
     parser.add_argument(
         "--reader",
         choices=sorted(READERS.keys() - {"server"}),
-        help="Deployed Triton OCR reader (defaults to FROST_OCR_READER or mobile)",
+        help="Explicit GPU OCR reader (otherwise follow the Triton profile)",
     )
     args = parser.parse_args()
     if args.summarize:
@@ -129,11 +130,12 @@ def main():
         parser.error("sweeps require --frames and --crops")
     if min(args.slots) < 1 or args.rounds < 1:
         parser.error("slot counts and rounds must be positive")
-    reader_name = args.reader or benchmark_reader()
-    if reader_name not in READERS or reader_name == "server":
-        parser.error("Select a deployed OCR reader with --reader")
-    cfg = settings(reader_name)
-    check(cfg)
+    cfg = benchmark_config(args.reader)
+    available = check(cfg)["models"]
+    if args.roles is None:
+        args.roles = [role for role in MODELS if role in available]
+    elif set(args.roles) - available.keys():
+        parser.error("GPU OCR roles require a deployed --reader")
     data = tensors(cfg, args.frames, args.crops, args.roles)
     for role in args.roles:
         inputs = data[role]

@@ -35,12 +35,12 @@ def concurrency(c):
     }
 
 
-def benchmark_reader():
-    from inv.profiles import read
+def benchmark_config(reader=None):
+    from inv.profiles import load
 
-    return os.getenv(
-        "FROST_OCR_READER", read(None).get("settings", {}).get("reader", "mobile")
-    )
+    if reader:
+        return settings(reader)
+    return load("triton")["settings"]["triton"]
 
 
 def settings(reader="mobile", service=None):
