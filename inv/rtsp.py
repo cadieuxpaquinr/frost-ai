@@ -27,7 +27,11 @@ def wait_listen(receiver, url):
 
 
 def receiver_command(url, job, local):
-    options = ["-rtsp_flags", "listen", "-listen_timeout", "30"] if local else []
+    options = (
+        ["-rtsp_flags", "listen", "-listen_timeout", "30"]
+        if local
+        else ["-timeout", "10000000"]
+    )
     return [
         "ffmpeg",
         "-v",
@@ -58,6 +62,7 @@ def file_publisher(source, url, start, duration):
         "ffmpeg",
         "-v",
         "error",
+        "-xerror",
         "-re",
         "-ss",
         str(start),
@@ -100,7 +105,9 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
     local = not source.startswith("rtsp://")
     if local and not (file or source.startswith(("csi://", "/dev/video"))):
         raise ValueError("Expected an RTSP URL, file, V4L2 device or CSI sensor")
-    c = settings(source, capture or {})
+    # A replay may reuse a CSI or NVENC camera config. Its publisher always
+    # uses the file codec, independent of live sensor and encoder settings.
+    c = settings(source, {} if file else capture or {})
     url = endpoint() if local else source
     gst = c["backend"] == "argus"
     with (job / "capture.log").open("w") as log, ExitStack() as stack:

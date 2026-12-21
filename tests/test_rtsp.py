@@ -41,7 +41,8 @@ class Stream(unittest.TestCase):
                 check=True,
             )
             old = phone.read_bytes()
-            job = replay(root, phone, {}, 0.5, 1)
+            cfg = {"capture": {"backend": "argus", "encoder": "nvv4l2h264enc"}}
+            job = replay(root, phone, cfg, 0.5, 1)
             self.assertEqual(old, phone.read_bytes())
             info = json.loads((job / "recording.json").read_text())
             self.assertEqual((info["width"], info["height"]), (90, 160))
