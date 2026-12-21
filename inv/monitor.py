@@ -40,6 +40,7 @@ def session(cfg, job):
         yield
         return
     from inv.dev_run import stages
+    from inv.flow import concurrent_readers
 
     c = cfg["settings"]
     link = Path(cfg["_live_path"])
@@ -54,7 +55,12 @@ def session(cfg, job):
             (Path(tmp) / "images").symlink_to(events.parent)
         try:
             telemetry.emit(
-                "init", stages=stages(c), reader=c["reader"], total=1, lookups=True
+                "init",
+                concurrent=concurrent_readers(cfg),
+                stages=stages(c),
+                reader=c["reader"],
+                total=1,
+                lookups=True,
             )
             telemetry.emit("clip", name=cfg["storage"], scenario=1, index=1)
             (Path(tmp) / "closed").symlink_to((job / "closed").resolve())

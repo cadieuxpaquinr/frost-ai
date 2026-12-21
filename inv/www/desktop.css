@@ -96,3 +96,4 @@
   .bench .pair,.bench #metrics {grid-template-columns:1fr}
   .bench .line {flex-wrap:wrap}
 }
+.fork.legacy {border-style:dashed}

@@ -7,6 +7,7 @@ import traceback
 
 from inv import master, telemetry
 from inv.capture import play
+from inv.flow import concurrent_readers
 from inv.log import DEV, configure, log
 from inv.pipeline import lock, session_runtime
 from inv.profiles import load
@@ -91,6 +92,7 @@ def run(folder):
     telemetry.emit(
         "init",
         meta=meta,
+        concurrent=concurrent_readers(cfg),
         lookups=True,
         stages=stages(c),
         total=total,

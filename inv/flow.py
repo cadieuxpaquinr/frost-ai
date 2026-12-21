@@ -33,6 +33,16 @@ def parallel(cfg):
     )
 
 
+def concurrent_readers(cfg):
+    if not parallel(cfg):
+        return ()
+    if cfg["settings"].get("always_ocr") and cfg.get("nodes", {}).get("ocr", {}).get(
+        "settings", {}
+    ).get("always_ocr", True):
+        return ("barcode", "visual", "ocr")
+    return ("barcode", "visual")
+
+
 class Lane:
     """Keep the REQ socket on its owning thread for the entire session."""
 
@@ -164,17 +174,8 @@ class Flow:
         ]
         self.detector = cycle(self.detectors)
         self.parallel = parallel(owner.cfg)
-        self.early_ocr = (
-            self.parallel
-            and owner.cfg["settings"].get("always_ocr")
-            and owner.cfg.get("nodes", {})
-            .get("ocr", {})
-            .get("settings", {})
-            .get("always_ocr", True)
-        )
-        self.readers = (
-            ("barcode", "visual", "ocr") if self.early_ocr else ("barcode", "visual")
-        )
+        self.readers = concurrent_readers(owner.cfg)
+        self.early_ocr = "ocr" in self.readers
         self.eager = owner.cfg["settings"].get("eager_crops", True)
         self.lanes = {
             k: Lane(owner, k, self.depth)

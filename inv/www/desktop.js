@@ -110,7 +110,7 @@ const desk=(()=>{
   }
   function nodes(){
     const stages=data.stages,keys=Object.keys(stages);
-    const signature=keys.join(",");
+    const signature=JSON.stringify([keys,data.concurrent]);
     if(graph.dataset.keys!==signature||!graph.children.length){
       graph.dataset.keys=signature;
       graph.replaceChildren();
@@ -124,8 +124,19 @@ const desk=(()=>{
         arrow();node(graph,k);
       }
       arrow();add(graph,"div","Tracks","join");
-      const fork=add(graph,"div",null,"fork");
-      for(const k of keys.filter(k=>!["probe","hands","arms","pose","detect"].includes(k)))node(fork,k);
+      const readers=keys.filter(k=>!["probe","hands","arms","pose","detect"].includes(k));
+      const parallel=data.concurrent;
+      const group=parallel?.length?add(graph,"div",null,"fork"):null;
+      if(!parallel){
+        const legacy=add(graph,"div",null,"fork legacy");
+        legacy.title="Reader stages · concurrency configuration unavailable for this recording";
+        for(const k of readers)node(legacy,k);
+      }else{
+        for(const k of readers){
+          if(parallel.includes(k.startsWith("ocr")||k==="crop"?"ocr":k))node(group,k);
+          else {arrow();node(graph,k);}
+        }
+      }
       arrow();add(graph,"div","Fusion","join");arrow();add(graph,"div","Inventory","join");
     }
     for(const b of graph.querySelectorAll("button")){

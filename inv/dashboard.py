@@ -186,7 +186,9 @@ class Timeline:
         elif kind == "init":
             self.start = e["time"]
             self.lookup_enabled = e.get("lookups", False)
-            self.info.update(total=e["total"], reader=e["reader"])
+            self.info.update(
+                total=e["total"], reader=e["reader"], concurrent=e.get("concurrent")
+            )
             self.stages = {k: Stage(n, self.start) for k, n in e["stages"].items()}
         elif kind == "lookup":
             key = e["kind"]
@@ -299,13 +301,17 @@ class Dashboard:
 
     def refresh_idle(self):
         self.idle = {}
+        self.idle_readers = ()
         try:
             from inv.dev_run import stages
+            from inv.flow import concurrent_readers
             from inv.profiles import load
 
+            cfg = load()
+            self.idle_readers = concurrent_readers(cfg)
             self.idle = {
                 k: Stage(n).status(0, self.limit, False)
-                for k, n in stages(load()["settings"]).items()
+                for k, n in stages(cfg["settings"]).items()
             }
         except (ImportError, ValueError, FileNotFoundError):
             # The standalone web command also works without the model environment.
@@ -413,7 +419,12 @@ class Dashboard:
                 self.proc.poll()
             if not self.timeline:
                 return dict(
-                    phase="Ready", running=False, elapsed=0, stages=self.idle, clips=[]
+                    phase="Ready",
+                    running=False,
+                    elapsed=0,
+                    stages=self.idle,
+                    clips=[],
+                    concurrent=self.idle_readers,
                 )
             try:
                 fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
