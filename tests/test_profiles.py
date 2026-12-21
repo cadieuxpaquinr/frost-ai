@@ -42,9 +42,12 @@ class Profiles(unittest.TestCase):
                 load("fast")
 
     def test_balanced_triton(self):
+        with patch("platform.machine", return_value="aarch64"):
+            self.assertEqual(load("triton")["settings"]["decoder"], "cpu")
         with patch("platform.machine", return_value="x86_64"):
             cfg = load("triton")
             self.assertTrue(cfg["settings"]["low_memory"])
+            self.assertEqual(cfg["settings"]["decoder"], "auto")
             self.assertTrue(cfg["capture"]["low_memory"])
             with patch.dict("os.environ", FROST_LOW_MEMORY="false"):
                 self.assertFalse(load("triton").get("capture", {}).get("low_memory"))

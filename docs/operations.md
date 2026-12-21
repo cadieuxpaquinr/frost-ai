@@ -88,6 +88,16 @@ The web process reads `user.web` and `development.web` on startup. Development r
 
 Use an unused storage ID when comparing presets. Set `settings.gallery` to the same index in each test. The CLI accepts a full unregistered YAML path via either option. For a partial file, specify the base with `--profile` or a top-level `profile` key in the file. Choose one location. Mappings merge recursively and explicit settings, lists and commands replace inherited values. Passing an entire old configuration as overrides can replace most of a preset. Relative paths resolve from the repository root.
 
+### Adaptive video decoding
+
+The x64 Triton profile defaults to `settings.decoder: auto`. Other profiles and ARM64 default to `cpu`. Reinstall the x64 dependencies after upgrading to get PyAV 19.1.0. You can change the decoder in the dev GUI, in YAML or temporarily with `FROST_DECODER`.
+
+- `auto` tries NVIDIA NVDEC for adaptive sampling. If hardware decoding fails, the sampler warns, resumes on CPU at the same frame and stays on CPU for the session.
+- `nvdec` requires adaptive sampling and CUDA video surfaces. Use this for GPU validation. A hardware decoding failure stops the run.
+- `cpu` avoids the sampler's GPU memory allocation. Fixed sampling always uses OpenCV on CPU.
+
+Both live and replayed RTSP segments use this setting. Only frames needed for quality probes or the closing check are downloaded from the GPU. Color conversion and selection still run on CPU. This setting leaves file replay publishing and the camera preview unchanged. Check the Decoding row during a run to confirm which backend processed the latest batch.
+
 ### Adaptive sampling
 
 The fast profile decodes every video packet and probes brightness at approximately `probe_hz` using frame timestamps. It also examines the final frame. The sampler measures Laplacian variance and the ratio of edge strength to gradient energy at up to 640 pixels on the longer side. It discards underexposed, overexposed and soft probes before full-resolution color conversion or JPEG output. `min_edge` and `min_detail` are minimum scores. Increase them to reject more blur. They are camera-dependent heuristics. A textureless shelf may fail both checks. A rejected final probe prevents committing changes based on earlier clear views.

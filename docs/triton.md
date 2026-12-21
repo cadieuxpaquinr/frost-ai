@@ -44,7 +44,7 @@ The site variables override the corresponding fields on this profile only. Keep 
 The x64 `triton` profile enables balanced client memory settings by default. Set `FROST_LOW_MEMORY=false` or `settings.low_memory: false` to disable the client limits.
 
 - File replay uses six FFmpeg decoder threads and four filter threads to bound full-resolution buffers. Live RTSP input skips this publisher.
-- Adaptive sampling uses four decoder threads. Built-in workers on glibc default to a 2 MiB mmap threshold so large temporary allocations can be returned to the OS. An explicit `MALLOC_MMAP_THRESHOLD_` takes precedence. Custom node commands keep their own allocator settings.
+- Adaptive sampling with software decoding uses four decoder threads. With [NVDEC](operations.md#adaptive-video-decoding), the built-in sampler opens a separate CUDA context for video decoding. Inference weights stay on Triton. Built-in workers on glibc default to a 2 MiB mmap threshold so large temporary allocations can be returned to the OS. An explicit `MALLOC_MMAP_THRESHOLD_` takes precedence. Custom node commands keep their own allocator settings.
 - Resolution, frame selection rules, model precision and inference slots stay unchanged. Measure wall time and compare final SKU quantities on the target device.
 
 The [WSL launcher](../deploy/start-frost.sh) links only the selected detector and `frost_marqo` from `~/nvidia/models` into `~/nvidia/run/frost-models-<detector>`. It preserves the original model repository. The following values apply to the native Triton process only, independently of the FROST switch.

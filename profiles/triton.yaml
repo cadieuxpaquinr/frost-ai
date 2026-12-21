@@ -38,6 +38,7 @@ settings:
   hands: true
   incremental: true
 x64_settings:
+  decoder: auto
   low_memory: true
   reader: v6-small
   background_min_text: 6
