@@ -1,7 +1,7 @@
 import time, traceback, shutil, json, fcntl
 from pathlib import Path
 from contextlib import closing, contextmanager
-from inv import telemetry
+from inv import telemetry, monitor
 from inv.log import DEBUG, DEV, RELEASE, log
 from inv.runtime import Runtime
 from inv.stream import Evidence, enabled, batches, interaction_frames
@@ -188,6 +188,12 @@ def pending(root):
 
 @contextmanager
 def session_runtime(cfg, root):
+    with monitor.publisher(cfg), _runtime(cfg, root) as runtime:
+        yield runtime
+
+
+@contextmanager
+def _runtime(cfg, root):
     runtime = Runtime(cfg, root / "nodes") if cfg["settings"].get("keep_warm") else None
     try:
         if runtime and cfg["settings"].get("preload", False):
@@ -261,6 +267,11 @@ def continuous(cfg, root, job, r, stream):
 
 
 def consume(cfg, root, job, runtime=None):
+    with monitor.session(cfg, job):
+        return _consume(cfg, root, job, runtime)
+
+
+def _consume(cfg, root, job, runtime=None):
     """Follow a single producer, draining its last segment only after validation."""
     state = Evidence() if enabled(cfg) else None
     log(DEV, f"Processing session={job.name} incremental={state is not None}")

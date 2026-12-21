@@ -47,7 +47,8 @@ def play(root, source, cfg, runtime, start=0, duration=None):
     def publish():
         replay(root, source, cfg, start, duration, job=job)
         closed = time.monotonic()
-        telemetry.emit("phase", name="Draining")
+        if not cfg.get("_monitor"):
+            telemetry.emit("phase", name="Draining")
         return closed
 
     with ThreadPoolExecutor(max_workers=1) as pool:

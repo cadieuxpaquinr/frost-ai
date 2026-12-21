@@ -1,6 +1,7 @@
 """Independent Linux HTTP listeners for the inventory and development GUIs."""
 
 import json
+import fcntl
 import sqlite3
 import subprocess
 from contextlib import ExitStack, closing, contextmanager
@@ -230,7 +231,8 @@ def handler(root, dev, dashboard=None, service=None, control=False, gallery=None
                 return self.query()
             if dev and dashboard:
                 if path == "/api/status":
-                    return self.respond(dashboard.status())
+                    source = parse_qs(urlsplit(self.path).query).get("source", ["auto"])[0]
+                    return self.respond(dashboard.status(source))
                 if path == "/api/videos":
                     return self.respond(list(dashboard.videos()))
                 if path.startswith("/api/image/"):
@@ -432,6 +434,8 @@ def serve_release(service, options):
                 dashboard = Dashboard(
                     Path(options.get("FROST_DEV_STATE", "state/development")), options
                 )
+                flag = stack.enter_context((dashboard.root / "dashboard.lock").open("a"))
+                fcntl.flock(flag, fcntl.LOCK_SH)
             handlers.append(
                 (
                     host,
@@ -478,6 +482,9 @@ def main():
                     handler(root, dev, dashboard, gallery=options.get("FROST_GALLERY")),
                 )
             )
+            if dashboard:
+                flag = stack.enter_context((dashboard.root / "dashboard.lock").open("a"))
+                fcntl.flock(flag, fcntl.LOCK_SH)
             servers.append(server)
             log(
                 DEV,

@@ -9,6 +9,27 @@ from inv.dashboard import Dashboard, Timeline
 
 
 class DashboardTests(unittest.TestCase):
+    def test_follow_live_workers(self):
+        from inv import monitor, telemetry
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            dashboard = Dashboard(root)
+            cfg = dict(_monitor=d, settings={"reader": "server"}, storage="test")
+            with monitor.publisher(cfg):
+                for _ in range(2):
+                    with monitor.session(cfg, root):
+                        telemetry.emit("queue", stage="visual", image=None, id="id")
+                        telemetry.emit("start", stage="visual", slot=0, id="id")
+                        live = dashboard.status()
+                        self.assertTrue(live["running"])
+                        self.assertTrue(live["stages"]["visual"]["slots"][0]["busy"])
+                        self.assertFalse(dashboard.status("dev")["running"])
+                        (root / "closed").touch()
+                        self.assertEqual(dashboard.status()["phase"], "Draining")
+                        (root / "closed").unlink()
+                    self.assertFalse(dashboard.status()["sources"])
+            self.assertIsNone(telemetry.folder)
+
     def test_seed_is_a_copy(self):
         from inv.dev_run import copy_inventory, stages
         from inv.nodes.store import db

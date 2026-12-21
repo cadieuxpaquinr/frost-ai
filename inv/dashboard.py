@@ -166,7 +166,12 @@ class Timeline:
     def apply(self, e):
         kind = e["event"]
         if "stage" in e:
-            self.stages[e["stage"]].apply(e)
+            if e["stage"] not in self.stages:
+                self.stages[e["stage"]] = Stage(1, self.start)
+            stage = self.stages[e["stage"]]
+            while len(stage.slots) <= e.get("slot", 0):
+                stage.slots.append(None)
+            stage.apply(e)
         elif kind == "init":
             self.start = e["time"]
             self.lookup_enabled = e.get("lookups", False)
@@ -272,6 +277,7 @@ class Dashboard:
         except (ImportError, ValueError, FileNotFoundError):
             # The standalone web command also works without the model environment.
             pass
+        self.live = {}
         self.timeline = None
         self.proc = None
         self.gate = self.root / "runner.lock"
@@ -332,7 +338,32 @@ class Dashboard:
             self.timeline = Timeline(folder)
             self.pointer.write_text(folder.name)
 
-    def status(self):
+    def sources(self):
+        from inv.monitor import active
+        self.live = {
+            p.name: self.live.get(p.name) or Timeline(p) for p in active(self.root)
+        }
+        return self.live
+
+    def status(self, source="auto"):
+        with self.lock:
+            sources = self.sources()
+            names = {}
+            selected = None
+            for key, timeline in sources.items():
+                try:
+                    status = timeline.status(self.limit, True)
+                    closed = timeline.folder / "closed"
+                    if closed.exists():
+                        status.update(phase="Draining", post_close=max(0, time.time() - closed.stat().st_mtime))
+                    names[key] = status.get("name", key)
+                    if source == key or (source == "auto" and selected is None):
+                        selected = status
+                except FileNotFoundError:
+                    continue  # session completed during poll
+        return dict(selected or self.replay_status(), sources=names)
+
+    def replay_status(self):
         with self.lock, self.gate.open("a") as guard:
             if self.proc:
                 self.proc.poll()
@@ -348,7 +379,10 @@ class Dashboard:
             return self.timeline.status(self.limit, running)
 
     def image(self, key):
-        if self.timeline and re.fullmatch("[a-f0-9]{32}", key):
-            path = self.timeline.folder / (key + ".jpg")
-            if path.is_file():
-                return path.read_bytes()
+        if re.fullmatch("[a-f0-9]{32}", key):
+            for timeline in (self.timeline, *self.live.values()):
+                if timeline:
+                    try:
+                        return (timeline.folder / (key + ".jpg")).read_bytes()
+                    except FileNotFoundError:
+                        continue

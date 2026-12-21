@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const labels = {probe:"Blur & light",hands:"Hands", detect:"Grounding DINO", barcode:"ZXing",visual:"Marqo L",ocr_cpu:"OCR · CPU",crop:"OCR crops",ocr_det:"Text detection",ocr_rec:"Text recognition"};
+const labels = {ocr:"OCR",arms:"Arms",pose:"Pose",probe:"Blur & light",hands:"Hands", detect:"Grounding DINO", barcode:"ZXing",visual:"Marqo L",ocr_cpu:"OCR · CPU",crop:"OCR crops",ocr_det:"Text detection",ocr_rec:"Text recognition"};
 let state, currentImage, revision, starting=false, uploading=false;
 const url = key => "/api/image/"+key;
 
@@ -116,6 +116,15 @@ function render(s) {
     $("#history").selectedIndex=0;
     revision=null;
   }
+  const source=$("#source");
+  const signature=JSON.stringify(s.sources);
+  if(source.dataset.signature!==signature){
+    const pick=source.value;
+    source.replaceChildren(new Option("Follow active inference","auto"),new Option("Dev replay","dev"),
+      ...Object.entries(s.sources||{}).map(([key,name])=>new Option(name+" · "+key.slice(-5),key)));
+    source.value=pick==="dev"||s.sources?.[pick]?pick:"auto";
+    source.dataset.signature=signature;
+  }
   state=s;
   disabled();
   $("#post").textContent=(s.post_close||0).toFixed(2)+"s";
@@ -175,7 +184,8 @@ async function start(video) {
   try {
     await api("run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video})});
     $("#history").selectedIndex=0;
-    render(await api("status"));
+    $("#source").value="dev";
+    render(await api("status?source=dev"));
   } catch(e) {message(e.message);}
   finally {starting=false;disabled();}
 }
@@ -195,7 +205,7 @@ $("#file").onchange=async e=>{
 };
 async function poll() {
   try {
-    if (!document.hidden && !starting) render(await api("status"));
+    if (!document.hidden && !starting) render(await api("status?source="+encodeURIComponent($("#source").value)));
   } catch {$("#phase").textContent="Disconnected";}
   setTimeout(poll,state?.running?300:1200);
 }
