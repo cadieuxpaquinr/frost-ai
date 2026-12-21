@@ -127,7 +127,7 @@ class Stage:
         while self.recent and self.recent[0] < now - 1:
             self.recent.popleft()
         return dict(
-            slots=self.slots,
+            slots=[dict(slot) if slot else None for slot in self.slots],
             waiting=len(self.queue),
             queue=list(self.queue.values())[:limit],
             actual=len(self.recent) if running else 0,
@@ -145,6 +145,8 @@ class Timeline:
     def __init__(self, folder):
         self.folder = folder
         self.trace = Trace()
+        self.identity = None
+        self.generation = time.monotonic_ns()
         try:
             self.offset = int((folder / "offset").read_text())
         except FileNotFoundError:
@@ -239,6 +241,12 @@ class Timeline:
         path = self.folder / "events.jsonl"
         if path.is_file():
             with path.open("rb") as f:
+                stat = os.fstat(f.fileno())
+                if self.identity is not None and (
+                    self.identity != stat.st_ino or stat.st_size < self.offset
+                ):
+                    self.__init__(self.folder)
+                self.identity = stat.st_ino
                 f.seek(self.offset)
                 for line in f:
                     if not line.endswith(b"\n"):
@@ -261,6 +269,7 @@ class Timeline:
         return dict(
             self.info,
             run=self.folder.name,
+            generation=str(self.generation),
             running=running,
             elapsed=max(0, elapsed),
             post_close=self.post_close
@@ -290,7 +299,7 @@ class Dashboard:
         self.uploads.mkdir(parents=True, exist_ok=True)
         self.limit = max(0, int(options.get("FROST_DEV_QUEUE_PREVIEW", "4")))
         self.cap = int(options.get("FROST_DEV_UPLOAD_MB", "1024")) * 1024**2
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.refresh_idle()
         self.live = {}
         self.timeline = None
@@ -470,7 +479,6 @@ class Updates:
     def __init__(self):
         self.previous = {}
         self.offset = 0
-        self.next_trace = 0
         self.next_clock = 0
         self.run = None
         self.camera_stamp = None
@@ -508,7 +516,14 @@ class Updates:
 
     def encode(self, status, read=None, trace=None):
         run = status.get("run")
-        reset = not self.previous or self.run != run
+        reset = (
+            not self.previous
+            or self.run != run
+            or (
+                "generation" in status
+                and self.previous.get("generation") != json.dumps(status["generation"])
+            )
+        )
         self.run = run
         fields = {}
         for key, value in status.items():
@@ -531,12 +546,10 @@ class Updates:
         if trace and run:
             if reset:
                 self.offset = 0
-                self.next_trace = 0
-            now = time.monotonic()
-            # A slower cadence for chart data leaves slot updates responsive.
-            # Always flush pending completions on the transition to idle.
-            if now >= self.next_trace or (
-                not status["running"] and self.previous.get("running") == "true"
+            if (
+                reset
+                or fields.get("trace_revision") != self.previous.get("trace_revision")
+                or (not status["running"] and self.previous.get("running") == "true")
             ):
                 page = trace(run, self.offset)
                 if page is not None:
@@ -544,7 +557,6 @@ class Updates:
                     changes.append(
                         '"timeline":' + json.dumps(page, separators=(",", ":"))
                     )
-                    self.next_trace = now + 0.28 if status["running"] else float("inf")
         if reset:
             changes.append('"reset":true')
         # Check for new inputs more frequently than the elapsed time display.

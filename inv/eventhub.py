@@ -1,0 +1,173 @@
+"""One producer of latest-state snapshots shared by all dev GUI clients."""
+
+import threading
+import time
+from pathlib import Path
+from inv.dashboard import Updates
+from inv.notifications import Notifications
+
+
+class EventHub:
+    def __init__(self, dashboard):
+        self.dashboard = dashboard
+        self.watch = Notifications()
+        self.changed = threading.Condition()
+        self.revision = 0
+        self.closed = False
+        self.snapshots = {}
+        self.cameras = {}
+        self.expiries = {}
+        self.exited = set()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        with self.changed:
+            self.closed = True
+            self.changed.notify_all()
+        self.watch.notify()
+        self.thread.join()
+        self.watch.close()
+
+    def subscribe(self):
+        d = self.dashboard
+        paths = {d.root, Path.cwd(), Path.cwd() / ".local-profiles"}
+        pids = set()
+        if d.proc and d.proc.poll() is None:
+            pids.add(d.proc.pid)
+        if d.timeline:
+            paths.add(d.timeline.folder)
+        # Register each level before enumerating the next, including sessions
+        # created while attaching to a long-lived CLI publisher.
+        self.watch.subscribe(paths | set(self.watch.paths), set(self.watch.processes))
+        publishers = set(d.root.glob("live-*"))
+        paths.update(publishers)
+        self.watch.subscribe(paths | set(self.watch.paths), set(self.watch.processes))
+        for folder in publishers:
+            paths.update(folder.glob("session-*"))
+        self.watch.subscribe(paths | set(self.watch.paths), set(self.watch.processes))
+        self.exited.intersection_update(publishers)
+        for key, timeline in list(d.sources().items()):
+            if timeline.folder.parent in self.exited:
+                del d.live[key]
+            else:
+                pids.add(int(timeline.folder.parent.name.split("-")[1]))
+        for folder in list(paths):
+            if (
+                folder.name.startswith("session-")
+                or d.timeline
+                and folder == d.timeline.folder
+            ):
+                for name in ("camera.jpg", "closed", "events.jsonl"):
+                    link = folder / name
+                    if link.is_symlink():
+                        paths.add(link.resolve().parent)
+        self.watch.subscribe(paths, pids)
+
+    def collect(self, topology):
+        d = self.dashboard
+        with d.lock:
+            if topology:
+                self.subscribe()
+            snapshots = {"dev": d.replay_status()}
+            names = {}
+            for key, t in list(d.live.items()):
+                try:
+                    status = t.status(d.limit, True)
+                    closed = t.folder / "closed"
+                    if closed.exists():
+                        status.update(
+                            phase="Draining",
+                            post_close=max(0, time.time() - closed.stat().st_mtime),
+                        )
+                    snapshots[key] = status
+                    names[key] = status.get("name", key)
+                except FileNotFoundError:
+                    continue
+            self.expiries.clear()
+            for key, s in snapshots.items():
+                s["_stamp"] = time.monotonic()
+                timeline = d.timeline if key == "dev" else d.live[key]
+                if timeline:
+                    s["trace_revision"] = str(timeline.offset)
+                    if s["running"]:
+                        for name, row in s["stages"].items():
+                            self.expiries[s["run"], name] = tuple(
+                                sorted(t + 1 for t in timeline.stages[name].recent)
+                            )
+                camera = self.cameras.setdefault(key, Updates())
+                s.update(sources=names, camera=camera.camera(d.camera(s)))
+            for key in self.cameras.keys() - snapshots.keys():
+                del self.cameras[key]
+            snapshots["auto"] = snapshots[next(iter(names), "dev")]
+            return snapshots
+
+    def publish(self, snapshots):
+        with self.changed:
+            self.snapshots = snapshots
+            self.revision += 1
+            self.changed.notify_all()
+
+    def wait(self, revision, source, timeout=5):
+        with self.changed:
+            self.changed.wait_for(
+                lambda: self.closed or self.revision != revision, timeout
+            )
+            if self.closed:
+                raise ConnectionAbortedError
+            if self.revision == revision:
+                return revision, None
+            status = self.snapshots.get(source, self.snapshots["dev"]).copy()
+            age = time.monotonic() - status.pop("_stamp")
+            if status["running"]:
+                status["elapsed"] += age
+                if status["phase"] == "Draining":
+                    status["post_close"] += age
+            return self.revision, status
+
+    def run(self):
+        try:
+            self._run()
+        finally:
+            with self.changed:
+                self.closed = True
+                self.changed.notify_all()
+
+    def _run(self):
+        events = {"sources"}
+        deadline = None
+        while not self.closed:
+            if events:
+                topology = bool(
+                    events & {"sources", "overflow", "config"}
+                    or any(isinstance(v, int) for v in events)
+                )
+                for pid in events:
+                    if isinstance(pid, int):
+                        self.exited.update(self.dashboard.root.glob(f"live-{pid}-*"))
+                snapshots = self.collect(topology)
+                self.publish(snapshots)
+            else:
+                # A request aged out of the one-second rate window. Only
+                # update in-memory counters, without checking any files.
+                snapshots = {}
+                for key, status in self.snapshots.items():
+                    stages = {}
+                    for name, row in status["stages"].items():
+                        k = status.get("run"), name
+                        recent = tuple(
+                            t for t in self.expiries.get(k, ()) if t > time.monotonic()
+                        )
+                        self.expiries[k] = recent
+                        stages[name] = dict(row, actual=len(recent))
+                    snapshots[key] = dict(status, stages=stages)
+                self.publish(snapshots)
+            deadline = min(
+                (times[0] for times in self.expiries.values() if times), default=None
+            )
+            while not self.closed:
+                events = self.watch.wait(
+                    None if deadline is None else max(0, deadline - time.monotonic())
+                )
+                if events or deadline is not None and time.monotonic() >= deadline:
+                    break

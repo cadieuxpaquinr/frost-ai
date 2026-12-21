@@ -97,6 +97,11 @@ class Notifications:
                         events.add("sources")
                     elif name == "events.jsonl" and mask & (MODIFY | MOVED_TO | DELETE):
                         events.add("trace")
+                    elif (
+                        name in ("camera.jpg", "closed", "events.jsonl")
+                        and mask & CREATE
+                    ):
+                        events.add("sources")
                     elif name in ("camera.jpg", "closed") and mask & (
                         MOVED_TO | CLOSE_WRITE | DELETE | CREATE
                     ):
