@@ -118,6 +118,7 @@ function render(s) {
   }
   state=s;
   disabled();
+  $("#post").textContent=(s.post_close||0).toFixed(2)+"s";
   const t=Math.floor(s.elapsed);
   $("#elapsed").textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,"0")).join(":");
   $("#phase").textContent=s.phase;
@@ -146,6 +147,7 @@ function render(s) {
     const find=q=>row.querySelector(q);
     find(".rates strong").textContent=stage.actual;
     find(".rates b").textContent=stage.mean.toFixed(2);
+    find(".rates output").textContent=stage.p95_ms==null?"–":stage.p95_ms+" ms";
     if (key==="probe") {
       const slot=stage.slots[0];
       const verdict=slot?.busy ? "Checking" : ({pass:"Passed",blur:"Blur",light:"Exposure"})[slot?.verdict] || "Waiting";

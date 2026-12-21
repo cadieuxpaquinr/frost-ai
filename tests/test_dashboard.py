@@ -9,6 +9,21 @@ from inv.dashboard import Dashboard, Timeline
 
 
 class DashboardTests(unittest.TestCase):
+    def test_latency_and_drain_time(self):
+        t = Timeline(Path("."))
+        t.apply(dict(event="init", stages={"visual": 1}, time=0, total=2, reader="cpu"))
+        s = t.stages["visual"]
+        for i in range(1, 21):
+            s.apply(dict(event="queue", id=i, image="img"))
+            s.apply(dict(event="start", id=i, slot=0, time=i))
+            s.apply(dict(event="finish", id=i, time=i + i / 1000))
+        self.assertEqual(s.status(22, 1, False)["p95_ms"], 19)
+        for when in (24, 40):
+            t.apply(dict(event="phase", name="Draining", time=when))
+            t.apply(dict(event="complete", time=when+2))
+        t.apply(dict(event="end", time=44))
+        self.assertEqual(t.status(1, False)["post_close"], 4)
+
     def test_queue_slots_and_rates(self):
         with tempfile.TemporaryDirectory() as d:
             t = Timeline(Path(d))

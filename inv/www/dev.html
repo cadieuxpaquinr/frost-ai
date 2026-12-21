@@ -11,7 +11,7 @@
 <body>
 <header>
 <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><g id="arm"><path d="M20 3v34M15 6l5 5 5-5M15 34l5-5 5 5"/></g><use href="#arm" transform="rotate(60 20 20)"/><use href="#arm" transform="rotate(120 20 20)"/></svg>FROST <b>DEV</b></div>
-<div class="clock">Elapsed <time id="elapsed">00:00</time></div>
+<div class="clock">Post-close <time id="post">0.00s</time> Elapsed <time id="elapsed">00:00</time></div>
 </header>
 <main>
 <section class="panel scene">
@@ -35,7 +35,6 @@
 </section>
 <div class="line heading"><h1>Pipeline</h1><span>Requests / second</span></div>
 <div id="stages"></div>
-<p class="hint">Bright tiles are active. Dim tiles show the last completed input. Tap an image to enlarge it. Live rates cover the last second. Each stage’s mean excludes seconds with zero completed requests.</p>
 <aside class="panel lookups" aria-labelledby="lookupTitle">
 <h2 id="lookupTitle">Database lookups</h2>
 <div class="lookupAxis"><span id="scale"></span><span id="interval">Per run</span></div>
@@ -57,7 +56,7 @@
 </aside>
 <template id="stage">
 <section class="panel stage">
-<div class="line"><h2></h2><div class="rates">Live <strong></strong> Mean <b></b></div></div>
+<div class="line"><h2></h2><div class="rates">Live <strong></strong> Mean <b></b><span title="95th percentile from request start to finish">P95 <output>–</output></span></div></div>
 <div class="strip">
 <div><small class="slotsLabel"></small><div class="tiles slots"></div></div>
 <div class="waiting"><small class="queueLabel"></small><div class="tiles queue"></div></div>

@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import fcntl
+from bisect import insort
 import json
 import os
 from pathlib import Path
@@ -89,12 +90,15 @@ class Stage:
         self.count = 0
         self.failures = 0
         self.verdicts = {}
+        self.started = {}
+        self.latencies = []
 
     def apply(self, e):
         key = e["id"]
         if e["event"] == "queue":
             self.queue[key] = e["image"]
         elif e["event"] == "start":
+            self.started[key] = e.get("time")
             self.slots[e["slot"]] = dict(id=key, image=self.queue.pop(key), busy=True)
         elif e["event"] == "cancel":
             self.queue.pop(key, None)
@@ -104,7 +108,10 @@ class Stage:
                     slot["busy"] = False
                     if "verdict" in e:
                         slot["verdict"] = e["verdict"]
+            start = self.started.pop(key, None)
             if e["event"] == "finish":
+                if start is not None:
+                    insort(self.latencies, (e["time"] - start) * 1000)
                 if "verdict" in e:
                     result = e["verdict"]
                     self.verdicts[result] = self.verdicts.get(result, 0) + 1
@@ -123,6 +130,8 @@ class Stage:
             queue=list(self.queue.values())[:limit],
             actual=len(self.recent) if running else 0,
             mean=round(self.count / max(1, len(self.active_seconds)), 2),
+            p95_ms=round(self.latencies[-1 - len(self.latencies) // 20], 2)
+            if self.latencies else None,
             count=self.count,
             failures=self.failures,
             verdicts=self.verdicts.copy(),
@@ -137,6 +146,8 @@ class Timeline:
         self.info = dict(phase="Starting", clips=[], index=0)
         self.start = self.end = None
         self.seconds = {}
+        self.closed = None
+        self.post_close = 0
         self.counts = {
             key: dict(count=0, hits=0)
             for key in ("barcode", "candidate", "catalog", "vector")
@@ -178,9 +189,14 @@ class Timeline:
             )
         elif kind == "phase":
             self.info["phase"] = e["name"]
+            if e["name"] == "Draining":
+                self.closed = e["time"]
         elif kind == "preview":
             self.info["preview"] = dict(e, name=self.info["name"])
         elif kind == "complete":
+            if self.closed is not None:
+                self.post_close += e["time"] - self.closed
+                self.closed = None
             preview = self.info.get("preview")
             if preview and preview["name"] == self.info["name"] and preview["final"]:
                 self.info["clips"].append(preview)
@@ -219,6 +235,9 @@ class Timeline:
             run=self.folder.name,
             running=running,
             elapsed=max(0, elapsed),
+            post_close=self.post_close + (
+                max(0, (self.end or now) - self.closed) if self.closed is not None and (self.end or running) else 0
+            ),
             lookups=self.graph(elapsed)
             if getattr(self, "lookup_enabled", False)
             else None,

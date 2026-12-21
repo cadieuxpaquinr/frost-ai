@@ -91,8 +91,8 @@ h2,.rates strong,.rates b{font-size:14px}
     height:calc(100dvh - clamp(44px,6.5dvh,70px) - var(--pad));
     display:grid;
     grid-template-columns:minmax(0,35fr) minmax(0,65fr);
-    grid-template-rows:auto auto minmax(0,1fr) auto;
-    grid-template-areas:"scene controls" "scene heading" "scene stages" "scene hint";
+    grid-template-rows:auto auto minmax(0,1fr);
+    grid-template-areas:"scene controls" "scene heading" "scene stages";
     gap:var(--gap) var(--pad)
   }
   .panel {margin:0}
@@ -105,7 +105,7 @@ h2,.rates strong,.rates b{font-size:14px}
   li div {min-width:0}
   .controls {grid-area:controls;padding:var(--gap) var(--pad)}
   .controls .line {margin-bottom:var(--gap)}
-  .buttons {grid-template-columns:auto auto minmax(0,1fr) auto;gap:var(--gap)}
+  .buttons {grid-template-columns:auto auto minmax(0,1fr);gap:var(--gap)}
   .buttons>* {padding-inline:clamp(6px,.8vw,16px);font-size:clamp(13px,1vw,16px);min-height:clamp(34px,5dvh,48px)}
   .heading {grid-area:heading;padding:0 2px}
   h1 {font-size:18px}
@@ -155,7 +155,7 @@ h2,.rates strong,.rates b{font-size:14px}
 @media (min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3) {
   main {
     grid-template-columns:minmax(0,30fr) minmax(0,51fr) minmax(172px,19fr);
-    grid-template-areas:"scene controls graph" "scene heading graph" "scene stages graph" "scene hint graph"
+    grid-template-areas:"scene controls graph" "scene heading graph" "scene stages graph"
   }
   .lookups {grid-area:graph;padding:var(--pad);gap:var(--gap);grid-template-rows:auto auto minmax(0,1fr) auto auto auto}
   .lookups section div {font-size:clamp(12px,.9vw,16px)}
@@ -181,3 +181,10 @@ h2,.rates strong,.rates b{font-size:14px}
 #stage-probe .queue {display:block;color:var(--ice);font-size:12px;font-variant-numeric:tabular-nums}
 #stage-probe .waiting {align-self:center}
 #stage-probe .slotsLabel {overflow:hidden;text-overflow:ellipsis}
+
+.rates {flex-wrap:wrap;justify-content:flex-end}
+.rates span {white-space:nowrap}
+.rates output {color:var(--ice);font:600 12px monospace}
+@media(min-width:960px) and (min-aspect-ratio:4/3){
+  .rates {justify-content:flex-start;row-gap:1px}
+}
