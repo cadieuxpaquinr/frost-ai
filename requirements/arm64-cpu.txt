@@ -1,4 +1,5 @@
-av==16.1.0
+av==16.1.0; platform_machine != "x86_64"
+av==19.1.0; platform_machine == "x86_64"
 accelerate==1.16.0
 anyio==4.16.0
 attrs==26.1.0
