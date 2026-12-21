@@ -77,3 +77,17 @@ class Client(unittest.TestCase):
             connect.return_value.is_model_ready.return_value = False
             with self.assertRaisesRegex(RuntimeError, "unavailable"):
                 check(settings())
+
+    def test_same_name_wrong_model_fails_preflight(self):
+        from inv.triton import check_layout
+
+        meta = dict(
+            inputs=[dict(name="INPUT__0", datatype="FP16", shape=[-1, 3, 256, 256])],
+            outputs=[dict(name="OUTPUT__0", datatype="FP32", shape=[-1, 1024])],
+        )
+        check_layout("visual", meta)
+        with self.assertRaises(ValueError):
+            check_layout("detect", meta)
+        meta["outputs"][0]["shape"] = [-1, 512]
+        with self.assertRaises(ValueError):
+            check_layout("visual", meta)

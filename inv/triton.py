@@ -57,7 +57,39 @@ def client(endpoint, timeout):
 
 
 def connect(cfg):
+    if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", cfg["endpoint"]):
+        raise ValueError("Triton must use the loopback interface")
     return client(cfg["endpoint"], cfg["timeout"])
+
+
+LAYOUTS = {
+    "detect": ([1, 3, 1333, 750], [1, 900, 18]),
+    "visual": ([-1, 3, 256, 256], [-1, 1024]),
+    "ocr_det": ([-1, 3, -1, -1], [-1, 1, -1, -1]),
+    "ocr_rec": ([-1, 3, -1, -1], [-1, -1, 504]),
+}
+
+
+def check_layout(role, metadata):
+    ocr = role.startswith("ocr_")
+    for field, name, dtype, shape in (
+        (
+            "inputs",
+            "x" if ocr else "INPUT__0",
+            "FP16" if role == "visual" else "FP32",
+            LAYOUTS[role][0],
+        ),
+        ("outputs", "fetch_name_0" if ocr else "OUTPUT__0", "FP32", LAYOUTS[role][1]),
+    ):
+        tensors = metadata[field]
+        if len(tensors) != 1 or (
+            tensors[0]["name"],
+            tensors[0]["datatype"],
+            tensors[0]["shape"],
+        ) != (name, dtype, shape):
+            raise ValueError(
+                f"Incompatible {role} {field}. Expected {name} {dtype} {shape}"
+            )
 
 
 def check(cfg):
@@ -68,6 +100,7 @@ def check(cfg):
     for key, name in cfg["models"].items():
         if not c.is_model_ready(name):
             raise RuntimeError(f"Triton model {name} is unavailable")
+        check_layout(key, c.get_model_metadata(name))
         model = c.get_model_config(name)
         groups = model.get("instance_group", [])
         if not groups or any(g["kind"] != "KIND_GPU" for g in groups):
