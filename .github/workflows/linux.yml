@@ -1,0 +1,50 @@
+name: Linux
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg libportaudio2 gstreamer1.0-tools gstreamer1.0-plugins-{base,good,bad,ugly}
+      - name: Install Linux x64 CPU dependencies and resolve CUDA wheels
+        if: matrix.arch == 'x64'
+        run: |
+          test "$(uname -m)" = x86_64
+          uv pip compile --only-binary :all: --python-version 3.12 requirements/main.txt >/dev/null
+          uv venv --python 3.12 .venv
+          uv venv --python 3.12 .hands
+          uv pip install --python .venv/bin/python --torch-backend cpu --only-binary :all: -r requirements/arm64-cpu.txt
+          uv pip install --python .hands/bin/python --only-binary :all: -r requirements/hands.txt
+          uv pip check --python .venv/bin/python
+          uv pip check --python .hands/bin/python
+          .hands/bin/python -c 'import mediapipe'
+      - name: Install Linux ARM64 CPU dependencies and resolve Jetson wheels
+        if: matrix.arch == 'arm64'
+        run: |
+          test "$(uname -m)" = aarch64
+          uv pip compile --only-binary :all: --python-version 3.12 requirements/jetson.txt >/dev/null
+          ./install.sh --profile arm64-cpu
+          .hands/bin/python -c 'import mediapipe'
+      - run: .venv/bin/python -m unittest discover -s tests
+      - run: bash tests/replay.sh && bash tests/live.sh
+      - name: Run real CPU models on generated packages
+        run: |
+          .venv/bin/python tools/assets.py
+          OMP_NUM_THREADS=4 .venv/bin/python -m tools.model_smoke
