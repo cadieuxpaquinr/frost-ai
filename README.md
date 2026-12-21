@@ -44,7 +44,7 @@ Review the [model and data licenses](THIRD_PARTY_NOTICES.md), then download the 
 
 ### Build a catalog
 
-For your own groceries, start with [reference photos and product names](docs/operations.md#catalog). FROST can only identify an exact product if it's in the catalog. Use separate photos for the catalog and the video you want to test.
+For your own groceries, start with [reference photos and product names](docs/operations.md#catalog). New SKUs need a catalog entry. Once FROST confirms a product, it can recognize its barcode again from that storage’s history. Use separate photos for the catalog and the video you want to test.
 
 For a quick trial, these commands create a separate demo inventory and fetch ten sample products from Open Food Facts Canada. The sample may have little overlap with your fridge.
 
@@ -54,6 +54,19 @@ sed 's/^storage: .*/storage: demo/' inventory.yaml > demo.local.yaml
 ./inventory catalog fetch --folder state/demo/gallery --limit 10 --config demo.local.yaml
 ./inventory catalog index --folder state/demo/gallery --resume --config demo.local.yaml
 ```
+
+### Recognizing returning products
+
+FROST checks a single readable barcode against this storage’s confirmed products first, including items you’ve already used up. If it misses, FROST checks the catalog. For visual matches, FROST searches the full catalog and keeps the five best distinct SKUs available for label comparison. A familiar product gets a small ranking boost only when OCR matches a word in its name and the package size doesn’t conflict.
+
+The visual worker caches the catalog in RAM and picks up a rebuilt index on its next lookup. To disable history while keeping this cache, export both settings before starting FROST.
+
+```bash
+export FROST_INVENTORY_BARCODE_FIRST=false
+export FROST_HISTORY_BONUS=0
+```
+
+See [recognition settings](docs/operations.md#recognition-settings) for all environment variables and defaults.
 
 ### Choose a processing profile
 

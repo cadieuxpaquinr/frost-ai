@@ -88,6 +88,24 @@ Build the index after adding references. Images without matching metadata are sk
 
 Use the same `--config` for indexing and recognition. By default the index lives in `state/STORAGE/index`. Set `settings.gallery` to share an index between storage IDs. Build each precision separately. Cached vectors are keyed by image content, code and precision. Clear `features.db` when changing encoder weights. A limited index replaces the active index, so use a separate storage ID for trials.
 
+### Recognition settings
+
+These environment variables apply to all profiles and override the corresponding shared YAML settings. Restart running services after changing the environment. Explicit per-node settings override shared settings.
+
+| Environment variable | Default | Effect |
+|---|---|---|
+| `FROST_GALLERY` | Storage index | Directory containing the precision-specific NPZ archive |
+| `FROST_INVENTORY_BARCODE_FIRST` | true | Use stored metadata for a single confirmed barcode before catalog lookup |
+| `FROST_CATALOG_CACHE` | true | Keep one gallery per visual worker until the file changes or the worker exits |
+| `FROST_CATALOG_TOP_K` | 5 | Distinct global visual candidates available to OCR and fusion, minimum 2 |
+| `FROST_HISTORY_BONUS` | 0.01 | Add 0 through 0.03 to ranking for a prior SKU with OCR name support and no size conflict. Zero disables the bonus |
+| `FROST_ALWAYS_OCR` | true except general | Run OCR for every multi-candidate track. Standalone YAML defaults to false |
+| `FROST_OCR_GAP` | 0.08 | In conditional mode, run OCR if the top two scores differ by less than this nonnegative value or the top score is below 0.72 |
+
+Booleans accept true, false, 1 and 0. Each storage builds its SQLite `sku_history` table once from finalized snapshots and updates it on final commit. Only units marked present contribute. Removals retain prior metadata. Disable barcode reuse to prefer corrected catalog metadata. Turning off both history controls stops recognition from using history but preserves the index for later use.
+
+The supervisor passes matching barcode metadata in the visual worker’s `config.sku_history` and matching candidate codes in the fusion worker’s `config.prior_skus`. Fusion records each candidate’s `history_bonus` separately from its original visual score and OCR bonus. The bonus can help meet the acceptance margin but cannot independently promote confidence to high.
+
 ## Worker protocol
 
 The supervisor invokes one worker at a time over local ZeroMQ IPC with UTF-8 JSON, version 1. The worker binds a REP socket on the last command-line argument. The supervisor connects a REQ socket and sends `{"op":"describe"}`. Reply with the matching manifest from `./inventory contracts`. For each request return a new envelope with output schema NODE.output, a new id, parent set to request id, the same session, camera, storage and correlation, producer, model, timestamp and validated payload. Errors return an object with an error string. Frame references are workspace-local paths valid for the processing pass. Coordinates are original image pixels in left, top, right, bottom order. Time within a video is in seconds. Envelope timestamps use Unix seconds.
