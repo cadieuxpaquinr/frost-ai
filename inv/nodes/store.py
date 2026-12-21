@@ -23,6 +23,8 @@ def db(root):
 
 
 def remember(con, snapshot):
+    if snapshot.get("needs_review"):
+        return
     for item in snapshot.get("inventory", []):
         sku, meta = item.get("sku"), item.get("sku_meta")
         if not sku or item.get("state") != "present":

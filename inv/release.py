@@ -1,0 +1,388 @@
+"""One storage owner, ordered analysis and independent live reception."""
+
+from collections import deque
+from contextlib import closing, ExitStack
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import threading
+import time
+import traceback
+import uuid
+
+from inv.capture import write
+from inv.dashboard import validated_upload
+from inv.log import log, DEV, RELEASE
+from inv.nodes.store import db, commit
+from inv.pipeline import consume, pending, session_runtime, lock
+from inv.recorders import inspect_clip, settings
+from inv.rtsp import record, receiver_command, cleanup
+from inv.server_config import Options
+
+
+class Conflict(Exception):
+    pass
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def recover(root, job):
+    with closing(db(root)) as con:
+        row = con.execute(
+            "select final,data from sessions where id=?", (job.name,)
+        ).fetchone()
+        if not row:
+            return "failed"
+        data = json.loads(row[1])
+        if not row[0]:
+            data["needs_review"] = True
+            commit(con, job.name, True, data)
+        return "review" if data.get("needs_review") else "complete"
+
+
+class Server:
+    def __init__(self, cfg, root):
+        self.cfg = cfg
+        self.root = root
+        self.opts = Options.read(cfg)
+        self.folder = root / "queue"
+        self.folder.mkdir(exist_ok=True)
+        self.stop = threading.Event()
+        self.guard = threading.RLock()
+        self.waiting = deque()
+        self.active = None
+        self.live = None
+        self.listener = None
+        self.last = None
+        self.uploading = threading.Lock()
+        self.threads = []
+        self.digests = {}
+        self.capture = cfg.get("capture", {})
+        if self.opts.input == "pull":
+            if not cfg["source"].startswith(("rtsp://", "/dev/video", "csi://")):
+                raise ValueError("pull requires a camera source")
+            self.capture = settings(cfg["source"], self.capture)
+        db(root).close()
+
+    def result(self, job):
+        return read(job / "server.json")
+
+    def update(self, job, **fields):
+        row = self.result(job) if (job / "server.json").exists() else dict(id=job.name)
+        row.update(fields)
+        write(job / "server.json", row)
+        return row
+
+    def status(self):
+        with self.guard:
+            return dict(
+                mode=self.opts.input,
+                ready=not self.stop.is_set()
+                and (self.opts.input != "push" or bool(self.live or self.listener)),
+                active=self.active.name if self.active else None,
+                capturing=self.live.name if self.live else None,
+                queued=[j.name for j in self.waiting],
+                last=self.last,
+            )
+
+    def lookup(self, key):
+        if not re.fullmatch(r"[0-9]+-[0-9a-f]{8}", key):
+            raise FileNotFoundError
+        with self.guard:
+            job = self.folder / key
+            result = self.result(job)
+            result["position"] = (
+                self.waiting.index(job) + 1 if job in self.waiting else 0
+            )
+            return result
+
+    def room(self):
+        if self.stop.is_set() or len(self.waiting) >= self.opts.queue_depth:
+            raise Conflict("Session queue unavailable")
+
+    def new(self):
+        job = self.folder / f"{time.time_ns()}-{uuid.uuid4().hex[:8]}"
+        job.mkdir()
+        return job
+
+    def enqueue(self, job, mode, **extra):
+        row = self.update(job, mode=mode, state="queued", **extra)
+        write(job / "job.json", dict(live=True, source=mode, opened=time.time()))
+        self.waiting.append(job)
+        return row
+
+    def upload(self, name, size, stream):
+        if self.opts.input != "file" or not self.uploading.acquire(False):
+            raise Conflict("File input unavailable")
+        try:
+            with self.guard:
+                self.room()
+            with validated_upload(
+                self.root, self.opts.upload_mb * 1024**2, name, size, stream
+            ) as (tmp, target):
+                with tmp.open("rb") as src:
+                    digest = hashlib.file_digest(src, "sha256").hexdigest()
+                with self.guard:
+                    self.room()
+                    if digest in self.digests:
+                        return self.lookup(self.digests[digest])
+                    job = self.new()
+                    tmp.replace(job / "source.video")
+                    row = self.enqueue(job, "file", digest=digest)
+                    self.digests[digest] = job.name
+                    return row
+        finally:
+            self.uploading.release()
+
+    def door(self, action):
+        with self.guard:
+            if self.opts.input != "pull":
+                raise Conflict("Door events require pull mode")
+            if action == "close" and self.live:
+                (self.live / "close").touch()
+                return self.result(self.live)
+            if action != "open" or self.live:
+                raise Conflict("Door already in that state")
+            self.room()
+            self.live = self.new()
+            row = self.enqueue(self.live, "pull")
+            self.spawn(self.pull, self.live)
+            return row
+
+    def pull(self, job):
+        try:
+            record(job, self.cfg["source"], self.capture)
+        except Exception:
+            (job / "failed").touch()
+            log(RELEASE, f"Camera failed session={job.name}")
+        finally:
+            with self.guard:
+                self.live = None
+
+    def push(self):
+        o = self.opts
+        url = f"rtsp://{o.push_host}:{o.push_port}{o.push_path}"
+        while not self.stop.is_set():
+            if len(self.waiting) >= o.queue_depth:
+                self.stop.wait(0.1)
+                continue
+            job = self.new()
+            cmd = receiver_command(
+                url, job, True, self.capture.get("segment_seconds", 1)
+            )
+            cmd[cmd.index("-listen_timeout") + 1] = "-1"
+            accepted = False
+            with (job / "capture.log").open("w") as output:
+                proc = subprocess.Popen(
+                    cmd, stdin=subprocess.PIPE, stdout=output, stderr=output
+                )
+                self.listener = proc
+                try:
+                    while True:
+                        done = proc.poll() is not None
+                        if not accepted and any(job.glob("*.mkv")):
+                            with self.guard:
+                                self.live = job
+                                self.enqueue(job, "push")
+                                accepted = True
+                        if done:
+                            break
+                        if self.stop.wait(0.05):
+                            if accepted:
+                                proc.stdin.write(b"q\n")
+                                proc.stdin.flush()
+                                proc.wait(timeout=10)
+                            break
+                    if accepted:
+                        inspect_clip(job, self.capture, False)
+                        (job / "closed").touch()
+                except Exception:
+                    if accepted:
+                        (job / "failed").touch()
+                finally:
+                    cleanup(proc)
+                    self.listener = None
+                    with self.guard:
+                        self.live = None
+            if not accepted:
+                shutil.rmtree(job)
+                if not self.stop.is_set():
+                    log(RELEASE, "RTSP listener exited before receiving video")
+                    self.stop.wait(1)
+
+    def restore(self):
+        for path in sorted(self.folder.glob("*/server.json")):
+            job = path.parent
+            row = read(path)
+            if row.get("digest"):
+                self.digests[row["digest"]] = job.name
+            if row["state"] in ("complete", "review", "failed"):
+                self.last = row
+                self.cleanup(job, row["state"])
+            else:
+                self.waiting.append(job)
+        if any(job not in self.waiting for job in pending(self.root)):
+            raise ValueError(
+                "Resolve earlier standalone jobs before starting release mode"
+            )
+
+    def cleanup(self, job, state):
+        (job / "done").touch()
+        if state == "complete":
+            (job / "source.video").unlink(missing_ok=True)
+            for f in job.glob("*.mkv"):
+                f.unlink()
+
+    def process(self, job, runtime):
+        row = self.result(job)
+        file = row["mode"] == "file"
+        reason = None
+        for attempt in range(self.opts.retries + 1):
+            try:
+                self.update(job, state="processing", attempt=attempt + 1)
+                with closing(db(self.root)) as con:
+                    if con.execute(
+                        "select 1 from sessions where id=? and final=1", (job.name,)
+                    ).fetchone():
+                        break
+                if file and not (job / "closed").exists():
+                    for path in job.glob("*.mkv"):
+                        path.unlink()
+                    for flag in ("failed", "close"):
+                        (job / flag).unlink(missing_ok=True)
+
+                    def publish():
+                        try:
+                            record(job, job / "source.video", self.capture)
+                        except Exception:
+                            (job / "failed").touch()
+                            raise
+
+                    with ThreadPoolExecutor(1) as pool:
+                        future = pool.submit(publish)
+                        consume(self.cfg, self.root, job, runtime)
+                        future.result()
+                else:
+                    if self.live != job and not (job / "closed").exists():
+                        raise RuntimeError("Interrupted capture")
+                    if (job / "closed").exists():
+                        (job / "failed").unlink(missing_ok=True)
+                    consume(self.cfg, self.root, job, runtime)
+                reason = None
+                break
+            except Exception as exc:
+                reason = type(exc).__name__
+                (job / "error.log").write_text(traceback.format_exc())
+                log(
+                    RELEASE,
+                    f"Session {job.name} attempt={attempt + 1} failed ({reason})",
+                )
+                while self.live == job:
+                    time.sleep(0.05)
+        state = recover(self.root, job)
+        self.last = self.update(job, state=state, error=reason)
+        self.cleanup(job, state)
+
+    def analyze(self):
+        with session_runtime(self.cfg, self.root) as runtime:
+            while not self.stop.is_set():
+                with self.guard:
+                    job = self.waiting.popleft() if self.waiting else None
+                    self.active = job
+                if job:
+                    self.process(job, runtime)
+                else:
+                    self.stop.wait(0.05)
+
+    def spawn(self, fn, *args):
+        def run():
+            try:
+                fn(*args)
+            except Exception:
+                traceback.print_exc()
+                self.crashed = True
+                self.stop.set()
+
+        self.threads = [t for t in self.threads if t.is_alive()]
+        t = threading.Thread(target=run)
+        self.threads.append(t)
+        t.start()
+
+    def run(self, options):
+        from inv.web import serve_release
+
+        with lock(self.root):
+            self.restore()
+            self.crashed = False
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                signal.signal(sig, lambda *_: self.stop.set())
+            with serve_release(self, options), ExitStack() as stack:
+                pid = self.root / "release.pid"
+                pid.write_text(str(os.getpid()))
+                stack.callback(pid.unlink, missing_ok=True)
+                self.spawn(self.analyze)
+                if self.opts.input == "push":
+                    self.spawn(self.push)
+                self.stop.wait()
+                with self.guard:
+                    if self.live and self.opts.input == "pull":
+                        (self.live / "close").touch()
+                for t in self.threads:
+                    t.join()
+            if self.crashed:
+                raise RuntimeError("Server worker stopped")
+
+
+def client(cfg, command, args):
+    from http.client import HTTPConnection
+    from urllib.parse import quote
+
+    o = Options.read(cfg)
+    conn = HTTPConnection(
+        o.control_host if o.control_host != "0.0.0.0" else "127.0.0.1",
+        o.control_port,
+        timeout=120,
+    )
+    try:
+        if command == "submit" and len(args) == 1:
+            path = Path(args[0])
+            with path.open("rb") as src:
+                conn.request(
+                    "POST",
+                    "/api/upload",
+                    src,
+                    {
+                        "X-Frost-Filename": quote(path.name),
+                        "Content-Length": str(path.stat().st_size),
+                        "Content-Type": "application/octet-stream",
+                    },
+                )
+        elif command == "door" and args in (["open"], ["close"]):
+            conn.request(
+                "POST",
+                "/api/door/" + args[0],
+                b"{}",
+                {"Content-Type": "application/json"},
+            )
+        elif command == "status" and len(args) <= 1:
+            conn.request(
+                "GET",
+                "/api/sessions/" + quote(args[0], safe="") if args else "/api/status",
+            )
+        else:
+            raise ValueError("Expected submit FILE, status [ID] or door open|close")
+        response = conn.getresponse()
+        data = json.load(response)
+        if response.status >= 400:
+            raise ValueError(data.get("error", "Request failed"))
+        return data
+    finally:
+        conn.close()

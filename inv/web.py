@@ -3,7 +3,7 @@
 import json
 import sqlite3
 import subprocess
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -47,7 +47,7 @@ DEV_ASSETS = {
 }
 
 
-def handler(root, dev, dashboard=None):
+def handler(root, dev, dashboard=None, service=None, control=False):
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
 
@@ -107,6 +107,18 @@ def handler(root, dev, dashboard=None):
 
         def do_GET(self):
             path = self.path.partition("?")[0]
+            if service and not dev:
+                if path == "/api/health":
+                    return self.respond({"ready": service.status()["ready"]})
+                if path == "/api/status":
+                    return self.respond(service.status())
+                if path.startswith("/api/sessions/"):
+                    try:
+                        return self.respond(service.lookup(path.split("/")[-1]))
+                    except FileNotFoundError:
+                        return self.respond({"error": "Unknown session"}, status=404)
+                if control and path != "/api/inventory":
+                    return self.send_error(404)
             assets = DEV_ASSETS if dev else ASSETS
             if path in assets:
                 file, mime = assets[path]
@@ -127,6 +139,41 @@ def handler(root, dev, dashboard=None):
         do_HEAD = do_GET
 
         def do_POST(self):
+            if (
+                service
+                and not dev
+                and self.path in ("/api/upload", "/api/door/open", "/api/door/close")
+            ):
+                from inv.release import Conflict
+
+                origin = self.headers.get("Origin")
+                if (origin or not control) and origin != "http://" + self.headers.get(
+                    "Host", ""
+                ):
+                    return self.send_error(403)
+                try:
+                    mime = self.headers.get_content_type()
+                    if self.path == "/api/upload":
+                        if mime != "application/octet-stream":
+                            return self.send_error(415)
+                        data = service.upload(
+                            self.headers.get("X-Frost-Filename", ""),
+                            int(self.headers.get("Content-Length", "0")),
+                            self.rfile,
+                        )
+                    else:
+                        if mime != "application/json":
+                            return self.send_error(415)
+                        data = service.door(self.path.split("/")[-1])
+                    return self.respond(data, status=202)
+                except Conflict as exc:
+                    return self.respond({"error": str(exc)}, status=409)
+                except ValueError as exc:
+                    return self.respond({"error": str(exc)}, status=400)
+                except (OSError, subprocess.TimeoutExpired):
+                    return self.respond({"error": "Input unavailable"}, status=503)
+            if control:
+                return self.send_error(404)
             if dev and dashboard and self.path in ("/api/run", "/api/upload"):
                 if self.headers.get("Origin") != "http://" + self.headers.get(
                     "Host", ""
@@ -224,6 +271,36 @@ def listeners(options=None):
                 )
             ports[port] = dev
     return ports
+
+
+@contextmanager
+def serve_release(service, options):
+    o = service.opts
+    host = options.get("FROST_WEB_HOST", "127.0.0.1")
+    with ExitStack() as stack:
+        handlers = [
+            (
+                o.control_host,
+                o.control_port,
+                handler(service.root, False, service=service, control=True),
+            )
+        ]
+        for port, dev in listeners(options).items():
+            dashboard = None
+            if dev:
+                from inv.dashboard import Dashboard
+
+                dashboard = Dashboard(
+                    Path(options.get("FROST_DEV_STATE", "state/development")), options
+                )
+            handlers.append(
+                (host, port, handler(service.root, dev, dashboard, service))
+            )
+        for addr, port, request in handlers:
+            server = stack.enter_context(ThreadingHTTPServer((addr, port), request))
+            Thread(target=server.serve_forever, daemon=True).start()
+            stack.callback(server.shutdown)
+        yield
 
 
 def main():

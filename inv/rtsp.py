@@ -74,7 +74,7 @@ def file_publisher(source, url, start, duration):
                 "-format_whitelist",
                 "mov,matroska,webm,avi,mp4,m4a,3gp,3g2,mj2",
             ]
-            if os.getenv("FROST_TRACE_DIR")
+            if os.getenv("FROST_TRACE_DIR") or Path(source).name == "source.video"
             else []
         ),
         "-i",

@@ -21,7 +21,8 @@ def main():
     )
     p.add_argument(
         "command",
-        choices="hardware start door replay history list scene name explain nodes catalog retry skip contracts invoke benchmark profiles profile".split(),
+        nargs="?",
+        choices="submit status hardware start door replay history list scene name explain nodes catalog retry skip contracts invoke benchmark profiles profile".split(),
     )
     p.add_argument("args", nargs="*")
     p.add_argument(
@@ -53,7 +54,16 @@ def main():
         action="store_true",
         help="Replace a modified master without a backup (profile command only)",
     )
+    p.add_argument(
+        "--release", action="store_true", help="Run the persistent inventory server"
+    )
     o = p.parse_args()
+    if o.release:
+        if o.command:
+            p.error("--release is a standalone mode")
+        o.command = "start"
+    elif not o.command:
+        p.error("Expected a command or --release")
     if o.no_backup_profile and o.command != "profile":
         p.error("--no-backup-profile requires the profile command")
     if o.command == "profile":
@@ -68,11 +78,21 @@ def main():
     if o.command == "profiles":
         return show(PROFILES)
     try:
-        cfg = load(o.profile, o.config)
+        cfg = load(o.profile, o.config, release=o.release)
         level = configure(cfg["log_level"], o.log_level)
         log(DEBUG, f"Command {o.command} log_level={level}")
     except (ValueError, OSError, yaml.YAMLError) as exc:
         p.error(str(exc))
+    root = Path(cfg["state"]).resolve() / cfg["storage"]
+    if o.command in ("submit", "status") or (
+        o.command == "door" and (root / "release.pid").exists()
+    ):
+        from inv.release import client
+
+        try:
+            return show(client(cfg, o.command, o.args))
+        except (OSError, ValueError) as exc:
+            p.error(str(exc))
     if cfg.get("trace_dir") and "FROST_TRACE_DIR" not in os.environ:
         from inv import telemetry
 
@@ -118,6 +138,11 @@ def main():
             runtime.preflight()
     finally:
         runtime.close()
+    if o.release:
+        from inv.release import Server
+        from inv.master import web_options
+
+        return Server(cfg, root).run(web_options(o.config))
     con = db(root)
     if k == "benchmark":
         from inv.scenario import benchmark
