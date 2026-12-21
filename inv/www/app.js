@@ -22,6 +22,11 @@ function icon(item) {
 }
 
 function render(data) {
+  $("#upload").hidden = data.input !== "file";
+  const failed = data.last_session?.state === "failed";
+  $("#review").hidden = !failed && !data.needs_review;
+  $("#review").textContent = failed ? "Last session failed. Inventory was unchanged." :
+    "Some changes are provisional. Check them with another clear recording.";
   const count = data.items.length;
   $("#count").textContent = count;
   $("#summary").textContent = count === 1 ? "1 item" : count + " items";
@@ -87,3 +92,56 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) sync
 route();
 sync();
 setInterval(() => { if (!document.hidden) sync(); }, 5000);
+
+const choose = $("#choose"), clip = $("#clip"), progress = $("#progress");
+const uploadStatus = $("#upload-status");
+choose.onclick = () => clip.click();
+
+function finishUpload(message) {
+  choose.disabled = false;
+  progress.hidden = true;
+  uploadStatus.textContent = message;
+}
+
+async function followSession(id) {
+  try {
+    const res = await fetch("/api/sessions/" + encodeURIComponent(id));
+    if (!res.ok) throw Error();
+    const job = await res.json();
+    if (job.state === "queued" || job.state === "processing") {
+      uploadStatus.textContent = job.position ? "Queue position " + job.position : "Processing video…";
+      setTimeout(() => followSession(id), 1500);
+      return;
+    }
+    finishUpload({complete:"Inventory updated.", review:"Changes applied for review.",
+      failed:"Processing failed. Please try a new recording."}[job.state]);
+    sync();
+  } catch {
+    finishUpload("Lost connection. Check your inventory before uploading again.");
+  }
+}
+
+clip.onchange = () => {
+  const file = clip.files[0];
+  if (!file) return;
+  clip.value = "";
+  choose.disabled = true;
+  progress.hidden = false;
+  progress.value = 0;
+  uploadStatus.textContent = "Uploading…";
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/upload");
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.setRequestHeader("X-Frost-Filename", encodeURIComponent(file.name));
+  xhr.responseType = "json";
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable) progress.value = 100 * e.loaded / e.total;
+  };
+  xhr.onerror = () => finishUpload("Upload interrupted. Check your connection.");
+  xhr.onload = () => {
+    progress.hidden = true;
+    if (xhr.status === 202) followSession(xhr.response.id);
+    else finishUpload(xhr.response?.error || "Upload failed.");
+  };
+  xhr.send(file);
+};

@@ -61,6 +61,14 @@
 <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
 <img src="/food.svg" alt="">
 </a>
+<section hidden id="upload">
+<h2>Update from video</h2>
+<p>Keep your phone in the same spot. Show the shelf before and after you move anything.</p>
+<input hidden type="file" id="clip" accept="video/*,.mkv,.mov,.webm,.mp4">
+<button id="choose">Upload video</button>
+<progress hidden id="progress" max="100" aria-label="Upload progress"></progress>
+<p role="status" id="upload-status"></p>
+</section>
 </section>
 <section id="inventory" hidden>
 <a class="back" href="#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>Home</a>
@@ -68,6 +76,7 @@
 <ul id="items"></ul>
 <p id="empty" hidden>Your inventory is empty.</p>
 </section>
+<p id="review" role="status" hidden></p>
 <p id="error" role="alert"></p>
 </main>
 <template id="row">

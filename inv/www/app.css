@@ -55,3 +55,9 @@ dialog p {overflow-wrap:anywhere;color:#4d6172;line-height:1.5;margin:12px 0 26p
 body:has(dialog[open]) {overflow:hidden}
 .symbols {position:absolute;width:0;height:0}
 .picture svg {width:80%;height:80%;stroke:none}
+#upload {margin-top:20px;background:white;padding:clamp(18px,4vw,30px);border-radius:24px}
+#upload h2 {margin:0;font-size:1.25rem}
+#upload p {line-height:1.5;color:#425c6d;margin-top:8px}
+#choose {width:100%;margin-top:16px;background:#075875;color:white}
+#progress {width:100%;margin-top:10px;accent-color:#07849a}
+#review {margin-top:16px;border-radius:14px;padding:16px;background:#fff1cc;color:#754300}

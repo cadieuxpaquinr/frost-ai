@@ -245,7 +245,12 @@ def handler(root, dev, dashboard=None, service=None, control=False):
                         con, payload["session"], payload["id"]
                     ):
                         return self.respond({"error": "Inventory changed"}, status=409)
-                    self.respond(inventory(con))
+                    data = inventory(con)
+                    if service:
+                        data["input"] = service.opts.input
+                        data["needs_review"] = bool(latest(con).get("needs_review"))
+                        data["last_session"] = service.last
+                    self.respond(data)
             except sqlite3.Error:
                 self.send_error(503)
 
