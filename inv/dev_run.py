@@ -7,6 +7,7 @@ import traceback
 
 from inv import master, telemetry
 from inv.capture import play
+from inv.log import DEV, configure, log
 from inv.pipeline import lock, session_runtime
 from inv.profiles import load
 from inv.triton import check
@@ -35,15 +36,15 @@ def stages(c):
 
 def run(folder):
     cfg = load("triton")
+    configure(cfg["log_level"])
     c = cfg["settings"]
     dev = master.document().get("development", {})
     c["gallery"] = os.getenv("FROST_GALLERY") or dev.get(
         "gallery", c.get("gallery", "state/fridge/index")
     )
     jobs = json.loads((folder / "jobs.json").read_text())
-    telemetry.emit(
-        "init", stages=stages(c), total=sum(map(len, jobs)), reader=c["reader"]
-    )
+    total = sum(map(len, jobs))
+    telemetry.emit("init", stages=stages(c), total=total, reader=c["reader"])
     check(c["triton"])
     index = 0
     for i, group in enumerate(jobs):
@@ -53,6 +54,7 @@ def run(folder):
         with lock(root), session_runtime(cfg, root) as runtime:
             for source in group:
                 index += 1
+                log(DEV, f"Dashboard clip {index}/{total} scenario={i + 1}")
                 telemetry.emit(
                     "clip", name=Path(source).name, index=index, scenario=i + 1
                 )
@@ -67,4 +69,5 @@ if __name__ == "__main__":
         traceback.print_exc()
         telemetry.emit("error", message=f"{type(exc).__name__}: {str(exc)[:180]}")
         raise SystemExit(1)
+    log(DEV, "Dashboard run complete")
     telemetry.emit("end")

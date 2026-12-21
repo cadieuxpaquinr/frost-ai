@@ -1,7 +1,6 @@
 """Independent Linux HTTP listeners for the inventory and development GUIs."""
 
 import json
-from inv.master import web_options
 import sqlite3
 import subprocess
 from contextlib import ExitStack, closing
@@ -9,6 +8,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
+from inv.log import DEBUG, DEV, RELEASE, configure, log
+from inv.master import web_options
 from inv.nodes.store import db, latest, remove_unit
 
 WWW = Path(__file__).with_name("www")
@@ -49,6 +50,39 @@ DEV_ASSETS = {
 def handler(root, dev, dashboard=None):
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
+
+        def log_message(self, format, *args):
+            # BaseHTTPRequestHandler may include raw request lines here.
+            # log_request records the response without headers or query strings.
+            pass
+
+        def log_request(self, code="-", size="-"):
+            path = getattr(self, "path", "").partition("?")[0]
+            if path.startswith("/api/image/"):
+                path = "/api/image"
+            elif (
+                path not in ASSETS
+                and path not in DEV_ASSETS
+                and path
+                not in (
+                    "/api/inventory",
+                    "/api/status",
+                    "/api/videos",
+                    "/api/run",
+                    "/api/upload",
+                    "/api/remove",
+                )
+            ):
+                path = "<unknown>"
+            level = DEBUG
+            if isinstance(code, int) and code >= 500:
+                level = RELEASE
+            elif self.command == "POST" or isinstance(code, int) and code >= 400:
+                level = DEV
+            method = (
+                self.command if self.command in ("HEAD", "GET", "POST") else "OTHER"
+            )
+            log(level, f"HTTP {method} {path} status={code}")
 
         def respond(self, body, mime="application/json", status=200):
             if not isinstance(body, bytes):
@@ -194,6 +228,7 @@ def listeners(options=None):
 
 def main():
     options = web_options()
+    configure(options.get("FROST_LOG_LEVEL", DEV))
     host = options.get("FROST_WEB_HOST", "127.0.0.1")
     root = Path(options.get("FROST_STATE", "state")) / options.get(
         "FROST_STORAGE", "fridge"
@@ -215,9 +250,9 @@ def main():
                 ThreadingHTTPServer((host, port), handler(root, dev, dashboard))
             )
             servers.append(server)
-            print(
+            log(
+                DEV,
                 f"FROST {'development' if dev else 'inventory'} http://{host}:{port}/",
-                flush=True,
             )
         if servers:
             for server in servers[1:]:

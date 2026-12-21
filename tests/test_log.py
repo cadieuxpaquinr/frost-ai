@@ -77,3 +77,34 @@ class LogTests(unittest.TestCase):
                 self.assertEqual("[DEBUG]" in result.stderr, verbose)
                 self.assertEqual(json.loads(result.stdout)["items"], [])
             self.assertEqual(path.read_text(), content)
+
+    def test_web_diagnostics(self):
+        import tempfile
+        from pathlib import Path
+        from inv.web import handler
+        from inv import master
+
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "config.yaml"
+            path.write_text("development: {log_level: release}")
+            with patch.object(master, "MASTER", path):
+                options = master.web_options()
+            configure(options["FROST_LOG_LEVEL"])
+            cls = handler(Path(d), True)
+            req = cls.__new__(cls)
+            req.command = "GET"
+            req.path = "/api/status?token=private"
+            err = io.StringIO()
+            with redirect_stderr(err):
+                req.log_request(200)
+                req.log_request(404)
+                self.assertEqual(err.getvalue(), "")
+                req.log_request(503)
+                configure(override=DEV)
+                req.log_request(200)
+                self.assertNotIn("status=200", err.getvalue())
+                configure(override=DEBUG)
+                req.log_request(200)
+            self.assertIn("status=503", err.getvalue())
+            self.assertIn("status=200", err.getvalue())
+            self.assertNotIn("private", err.getvalue())
