@@ -11,6 +11,10 @@ import sys,json,sqlite3
 root=sys.argv[1]
 r=json.load(open(root+'/report.json'))
 assert len(r)==5 and all(not row['extra'] and not row['missing'] for row in r),r
+assert all(row["recording"]["transport"]=="rtsp/tcp" for row in r)
+from pathlib import Path
+assert Path(root+"/source.mp4").is_file()
+assert not list(Path(root).rglob("*.mkv"))
 db=sqlite3.connect(root+'/fixture/inventory.sqlite')
 states=[[i['state'] for i in json.loads(d)['inventory']] for d, in db.execute('select data from sessions order by id')]
 assert states==[[],['present'],['recently_removed'],['recently_removed'],['removed']],states

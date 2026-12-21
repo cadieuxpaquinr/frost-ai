@@ -42,13 +42,15 @@ def settings(source, c):
                 "libx264" if ARM or not shutil.which("nvidia-smi") else "h264_nvenc"
             )
         else:
-            encoder = "copy"
+            encoder = "copy" if source.startswith("rtsp://") else "libx264"
     allowed = (
         ("nvv4l2h264enc", "x264enc")
         if csi
         else ("libx264", "h264_nvenc")
         if source.startswith("/dev/video")
-        else ("copy", "libx264", "h264_nvenc")
+        else ("copy",)
+        if source.startswith("rtsp://")
+        else ("libx264",)
     )
     if encoder not in allowed:
         raise ValueError(f"Invalid encoder. Choose from {allowed}")

@@ -168,7 +168,5 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
             if not file:
                 raise RuntimeError("camera disconnected before close")
             (job / "close").touch()
-        if file:
-            c["encoder"] = "libx264"
         inspect_clip(job, c, gst or source.startswith("/dev/video"))
         (job / "closed").touch()

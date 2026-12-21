@@ -90,10 +90,19 @@ def process(cfg, root, job, final):
         "select 1 from sessions where id=? and final=1", (job.name,)
     ).fetchone()
     con.close()
-    files = sorted(job.glob("*.mkv")) if meta["live"] else [Path(meta["source"])]
+    # Legacy retries may still point directly at a source file. Normalize it
+    # before sampling and only ever remove segments owned by this job.
+    if not meta["live"] and not done:
+        from inv.rtsp import record
+        from inv.capture import write
+
+        record(job, meta["source"], cfg.get("capture"))
+        meta["live"] = True
+        write(job / "job.json", meta)
+    files = sorted(job.glob("*.mkv"))
     if not final:
         files = files[:-1]
-    if not files:
+    if not files and not done:
         raise RuntimeError("no usable recordings")
     if not done:
         analyze(cfg, root, job, list(map(str, files)), final)
