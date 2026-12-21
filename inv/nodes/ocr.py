@@ -81,7 +81,9 @@ def cpu_pool(name, workers, depth):
 def run(d, c):
 
     out = [[] for _ in d["tracks"]]
-    jobs = []
+    jobs = list(enumerate(d.get("crops", [])))
+    if jobs:
+        out = [[] for _ in jobs]
     for i, (tr, m) in enumerate(zip(d["tracks"], d["matches"], strict=True)):
         if len(m) > 1 and (
             m[0]["score"] - m[1]["score"] < c.get("ocr_gap", 0.08)

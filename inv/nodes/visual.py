@@ -119,7 +119,31 @@ def stationary(track, candidates, threshold):
     return hits[0] if len(hits) == 1 else None
 
 
+def encode_crops(paths, c):
+    def images():
+        for path in paths:
+            x = cv.imread(path)
+            h, w = x.shape[:2]
+            yield x
+            yield x[h // 10 : h - h // 10, w // 10 : w - w // 10]
+
+    if c.get("triton"):
+        from inv.slots import stage
+
+        cfg = c["triton"]
+        encoded = stage(cfg, "visual").map(remote_encoder(cfg), images())
+    else:
+        enc = build(c.get("precision", "fp16"), c.get("device", "cuda"))
+        encoded = map(enc, images())
+    for full in encoded:
+        yield 0.75 * full + 0.25 * next(encoded)
+
+
 def run(d, c):
+    if "crops" in d:
+        return dict(
+            matches=[], vectors=[x.tolist() for x in encode_crops(d["crops"], c)]
+        )
     if not d["tracks"] and not d["codes"]:
         return {"matches": []}
     mode = c.get("precision", "fp16")
@@ -158,34 +182,25 @@ def run(d, c):
     }
     previous.clear()
 
-    def images():
+    def missing():
         for i, tr in todo:
-            if cached.get(i) is not None:
-                continue
-            for view in tr["views"]:
-                x = cv.imread(view["crop"])
-                h, w = x.shape[:2]
-                yield x
-                yield x[h // 10 : h - h // 10, w // 10 : w - w // 10]
+            if cached.get(i) is None:
+                yield from (v["crop"] for v in tr["views"])
 
-    def encoded():
-        if c.get("triton"):
-            from inv.slots import stage
-
-            cfg = c["triton"]
-            yield from stage(cfg, "visual").map(remote_encoder(cfg), images())
-        else:
-            enc = build(mode, c.get("device", "cuda"))
-            yield from map(enc, images())
-
-    embeddings = encoded()
+    supplied = d.get("vectors", {})
+    vectors = encode_crops((p for p in missing() if p not in supplied), c)
     for i, tr in todo:
         vector = cached.get(i)
         if vector is None:
-            vectors = [
-                0.75 * next(embeddings) + 0.25 * next(embeddings) for _ in tr["views"]
-            ]
-            vector = np.mean(vectors, axis=0)
+            vector = np.mean(
+                [
+                    np.asarray(supplied[v["crop"]], dtype=np.float32)
+                    if v["crop"] in supplied
+                    else next(vectors)
+                    for v in tr["views"]
+                ],
+                axis=0,
+            )
         scores = vector @ ref.T
         telemetry.lookup("vector")
         best = {}

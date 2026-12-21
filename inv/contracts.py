@@ -72,4 +72,12 @@ def contract(k, side, keys, types):
     props = {key: defs.get(key, {"type": types[key]}) for key in keys.split()}
     if (k, side) in [("quality", "output"), ("select", "input")]:
         props["frames"] = array(obj(**frame, blur=num, sharp=num, light=num, delta=num))
-    return obj(**props)
+    schema = obj(**props)
+    if side == "input" and k in ("visual", "barcode", "ocr"):
+        props = schema["properties"]
+        props["crops"] = array(text)
+        if k == "visual":
+            props["vectors"] = {"type": "object", "additionalProperties": array(num)}
+    if (k, side) == ("visual", "output"):
+        schema["properties"]["vectors"] = array(array(num))
+    return schema

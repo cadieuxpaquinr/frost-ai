@@ -4,10 +4,15 @@ from inv.telemetry import serial
 
 def run(d, c):
     codes = []
-    for t in d["tracks"]:
+    groups = (
+        ([path] for path in d["crops"])
+        if "crops" in d
+        else ([v["crop"] for v in tr["views"]] for tr in d["tracks"])
+    )
+    for paths in groups:
         hits = set()
-        for v in t["views"]:
-            image = cv2.imread(v["crop"])
+        for path in paths:
+            image = cv2.imread(path)
             for r in serial("barcode", image, zxingcpp.read_barcodes, image):
                 if (
                     r.valid

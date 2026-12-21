@@ -95,6 +95,10 @@ def used_model(name, payload, cfg, result):
     if name == "ocr":
         return any(result["texts"])
     if name == "visual":
+        if "vectors" in result:
+            return bool(result["vectors"])
+        if "vectors" in payload:
+            return False
         return any(
             m and m[0]["score"] is not None and not m[0].get("reused_embedding")
             for m in result["matches"]
