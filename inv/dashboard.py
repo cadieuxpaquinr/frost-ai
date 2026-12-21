@@ -126,20 +126,23 @@ class Timeline:
             running=running,
             elapsed=max(0, elapsed),
             stages={
-                name: s.status(now, limit, running)
-                for name, s in self.stages.items()
+                name: s.status(now, limit, running) for name, s in self.stages.items()
             },
         )
 
 
 class Dashboard:
-    def __init__(self, root):
+    def __init__(self, root, options=None):
+        if options is None:
+            from inv.master import web_options
+
+            options = web_options()
         self.root = root.resolve()
-        self.library = Path(os.getenv("FROST_DEV_VIDEOS", "photos/custom")).resolve()
+        self.library = Path(options.get("FROST_DEV_VIDEOS", "photos/custom")).resolve()
         self.uploads = self.root / "uploads"
         self.uploads.mkdir(parents=True, exist_ok=True)
-        self.limit = max(0, int(os.getenv("FROST_DEV_QUEUE_PREVIEW", "4")))
-        self.cap = int(os.getenv("FROST_DEV_UPLOAD_MB", "1024")) * 1024**2
+        self.limit = max(0, int(options.get("FROST_DEV_QUEUE_PREVIEW", "4")))
+        self.cap = int(options.get("FROST_DEV_UPLOAD_MB", "1024")) * 1024**2
         self.lock = threading.Lock()
         self.idle = {}
         try:

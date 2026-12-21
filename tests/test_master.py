@@ -61,3 +61,23 @@ settings: {catalog_top_k: 7}
             self.assertEqual(load()["settings"]["catalog_top_k"], 8)
         self.assertEqual(load()["settings"]["catalog_top_k"], 7)
         self.assertEqual(self.path.read_text(), data)
+
+    def test_web(self):
+        from inv.web import listeners
+        from inv.dashboard import Dashboard
+
+        self.path.write_text("""user:
+  web: {enabled: false}
+development:
+  web: {port: 4321}
+  videos: local-clips
+  queue_preview: 0
+  upload_mb: 5
+""")
+        self.assertEqual(listeners(), {4321: True})
+        with patch.dict(os.environ, FROST_WEB_ENABLED="1", FROST_WEB_PORT="4322"):
+            self.assertEqual(listeners(), {4321: True, 4322: False})
+        dashboard = Dashboard(self.path.parent)
+        self.assertEqual(dashboard.limit, 0)
+        self.assertEqual(dashboard.cap, 5 * 1024**2)
+        self.assertEqual(dashboard.library, Path("local-clips").resolve())

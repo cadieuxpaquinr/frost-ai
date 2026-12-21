@@ -1,7 +1,7 @@
 """Independent Linux HTTP listeners for the inventory and development GUIs."""
 
 import json
-import os
+from inv.master import web_options
 import sqlite3
 import subprocess
 from contextlib import ExitStack, closing
@@ -171,17 +171,19 @@ def handler(root, dev, dashboard=None):
     return Handler
 
 
-def listeners():
+def listeners(options=None):
+    if options is None:
+        options = web_options()
     ports = {}
     for dev, prefix, default in [
         (False, "FROST_WEB", 22330),
         (True, "FROST_DEV_WEB", 22331),
     ]:
-        enabled = os.getenv(prefix + "_ENABLED", "true").strip().lower()
+        enabled = options.get(prefix + "_ENABLED", "true").strip().lower()
         if enabled not in ("0", "1", "true", "false"):
             raise ValueError(f"{prefix}_ENABLED must be true, false, 1 or 0")
         if enabled in ("true", "1"):
-            port = int(os.getenv(prefix + "_PORT", str(default)))
+            port = int(options.get(prefix + "_PORT", str(default)))
             if port in ports or not 1 <= port <= 65535:
                 raise ValueError(
                     "Enabled web ports must be distinct and between 1 and 65535"
@@ -191,19 +193,20 @@ def listeners():
 
 
 def main():
-    host = os.getenv("FROST_WEB_HOST", "127.0.0.1")
-    root = Path(os.getenv("FROST_STATE", "state")) / os.getenv(
+    options = web_options()
+    host = options.get("FROST_WEB_HOST", "127.0.0.1")
+    root = Path(options.get("FROST_STATE", "state")) / options.get(
         "FROST_STORAGE", "fridge"
     )
     with ExitStack() as stack:
         servers = []
-        for port, dev in listeners().items():
+        for port, dev in listeners(options).items():
             dashboard = None
             if dev:
                 from inv.dashboard import Dashboard
 
                 dashboard = Dashboard(
-                    Path(os.getenv("FROST_DEV_STATE", "state/development"))
+                    Path(options.get("FROST_DEV_STATE", "state/development")), options
                 )
             else:
                 root.mkdir(parents=True, exist_ok=True)

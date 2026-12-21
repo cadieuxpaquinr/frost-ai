@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import traceback
 
-from inv import telemetry
+from inv import master, telemetry
 from inv.capture import replay
 from inv.pipeline import lock, process, session_runtime
 from inv.profiles import load
@@ -36,7 +36,10 @@ def stages(c):
 def run(folder):
     cfg = load("triton")
     c = cfg["settings"]
-    c.setdefault("gallery", "state/fridge/index")
+    dev = master.document().get("development", {})
+    c["gallery"] = os.getenv("FROST_GALLERY") or dev.get(
+        "gallery", c.get("gallery", "state/fridge/index")
+    )
     jobs = json.loads((folder / "jobs.json").read_text())
     telemetry.emit(
         "init", stages=stages(c), total=sum(map(len, jobs)), reader=c["reader"]

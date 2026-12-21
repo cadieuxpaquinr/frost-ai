@@ -81,3 +81,26 @@ def select(name, backup=True):
             finally:
                 path.unlink(missing_ok=True)
         return result
+
+
+def web_options():
+    data = document()
+    user = data.get("user", {})
+    dev = data.get("development", {})
+    options = {}
+    for prefix, section, keys in (
+        ("", user, ("state", "storage")),
+        ("WEB_", user.get("web", {}), ("enabled", "host", "port")),
+        ("DEV_WEB_", dev.get("web", {}), ("enabled", "port")),
+        ("DEV_", dev, ("state", "videos", "queue_preview", "upload_mb")),
+    ):
+        for key in keys:
+            env = "FROST_" + prefix + key.upper()
+            if env in os.environ:
+                options[env] = os.environ[env]
+            elif key in section:
+                value = section[key]
+                if not isinstance(value, (str, int)) or value == "":
+                    raise ValueError(f"Invalid value for {env}")
+                options[env] = str(value)
+    return options
