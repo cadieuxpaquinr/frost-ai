@@ -19,11 +19,13 @@ Open the [development dashboard](http://127.0.0.1:22331/) to follow active infer
 
 **Follow active inference** shows FROST jobs from the release server, live capture or CLI. Use the source selector to pin a session or inspect the last development replay. Use the same `development.state` directory and enable the development listener for both processes. For one-off CLI replays and benchmarks, start the dashboard first. Monitoring records thumbnails and can affect benchmark performance. Temporary session files are removed when the session exits normally. Explicit trace directories and dashboard replays persist. Unrelated Triton clients do not publish FROST events.
 
-**Post-close** measures time spent draining the pipeline after recording ends. Dashboard replays accumulate this across clips. **P95** is the nearest-rank 95th percentile of completed request durations per stage, in milliseconds, excluding queue wait and failures.
+**Post-close** measures time spent draining the pipeline after recording ends. Dashboard replays accumulate this across clips.
+
+The first row shows live and mean requests per second. The second shows latency in milliseconds for the latest successful request, the arithmetic mean and the nearest-rank 95th percentile. These durations exclude queue wait and failures.
 
 ### Reading the sampler
 
-**Decoding** counts every frame returned by the segment decoder. One batch covers consecutive reads until the next candidate or segment boundary. Live rate, mean and P95 use batches. The slot keeps the last available decoded image while the next batch runs. Hover a completed batch on the timeline for its frame count.
+**Decoding** counts every frame returned by the segment decoder. One batch covers consecutive reads until the next candidate or segment boundary. Rates and latencies use batches. The backend label shows whether the sampler used CPU or NVDEC. The slot keeps the last available decoded image while the next batch runs. Hover a completed batch on the timeline for its frame count.
 
 **Blur & light** checks candidates in adaptive mode. **Sampling** counts frames saved for downstream analysis and times color conversion and JPEG writing. Fixed mode skips the blur probe and includes OpenCV retrieval in decoding. Both rows use one synchronous slot. Total work sums measured intervals and excludes time waiting for segments, opening files, selection bookkeeping and the separate quality checks. The rows do not measure RTSP publishing or the entire sampler call.
 
