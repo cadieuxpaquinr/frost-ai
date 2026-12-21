@@ -70,3 +70,30 @@ Each FROST model has one instance on GPU 0. Independent clients use the same ins
 ```
 
 The benchmark starts independent processes and warms each model once per process. Timed requests include HTTP transmission and CPU client conversion. It checks repeated output consistency and collects latency percentiles, throughput, server counter changes and sampled whole-GPU memory. Run without other clients for isolated counters. Compare a labeled scenario with `fast` using a separate inventory. The benchmark alone cannot establish product accuracy.
+
+## Concurrent inference
+
+The Triton profile queues selected frames after the sampler, quality checks, hand analysis and stable-view selection. Each detector slot owns a CPU client process. The crop node consumes frame results in order. Tracking waits for the views of one stable interval, then passes that interval through barcode lookup, Marqo, OCR and fusion while detection continues. Marqo queues full and inset crops. Independent OCR queues let the recognizer read one crop while the text detector works on another. Consolidation and the inventory transaction wait for all intervals.
+
+| Environment override | YAML under settings | Default |
+|---|---|---:|
+| FROST_TRITON_DETECT_SLOTS | slots.detect | 2 |
+| FROST_TRITON_VISUAL_SLOTS | slots.visual | 8 |
+| FROST_TRITON_OCR_DET_SLOTS | slots.ocr_det | 3 |
+| FROST_TRITON_OCR_REC_SLOTS | slots.ocr_rec | 2 |
+| FROST_TRITON_QUEUE_DEPTH | queue_depth | 8 |
+
+Slots limit simultaneous client requests per pipeline. Each queue also admits up to the configured number of waiting jobs. Full queues block producers and preserve selected frames. All values must be positive integers. A server with one instance may serialize requests or batch them. Higher client concurrency can increase latency and memory use.
+
+Replacement nodes must support per-frame detection and cropping, then per-interval recognition with independent tracks. For nodes requiring an entire session in one message, set `settings.streaming` to `false`. Set all four slot counts to one as well to serialize model calls. The local profiles retain their existing scheduling.
+
+### Repeat the slot sweep
+
+Use a quiet server and representative JPEG frames and product crops with readable text. Run from the repository root with the site environment loaded.
+
+```bash
+.venv/bin/python -m tools.tune_triton --frames /path/to/frames --crops /path/to/crops \
+  --slots 1 2 3 4 6 8 --rounds 2 > state/slots.jsonl
+```
+
+Use `--roles visual` to isolate Marqo, for example. Each sweep warms up, then alternates ascending and descending slot counts across rounds. Requests reuse preprocessed tensors. Compare total requests divided by total seconds at each count and check p95 latency. Execution counters include other clients. Verify choices with complete RTSP scenarios because decoding, selection, image preparation and competing models affect the result. Node metrics include monotonic start times and durations, which overlap and cannot be summed for elapsed time.
