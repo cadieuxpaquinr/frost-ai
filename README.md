@@ -66,7 +66,7 @@ Use `./inventory profiles` to list the presets. For packaged goods, try **fast**
 | [accuracy](profiles/packaged.yaml) | Compare with the original packaged pipeline | Samples at 4 Hz and uses learned blur scoring, arm and pose models, SAM segmentation and server OCR |
 | [general](inventory.yaml) | Loose foods, leftovers and packages | Uses the original mixed-food configuration. This remains the default. |
 
-If the [local Triton server](docs/triton.md) already has the FROST models, run `./inventory hardware --profile triton` to check them. To use it for every command in your shell, copy [the environment template](triton.env.example) to `frost.local.env`, edit the values and run `source frost.local.env`. The template lets you tune simultaneous requests for each model and the number of waiting jobs.
+If the [local Triton server](docs/triton.md) already has the FROST models, run `./inventory hardware --profile triton` to check them. To use it for every command in your shell, copy [the environment template](triton.env.example) to `frost.local.env`, edit the values and run `source frost.local.env`. The template lets you tune simultaneous requests for each model and the number of waiting jobs. You can also [choose an OCR reader](docs/triton.md#choose-an-ocr-reader) and run it on the CPU while keeping product detection and visual matching on the GPU.
 
 To use the fast profile with the demo catalog, save the following as `fast-demo.local.yaml`.
 

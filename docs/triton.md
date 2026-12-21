@@ -99,3 +99,50 @@ Use a quiet server and representative JPEG frames and product crops with readabl
 Use `--roles visual` to isolate Marqo, for example. Each sweep warms up, then alternates ascending and descending slot counts across rounds. Requests reuse preprocessed tensors. Compare total requests divided by total seconds at each count and check p95 latency. Execution counters include other clients. Verify choices with complete RTSP scenarios because decoding, selection, image preparation and competing models affect the result. Node metrics include monotonic start times and durations, which overlap and cannot be summed for elapsed time.
 
 For an offline summary, run `.venv/bin/python -m tools.tune_triton --summarize state/slots.jsonl`. Pass multiple files to pool comparable sweeps on the same server. The summary reports the fastest tested count and recommends the smallest count within 2.5% of its throughput. If throughput is still rising at the largest count, extend the sweep before deciding.
+
+## Choose an OCR reader
+
+The Triton profile keeps detection and Marqo on the server. Select the OCR reader and backend independently, then restart the FROST process. Switching between already deployed readers requires no Triton restart.
+
+| `FROST_OCR_READER` | Detector | Recognizer | Supported OCR backends |
+|---|---|---|---|
+| `mobile` (default) | PP-OCRv5 Mobile | PP-OCRv5 Latin Mobile | triton, cpu |
+| `server` | PP-OCRv5 Server | PP-OCRv5 Server | cpu |
+| `v6-tiny` | PP-OCRv6 Tiny | PP-OCRv6 Tiny | triton, cpu |
+| `v6-small` | PP-OCRv6 Small | PP-OCRv6 Small | triton, cpu |
+| `v6-medium` | PP-OCRv6 Medium | PP-OCRv6 Medium | triton, cpu |
+| `v6-tiny-latin` | PP-OCRv6 Tiny | PP-OCRv5 Latin Mobile | triton, cpu |
+
+For example, run the small reader on a server with its models installed.
+
+```bash
+export FROST_OCR_READER=v6-small
+export FROST_OCR_BACKEND=triton
+./inventory hardware --profile triton
+```
+
+To free up GPU compute for detection and Marqo, use local CPU OCR.
+
+```bash
+.venv/bin/python -m tools.assets --only ocr
+export FROST_OCR_READER=v6-tiny
+export FROST_OCR_BACKEND=cpu
+export FROST_OCR_WORKERS=2
+./inventory hardware --profile triton
+```
+
+Equivalent YAML keys under `settings` are `reader`, `ocr_backend` and `ocr_workers`. Explicit environment values take priority. With no backend specified, `mobile` uses Triton and alternative readers use CPU. A failed Triton request propagates to the job queue. CPU OCR has one private engine per worker and uses the same bounded queue depth. Its worker count replaces both OCR request limits. Idle weights can stay resident on the server when using CPU OCR. Other profiles use their existing local device selection and honor the reader choice.
+
+### Deploy PP-OCRv6 on the native server
+
+Use a separate export environment or install the optional exporter dependencies into the project virtual environment. Only the operator needs ONNX graph tooling.
+
+```bash
+uv pip install --python .venv/bin/python -r requirements/ocr-export.txt
+.venv/bin/python -m tools.assets --only ocr
+.venv/bin/python -m tools.export_ocr state/v6-export --sizes tiny small medium
+```
+
+Choose only the sizes you need. Each size adds two directories named `frost_ocr_v6_<size>_det` and `frost_ocr_v6_<size>_rec`. The hybrid uses the Tiny detector and the existing `frost_ocr_rec`. Check available VRAM, review the staged files and follow the coordinated restart procedure above. Keep each recognizer's generated `characters.json` alongside its ONNX file. Environment overrides for Tiny are `FROST_TRITON_OCR_V6_TINY_DET`, `FROST_TRITON_OCR_V6_TINY_REC` and `FROST_TRITON_OCR_V6_TINY_CHARACTERS`. Substitute `SMALL` or `MEDIUM` for the other sizes. Existing mobile overrides stay independent.
+
+V6 recognition accepts FP32 N×3×48×W text lines. The exporter runs the greedy character selection on the server and verifies the compact FP32 N×T×2 output against the original ONNX model at two batch shapes. Each pair holds a character index and confidence. This avoids sending thousands of vocabulary scores per position. CPU clients still decode CTC. Each deployed model has one GPU instance. The [ONNX backend memory arena](https://github.com/triton-inference-server/onnxruntime_backend/blob/r26.05/README.md#cuda) grows by the requested amount to limit retained memory across the different readers.
