@@ -122,7 +122,7 @@ Use `--config fast-demo.local.yaml` on the commands below. A complete YAML file 
 
 ### Replay a door opening
 
-FROST sends each file through a local RTSP stream so replays use the same receiver as a live camera. FFmpeg applies phone rotation before streaming. You do not need a separate RTSP server.
+FROST sends each file through a local RTSP stream so replays use the same receiver as a live camera. FFmpeg applies phone rotation before streaming. You do not need a separate RTSP server. The dashboard, CLI replays and benchmarks all use the live analysis path. Inference can start after the first complete segment. Short clips or long gaps between keyframes can delay it until close.
 
 Choose a clip that starts and ends with a clear view of the shelves. Replace the video path below. The first replay establishes a baseline from visible items. Later replays using the same storage ID update that inventory.
 
@@ -135,7 +135,7 @@ Choose a clip that starts and ends with a clear view of the shelves. Replace the
 
 ## Use a live camera
 
-FROST accepts an RTSP stream, a Linux video device or a Jetson CSI camera. While the door is open, you can inspect provisional changes. After it closes, FROST processes the full recording and saves the final inventory. It discards successfully processed live recordings and keeps selected crops and event history. Replay files stay untouched.
+FROST accepts an RTSP stream, a Linux video device or a Jetson CSI camera. While the door is open, you can inspect provisional changes. FROST analyzes completed video segments while recording continues. When the door closes, it finishes pending work and reconciles the inventory using evidence from the whole session. It discards successfully processed live recordings and keeps selected crops and event history. Replay files stay untouched.
 
 Follow the [live camera guide](docs/operations.md) to configure a source and simulate door events. Keep camera credentials in an ignored `*.local.yaml` file and protect the private `state/` directory.
 

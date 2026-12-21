@@ -85,7 +85,7 @@ The Triton profile queues selected frames after the sampler, quality checks, han
 
 Slots limit simultaneous client requests per pipeline. Each queue also admits up to the configured number of waiting jobs. Full queues block producers and preserve selected frames. All values must be positive integers. A server with one instance may serialize requests or batch them. Higher client concurrency can increase latency and memory use.
 
-Replacement nodes must support per-frame detection and cropping, then per-interval recognition with independent tracks. For nodes requiring an entire session in one message, set `settings.streaming` to `false`. Set all four slot counts to one as well to serialize model calls. The local profiles retain their existing scheduling.
+Replacement nodes must support per-frame detection and cropping, then per-interval recognition with independent tracks. For nodes requiring an entire session in one message, set both `settings.streaming` and `settings.incremental` to `false`. Set all four slot counts to one as well to serialize model calls. Local profiles also consume closed segments incrementally.
 
 ### Repeat the slot sweep
 
