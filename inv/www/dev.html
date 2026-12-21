@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b131e">
+<title>FROST · Pipeline</title>
+<link rel="stylesheet" href="/dev.css">
+<script src="/dev.js" defer></script>
+</head>
+<body>
+<header>
+<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><g id="arm"><path d="M20 3v34M15 6l5 5 5-5M15 34l5-5 5 5"/></g><use href="#arm" transform="rotate(60 20 20)"/><use href="#arm" transform="rotate(120 20 20)"/></svg>FROST <b>DEV</b></div>
+<div class="clock">Elapsed <time id="elapsed">00:00</time></div>
+</header>
+<main>
+<section class="panel scene">
+<button id="frame" aria-label="Enlarge inventory preview" disabled><span>No preview yet</span><canvas hidden></canvas></button>
+<div class="sceneInfo">
+<select id="history" aria-label="Preview source"><option value="">Latest view</option></select>
+<div id="caption">Waiting for a run</div>
+<ol id="labels"></ol>
+</div>
+</section>
+<section class="panel controls">
+<div class="line"><strong id="phase" role="status">Ready</strong><span id="current"></span></div>
+<div class="buttons">
+<button class="primary" id="full">▶ Run full pipeline</button>
+<button id="upload">↑ Upload video</button>
+<input type="file" id="file" accept=".mp4,.mov,.mkv,.webm" hidden>
+<select id="videos" aria-label="Choose video"></select>
+<button id="run">▶ Run video</button>
+</div>
+<p id="notice" role="alert" hidden></p>
+</section>
+<div class="line heading"><h1>Inference</h1><span>Requests / second</span></div>
+<div id="stages"></div>
+<p class="hint">Bright tiles are active. Dim tiles show the last completed input. Tap an image to enlarge it. Live rates cover the last second. Mean rates cover the entire run.</p>
+<template id="stage">
+<section class="panel stage">
+<div class="line"><h2></h2><div class="rates">Live <strong></strong> Mean <b></b></div></div>
+<div class="strip">
+<div><small class="slotsLabel"></small><div class="tiles slots"></div></div>
+<div class="waiting"><small class="queueLabel"></small><div class="tiles queue"></div></div>
+</div>
+</section>
+</template>
+</main>
+<dialog><form method="dialog"><button aria-label="Close image">×</button></form><img alt="Expanded pipeline image"></dialog>
+</body>
+</html>

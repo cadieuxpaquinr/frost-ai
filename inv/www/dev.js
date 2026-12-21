@@ -1,0 +1,181 @@
+const $ = s => document.querySelector(s);
+const labels = {hands:"Hands", detect:"Grounding DINO", barcode:"ZXing",visual:"Marqo L",ocr_cpu:"OCR · CPU",crop:"OCR crops",ocr_det:"Text detection",ocr_rec:"Text recognition"};
+let state, currentImage, revision, starting=false, uploading=false;
+const url = key => "/api/image/"+key;
+
+function message(text) {
+  $("#notice").textContent=text;
+  $("#notice").hidden=!text;
+}
+async function api(path,options) {
+  const response=await fetch("/api/"+path,options);
+  const data=await response.json();
+  if (!response.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+function zoom(src) {
+  $("dialog img").src=src;
+  $("dialog").showModal();
+}
+$("#frame").onclick=()=>zoom($("canvas").toDataURL());
+function preview(p) {
+  if (!p || currentImage===p.image) return;
+  currentImage=p.image;
+  const image=new Image();
+  image.onload=()=>{
+    if (currentImage!==p.image) return;
+    const canvas=$("canvas");
+    canvas.width=image.naturalWidth;
+    canvas.height=image.naturalHeight;
+    const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
+    ctx.drawImage(image,0,0);
+    const unit=Math.max(w,h)/22;
+    ctx.font="bold "+unit*.68+"px sans-serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    const markers=[];
+    $("#labels").replaceChildren(...p.boxes.map((item,i)=>{
+      const [l,t,r,b]=item.box;
+      const color=item.hidden?"#ffbb6c":"#67ddff";
+      ctx.strokeStyle=color;
+      ctx.lineWidth=unit/12;
+      ctx.setLineDash(item.hidden?[unit*.25,unit*.15]:[]);
+      ctx.strokeRect(l*w,t*h,(r-l)*w,(b-t)*h);
+      const x=Math.max(0,Math.min(w-unit,l*w));
+      let y=Math.max(0,Math.min(h-unit,t*h));
+      while (markers.some(([a,b])=>Math.abs(x-a)<unit && Math.abs(y-b)<unit) && y+2*unit<h) y+=unit;
+      markers.push([x,y,color,i+1]);
+      const li=document.createElement("li"),badge=document.createElement("b"),line=document.createElement("div"),sku=document.createElement("span");
+      badge.textContent=i+1;
+      sku.textContent=item.sku||"Unidentified";
+      line.append(sku,(item.hidden?"Hidden · ":"")+item.name);
+      li.classList.toggle("hidden",item.hidden);
+      li.append(badge,line);
+      return li;
+    }));
+    for (const [x,y,color,n] of markers) {
+      ctx.fillStyle=color;
+      ctx.fillRect(x,y,unit,unit);
+      ctx.fillStyle="#071521";
+      ctx.fillText(n,x+unit/2,y+unit/2);
+    }
+    $("#caption").textContent=p.name+" · "+(p.final?"Final":"Preview");
+    canvas.hidden=false;
+    $("#frame span").hidden=true;
+    $("#frame").disabled=false;
+  };
+  image.onerror=()=>{if (currentImage===p.image) currentImage=null;};
+  image.src=url(p.image);
+}
+function choosePreview() {
+  const key=$("#history").value;
+  preview(state.clips.find(c=>c.image===key)||state.preview);
+}
+$("#history").onchange=choosePreview;
+function tiles(parent,jobs,slots) {
+  const signature=JSON.stringify(jobs);
+  if(parent.dataset.signature===signature) return;
+  parent.dataset.signature=signature;
+  parent.replaceChildren(...jobs.map((j,i)=>{
+    const btn=document.createElement("button");
+    const key=slots?j?.image:j;
+    const name=(slots?"Slot ":"Queued ")+(i+1);
+    btn.className=slots?(j?.busy?"busy":"last"):"";
+    btn.title=name+(slots?(j?.busy?" · Active":" · Idle"):"");
+    btn.setAttribute("aria-label",btn.title);
+    if (key) {
+      const img=new Image();
+      img.src=url(key);
+      img.alt="";
+      btn.onclick=()=>zoom(img.src);
+      const pos=document.createElement("span");
+      pos.textContent=i+1;
+      btn.append(img,pos);
+    } else {
+      btn.textContent=i+1;
+      btn.disabled=true;
+    }
+    return btn;
+  }));
+}
+function disabled() {
+  const locked=starting||state?.running;
+  $("#full").disabled=locked;
+  $("#run").disabled=locked||!$("#videos").value;
+  $("#upload").disabled=uploading;
+}
+function render(s) {
+  if (s.run!==state?.run) {
+    $("#stages").replaceChildren();
+    $("#history").selectedIndex=0;
+    revision=null;
+  }
+  state=s;
+  disabled();
+  const t=Math.floor(s.elapsed);
+  $("#elapsed").textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,"0")).join(":");
+  $("#phase").textContent=s.phase;
+  $("#phase").className=s.running?"running":"";
+  $("#current").textContent=s.name ? s.index+" / "+s.total+" · "+s.name : "";
+  if(s.error) message(s.error);
+  if(revision!==s.clips.length) {
+    const pick=$("#history").value;
+    $("#history").replaceChildren(new Option("Latest view",""),...s.clips.map(p=>new Option(p.name,p.image)));
+    $("#history").value=pick;
+    revision=s.clips.length;
+  }
+  choosePreview();
+  for(const [key,stage] of Object.entries(s.stages)) {
+    let row=$("#stage-"+key);
+    if (!row) {
+      row=$("#stage").content.firstElementChild.cloneNode(true);
+      row.id="stage-"+key;
+      row.querySelector("h2").textContent=labels[key]||key;
+      $("#stages").append(row);
+    }
+    const find=q=>row.querySelector(q);
+    find(".rates strong").textContent=stage.actual;
+    find(".rates b").textContent=stage.mean.toFixed(2);
+    find(".slotsLabel").textContent="Slots "+stage.slots.filter(x=>x?.busy).length+"/"+stage.slots.length+" · "+stage.count+" done";
+    find(".queueLabel").textContent="Queued "+stage.waiting;
+    tiles(find(".slots"),stage.slots,true);
+    tiles(find(".queue"),stage.queue,false);
+  }
+}
+async function videos(selected) {
+  const list=await api("videos");
+  $("#videos").replaceChildren(...list.map(name=>new Option(name,name)));
+  if(selected) $("#videos").value=selected;
+  disabled();
+}
+async function start(video) {
+  starting=true;disabled();message("");
+  try {
+    await api("run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video})});
+    $("#history").selectedIndex=0;
+    render(await api("status"));
+  } catch(e) {message(e.message);}
+  finally {starting=false;disabled();}
+}
+$("#full").onclick=()=>start(null);
+$("#run").onclick=()=>start($("#videos").value);
+$("#upload").onclick=()=>$("#file").click();
+$("#file").onchange=async e=>{
+  const file=e.target.files[0];
+  if(!file) return;
+  uploading=true;disabled();message("Uploading "+file.name+"…");
+  try {
+    const result=await api("upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Frost-Filename":encodeURIComponent(file.name)},body:file});
+    await videos(result.video);
+    message(result.video+" is ready to run.");
+  } catch(e) {message(e.message);}
+  finally {e.target.value="";uploading=false;disabled();}
+};
+async function poll() {
+  try {
+    if (!document.hidden && !starting) render(await api("status"));
+  } catch {$("#phase").textContent="Disconnected";}
+  setTimeout(poll,state?.running?300:1200);
+}
+videos().catch(e=>message(e.message));
+poll();
