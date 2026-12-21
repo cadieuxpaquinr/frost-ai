@@ -131,6 +131,7 @@ function render(s) {
     revision=s.clips.length;
   }
   choosePreview();
+  lookupGraph(s);
   for(const el of $("#stages").children) {
     if (!(el.id.slice(6) in s.stages)) el.remove();
   }
@@ -188,3 +189,41 @@ async function poll() {
 }
 videos().catch(e=>message(e.message));
 poll();
+
+let plotSignature;
+function lookupGraph(s) {
+  const data = s.lookups;
+  const signature = JSON.stringify([data,s.running,s.phase]);
+  if (plotSignature === signature) return;
+  plotSignature = signature;
+  const plot = $("#plot");
+  $("#plotEnd").textContent = s.running ? "Now" : "End";
+  if (!data) {
+    plot.textContent = s.running || !s.run ? "Waiting for lookups" : "No lookup data for this run";
+    $(".lookups").querySelectorAll("output, b").forEach(el => el.textContent = "–");
+    $("#scale").textContent = "";
+    $("#interval").textContent = "Per run";
+    return;
+  }
+  const {totals, bins, width} = data;
+  for (const [kind, stats] of Object.entries(totals)) {
+    $("#" + kind + "Count").textContent = stats.count;
+    if (kind !== "vector") $("#" + kind + "Hits").textContent = stats.hits;
+  }
+  $("#inventoryTotal").textContent = totals.barcode.count + totals.candidate.count;
+  $("#catalogTotal").textContent = totals.catalog.count + totals.vector.count;
+  const peak = Math.max(...bins.map(([a,b]) => a+b));
+  $("#scale").textContent = "Peak " + peak;
+  $("#interval").textContent = width + "s bars";
+  plot.replaceChildren(...bins.map(([inventory,catalog], i) => {
+    const bar = document.createElement("div");
+    bar.title = "From " + i*width + "s · Inventory " + inventory + " · Catalog " + catalog;
+    for (const value of [inventory,catalog]) {
+      const part = document.createElement("span");
+      part.style.height = (100 * value / (peak || 1)) + "%";
+      bar.append(part);
+    }
+    return bar;
+  }));
+  if (!peak) plot.textContent = "No lookups yet";
+}

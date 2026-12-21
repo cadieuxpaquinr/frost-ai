@@ -138,3 +138,43 @@ h2,.rates strong,.rates b{font-size:14px}
   .tiles button {width:clamp(22px,calc(100cqh - 22px),62px)}
   .hint {font-size:11px}
 }
+
+.lookups {--catalog:#ffbb6c;padding:14px;display:grid;grid-template-rows:auto auto minmax(110px,1fr) auto auto auto;gap:8px}
+.lookupAxis,.lookups h3,.lookups section div {display:flex;align-items:center;justify-content:space-between;gap:4px}
+.lookupAxis,.lookups section div,#plot {color:var(--muted);font-size:12px}
+#plot {display:flex;align-items:center;justify-content:center;text-align:center;border-block:1px solid var(--edge);background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),var(--edge) calc(25% - 1px) 25%)}
+#plot div {display:flex;flex:1;height:100%;flex-direction:column-reverse;padding-inline:1px}
+#plot span {background:var(--ice)}
+#plot span+span {background:var(--catalog)}
+.lookups h3 {font-size:15px;color:var(--ice);margin:0 0 6px}
+.lookups .catalogStats h3 {color:var(--catalog)}
+.lookups section {border-top:1px solid var(--edge);padding-top:12px}
+.lookups section div {line-height:1.85}
+.lookups b,.lookups output {font-family:ui-monospace,monospace}
+.lookups b {color:white}
+@media (min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3) {
+  main {
+    grid-template-columns:minmax(0,30fr) minmax(0,51fr) minmax(172px,19fr);
+    grid-template-areas:"scene controls graph" "scene heading graph" "scene stages graph" "scene hint graph"
+  }
+  .lookups {grid-area:graph;padding:var(--pad);gap:var(--gap);grid-template-rows:auto auto minmax(0,1fr) auto auto auto}
+  .lookups section div {font-size:clamp(12px,.9vw,16px)}
+  .lookups h3 {font-size:clamp(15px,1.1vw,20px)}
+  .sceneInfo {max-height:50dvh}
+  .stage {gap:var(--gap);grid-template-columns:clamp(145px,10vw,205px) minmax(0,1fr)}
+  .buttons>* {padding-inline:clamp(5px,.5vw,12px)}
+  #notice {overflow-wrap:anywhere}
+}
+@media (min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3) and (max-width:1200px) {
+  .stage,.controls {padding-inline:7px}
+  #stages {gap:4px}
+  .stage {grid-template-columns:132px minmax(0,1fr)}
+  .stage h2 {font-size:14px}
+  .rates {gap:4px;font-size:11px}
+  .rates strong,.rates b {font-size:12px}
+  .buttons {gap:4px}
+  .buttons>* {font-size:12px}
+  .tiles {gap:2px}
+  .sceneInfo {max-height:56dvh;padding-inline:7px}
+  li,li span {font-size:12px}
+}

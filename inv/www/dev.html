@@ -36,6 +36,25 @@
 <div class="line heading"><h1>Inference</h1><span>Requests / second</span></div>
 <div id="stages"></div>
 <p class="hint">Bright tiles are active. Dim tiles show the last completed input. Tap an image to enlarge it. Live rates cover the last second. Each stage’s mean excludes seconds with zero completed requests.</p>
+<aside class="panel lookups" aria-labelledby="lookupTitle">
+<h2 id="lookupTitle">Database lookups</h2>
+<div class="lookupAxis"><span id="scale"></span><span id="interval">Per run</span></div>
+<div id="plot" role="img" aria-label="Inventory and catalog lookups over time"></div>
+<div class="lookupAxis"><span>Start</span><span id="plotEnd">Now</span></div>
+<section class="inventoryStats">
+<h3>Inventory <output id="inventoryTotal">–</output></h3>
+<div>Barcode checks <b id="barcodeCount">–</b></div>
+<div>Barcode hits <b id="barcodeHits">–</b></div>
+<div>Candidate checks <b id="candidateCount">–</b></div>
+<div>Candidate hits <b id="candidateHits">–</b></div>
+</section>
+<section class="catalogStats">
+<h3>Catalog <output id="catalogTotal">–</output></h3>
+<div>Barcode checks <b id="catalogCount">–</b></div>
+<div>Barcode hits <b id="catalogHits">–</b></div>
+<div>Visual searches <b id="vectorCount">–</b></div>
+</section>
+</aside>
 <template id="stage">
 <section class="panel stage">
 <div class="line"><h2></h2><div class="rates">Live <strong></strong> Mean <b></b></div></div>

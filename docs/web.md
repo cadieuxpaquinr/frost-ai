@@ -21,6 +21,8 @@ Open the [development dashboard](http://127.0.0.1:22331/) to run videos through 
 - **Run video** starts a new inventory from the selected recording. **Upload video** adds a MOV, MP4, MKV or WebM file to the development library.
 - **Latest view** follows the latest analyzed image. Numbered boxes correspond to SKU labels beside the image. Amber dashed boxes show inferred occlusions. Pick a completed clip to inspect its final scene. Tap an image to enlarge it.
 
+**Database lookups** charts the whole run in stacked time intervals. Blue counts inventory history checks for barcodes and recognition candidates. Amber counts catalog barcode checks and visual similarity searches. Hits count successful code matches. These are logical searches, including in-memory lookups. A single product can trigger several checks. Runs saved before lookup tracking show no graph.
+
 Each inference row shows every configured slot and a limited preview of waiting inputs. Bright tiles are active, dim tiles retain the last input. Live throughput counts completed requests in the preceding second. Each stage’s mean excludes seconds with zero completed requests. CPU OCR counts complete crop jobs. The GPU OCR backend exposes separate crop, text detection and text recognition queues.
 
 | Environment variable | Default | Purpose |
