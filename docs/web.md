@@ -15,7 +15,23 @@ The gui retains selected product photos and one full fridge frame per storage. S
 
 ## Development dashboard
 
-Open the [development dashboard](http://127.0.0.1:22331/) to run videos through the Triton profile. Start Triton and set `development.gallery` to your FP16 index or export `FROST_GALLERY`. Development replays use fresh storage separate from the end-user inventory.
+Open the [development dashboard](http://127.0.0.1:22331/) to follow active inference or run videos using the selected profile. Set `development.gallery` to a compatible index or export `FROST_GALLERY`. Start Triton when using the Triton profile.
+
+**Follow active inference** shows FROST jobs from the release server, live capture or CLI. Use the source selector to pin a session or inspect the last development replay. Use the same `development.state` directory and enable the development listener for both processes. For one-off CLI replays and benchmarks, start the dashboard first. Monitoring records thumbnails and can affect benchmark performance. Temporary session files are removed when the session exits normally. Explicit trace directories and dashboard replays persist. Unrelated Triton clients do not publish FROST events.
+
+**Post-close** measures time spent draining the pipeline after recording ends. Dashboard replays accumulate this across clips. **P95** is the nearest-rank 95th percentile of completed request durations per stage, in milliseconds, excluding queue wait and failures.
+
+### Server settings
+
+For profile changes, restarts and [Settings](http://127.0.0.1:22331/settings), enter the developer key once per browser tab. Read it on the server with `cat .local-profiles/admin.key`. Treat this key like shell access because node settings can include executable commands. Keep the console on a trusted network. HTTP sends the key unencrypted.
+
+- Search by YAML path or field name. **Reset** removes that field’s override. **Save changes** validates and replaces the master YAML. Saved edits reformat YAML and remove comments. FROST backs up modified masters before replacement. Environment and CLI overrides retain priority.
+- **New profile** saves the form, including pending changes, under `.local-profiles/`. Selecting a profile on the dashboard replaces the master using the same backup rules as `./inventory profile NAME`. A saved snapshot can also be selected with that command.
+- **Load inventory** accepts an existing server folder or its `inventory.sqlite`. The dev target copies the database for each independent replay group. The GUI target changes `user.web.inventory` in standalone mode. In release mode it changes the live storage directory for the GUI and pipeline together. The new server paths take effect after restarting FROST.
+- The next dev replay reads the master. Restart **FROST** for listener and release changes. The process restarts with the original arguments, including any explicit configuration file. Reconnect at the new address after a port change.
+- **Triton** checks HTTP readiness. Its restart control supports the native loopback installation and runs the stop and start scripts in tmux. The minimal repository uses the configured detector. The full installation uses its own launcher. Check for unrelated clients before restarting a shared service.
+
+### Replay controls
 
 - **Run full pipeline** replays IMG_0883.mov and IMG_0884.mov separately, then IMG_0885.mov through IMG_0887.mov as one linked inventory.
 - **Run video** starts a new inventory from the selected recording. **Upload video** adds a MOV, MP4, MKV or WebM file to the development library.
@@ -37,10 +53,12 @@ Each inference row shows every configured slot and a limited preview of waiting 
 | `FROST_DEV_UPLOAD_MB` | 1024 | Per-file upload limit in MiB |
 | `FROST_DEV_VIDEOS` | photos/custom | Local source video directory |
 | `FROST_DEV_STATE` | state/development | Development uploads, snapshots, event logs and images |
+| `FROST_WEB_INVENTORY` | unset | Standalone GUI database folder |
+| `FROST_WEB_GALLERY` | unset | Standalone GUI product index |
 | `FROST_WEB_HOST` | 127.0.0.1 | Bind address for both listeners |
 | `FROST_STATE` | state | State directory |
 | `FROST_STORAGE` | fridge | Storage ID under that directory |
 
 Set either switch to `false` to disable that listener. Restart the web process after changing settings. Match the state directory and storage ID to your pipeline. Set the listeners under `user.web` and `development.web` in `config.yaml`. The table lists the corresponding temporary overrides.
 
-For phone access on native Linux, set `FROST_WEB_HOST` to the computer’s private LAN address. With WSL2 NAT, keep the loopback default and forward each enabled port from the Windows LAN address to Windows localhost. Update forwarding and firewall rules if the ports or LAN address change. **Use only on a trusted network.** The app uses HTTP without authentication. Anyone with access to the inventory port can view and remove items. Anyone with access to the development port can upload recordings, view images and run GPU jobs. Uploaded videos and development run directories remain on disk until you remove them.
+For phone access on native Linux, set `FROST_WEB_HOST` to the computer’s private LAN address. With WSL2 NAT, keep the loopback default and forward each enabled port from the Windows LAN address to Windows localhost. Update forwarding and firewall rules if the ports or LAN address change. **Use only on a trusted network.** Administration requires the developer key. Viewing the dashboard and running replays remain open to clients on the network. Anyone with access to the inventory port can view and remove items. Anyone with access to the development port can upload recordings, view images and run GPU jobs. Uploaded videos and development run directories remain on disk until you remove them.
