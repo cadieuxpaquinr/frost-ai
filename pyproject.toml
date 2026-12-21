@@ -2,7 +2,7 @@
 name = "frost-ai"
 description = "FROST — Food Recognition & Object Stock Tracking"
 readme = "README.md"
-version = "0.8.0"
+version = "0.9.0"
 requires-python = ">=3.12,<3.13"
 license = "AGPL-3.0-only"
 dependencies = [
@@ -12,9 +12,10 @@ dependencies = [
   "open_clip_torch",
   "ultralytics",
   "accelerate",
-  "bitsandbytes",
+  "bitsandbytes; platform_machine == 'x86_64'",
   "rapidocr",
-  "onnxruntime-gpu==1.23.2",
+  "onnxruntime-gpu==1.23.2; platform_machine == 'x86_64'",
+  "onnxruntime==1.23.2; platform_machine == 'aarch64'",
   "numpy<2.3",
   "duckdb",
   "zxing-cpp",
