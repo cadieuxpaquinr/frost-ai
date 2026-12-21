@@ -137,12 +137,15 @@ class Runtime:
                 k,
             ],
         )
+        env = {**os.environ, "OMP_NUM_THREADS": "4", "HF_HUB_OFFLINE": "1"}
+        if self.cfg.get("settings", {}).get("triton"):
+            env["CUDA_VISIBLE_DEVICES"] = ""
         with (self.root / (k + ".log")).open("a") as log:
             p = subprocess.Popen(
                 [*cmd, endpoint],
                 stdout=log,
                 stderr=log,
-                env={**os.environ, "OMP_NUM_THREADS": "4", "HF_HUB_OFFLINE": "1"},
+                env=env,
             )
         s = self.context.socket(zmq.REQ)
         s.connect(endpoint)

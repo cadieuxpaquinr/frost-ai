@@ -24,7 +24,7 @@ def main():
     )
     p.add_argument("args", nargs="*")
     p.add_argument(
-        "--profile", help="general, accuracy, fast or a standalone YAML path"
+        "--profile", help="general, accuracy, fast, triton or a standalone YAML path"
     )
     p.add_argument(
         "--config", help="standalone YAML or overrides for the selected profile"
@@ -56,6 +56,18 @@ def main():
     from inv.backend import validate, execute
 
     validate(c)
+    if c.get("triton") and (
+        k in ("hardware", "start", "benchmark", "replay", "retry")
+        or (k == "catalog" and a == ["index"])
+    ):
+        from inv.triton import check as check_service
+
+        try:
+            status = check_service(c["triton"])
+        except Exception as exc:
+            p.error(f"Triton preflight failed at {c['triton']['endpoint']} ({exc})")
+        if k == "hardware":
+            return show(status)
     if k == "hardware":
         from inv.hardware import report
 
@@ -227,6 +239,7 @@ def main():
                 o.folder,
                 o.limit,
                 device=cfg["device"],
+                triton=cfg.get("triton"),
             ),
         )
 

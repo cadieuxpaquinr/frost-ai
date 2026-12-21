@@ -1,0 +1,35 @@
+storage: fridge
+camera: front
+source: /dev/video0
+state: state
+settings:
+  sampling: adaptive
+  probe_hz: 12
+  min_edge: 80
+  min_detail: 0.035
+  magika: false
+  keep_warm: [detect, visual, ocr]
+  preload: false
+  stable_delta: 0.025
+  blur_limit: 0.82
+  max_views: 3
+  tiles: false
+  threshold: 0.3
+  prompt: bottle. jar. can. carton. packaged food.
+  always_ocr: true
+  background_similarity_floor: 0.4
+  background_min_text: 2
+  inference: triton
+  device: cpu
+  precision: auto
+  allow_cpu_fallback: false
+  ocr_gap: 0.08
+  reader: mobile
+  confirmation_sessions: 2
+  segmentation: false
+  pose: false
+  arms: false
+  partial_requires_motion: true
+  hands: true
+  preview_seconds: 10
+nodes: {}

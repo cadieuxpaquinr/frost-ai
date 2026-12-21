@@ -36,6 +36,16 @@ def preferred(c):
 
 
 def execute(name, c, fn):
+    if c.get("triton"):
+        # Client processes never attempt local CUDA, even after a server failure.
+        remote = name in ("detect", "visual", "ocr", "catalog")
+        if not remote and name not in ("quality", "segment"):
+            raise ValueError(f"Unsupported Triton node {name}")
+        return (
+            fn(dict(c, device="cpu", precision="fp16")),
+            ("triton" if remote else "cpu"),
+            None,
+        )
     device = preferred(c)
 
     def attempt(device):

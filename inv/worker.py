@@ -36,7 +36,10 @@ while os.getppid() == parent:
                     traceback.print_exc()
             continue
         check(m, k, "input")
-        fn = getattr(importlib.import_module("inv.nodes." + k), "run")
+        module = "inv.nodes." + k
+        if k == "detect" and m["config"].get("triton"):
+            module = "inv.triton_detect"
+        fn = getattr(importlib.import_module(module), "run")
         if k in ACCELERATED:
             r, backend, reason = execute(
                 k, m["config"], lambda cfg: fn(m["payload"], cfg)

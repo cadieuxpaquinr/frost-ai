@@ -1,6 +1,7 @@
 """Named presets and standalone local YAML files use the same configuration."""
 
 import math
+import os
 from pathlib import Path
 import yaml
 
@@ -8,6 +9,7 @@ PROFILES = {
     "general": "inventory.yaml",
     "accuracy": "profiles/packaged.yaml",
     "fast": "profiles/fast.yaml",
+    "triton": "profiles/triton.yaml",
 }
 
 
@@ -33,6 +35,8 @@ def load(profile=None, config=None):
     if declared is not None and profile is not None:
         raise ValueError("Choose a profile in YAML or with --profile, not both")
     name = profile if profile is not None else declared
+    if name is None and config is None:
+        name = os.getenv("FROST_PROFILE")
     if name is None:
         cfg = custom if config else read(PROFILES["general"])
     else:
@@ -62,4 +66,22 @@ def load(profile=None, config=None):
         k not in ("detect", "ocr", "visual") for k in warm
     ):
         raise ValueError("keep_warm must be a list of detect, visual or ocr")
+    if c.get("inference", "local") not in ("local", "triton"):
+        raise ValueError("inference must be local or triton")
+    if c.get("inference") == "triton":
+        from inv.triton import settings
+
+        if c.get("preload") or any(
+            c.get(k, True) for k in ("arms", "pose", "segmentation", "magika")
+        ):
+            raise ValueError(
+                "Triton profile requires local GPU stages and preloading disabled"
+            )
+        if c.get("reader") != "mobile" or c.get("precision", "auto") != "auto":
+            raise ValueError("Triton uses mobile OCR and automatic precision")
+        c["triton"] = settings()
+        for field in ("source", "storage", "state", "camera"):
+            cfg[field] = os.getenv("FROST_" + field.upper(), cfg[field])
+        if os.getenv("FROST_GALLERY"):
+            c["gallery"] = os.environ["FROST_GALLERY"]
     return cfg
