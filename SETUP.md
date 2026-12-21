@@ -55,7 +55,7 @@ Edit the top-level `profile` line in `config.yaml`. Keep `general` if you’re u
 |---|---|
 | `general` | Packaged food, loose items and containers |
 | `fast` | Packaged goods and frequent door openings |
-| `triton` | A shared GPU with a [configured local Triton server](docs/triton.md) |
+| `triton` | Balanced x64 clients with CPU OCR and a [minimal two-model Triton server](docs/triton.md) |
 | `Legacy_00` | Comparisons with the original packaged-food pipeline |
 
 The [template](config.example.yaml) separates camera and inventory options under `user` from dashboard and Triton options under `development`. Uncomment individual `settings` to override the preset.

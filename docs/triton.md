@@ -4,14 +4,14 @@ FROST's `triton` profile uses the fast sampler and local CPU clients. One shared
 
 ## Use an existing installation
 
-Install the x64 dependencies with `./install.sh` after upgrading. Check the native service before starting it. On this WSL setup the management instructions are in `~/nvidia/README.md`. The launcher binds to loopback. FROST never starts, stops or redeploys the server.
+Install the x64 dependencies with `./install.sh` after upgrading. Check the native service before starting it. On this WSL setup the management instructions are in `~/nvidia/README.md`. The launcher binds to loopback. Inventory commands leave server management to the operator.
 
 ```bash
 curl --noproxy '*' -fsS http://127.0.0.1:18000/v2/health/ready
 curl --noproxy '*' -fsS -X POST http://127.0.0.1:18000/v2/repository/index
 ```
 
-If the service is stopped, start it with `~/nvidia/start.sh`. For a single CLI invocation use `./inventory hardware --profile triton`. For a whole shell session, copy the example once, edit the local environment file and load it.
+On the native WSL installation, run `./deploy/start-frost.sh` from the project root when the service is stopped. For a single CLI invocation use `./inventory hardware --profile triton`. For a whole shell session, copy the example once, edit the local environment file and load it.
 
 ```bash
 cp -n triton.env.example frost.local.env
@@ -39,6 +39,27 @@ Use `./inventory start` for the live service. Restart the FROST process after ch
 
 The site variables override the corresponding fields on this profile only. Keep separate test storage IDs and point them at the same gallery. The catalog index command uses the shared vision model. Rebuild the index with fresh cache and storage when changing embedding weights. An alternative model must implement the same input, output, preprocessing and label semantics. Preflight checks readiness, tensor contracts, GPU placement and the OCR alphabet file. Inference failures propagate to the job queue without a local GPU fallback.
 
+## Balanced + minimal Triton
+
+The x64 `triton` profile enables balanced client memory settings by default. Set `FROST_LOW_MEMORY=false` or `settings.low_memory: false` to disable the client limits.
+
+- File replay uses six FFmpeg decoder threads and four filter threads to bound full-resolution buffers. Live RTSP input skips this publisher.
+- Adaptive sampling uses four decoder threads. Built-in workers on glibc default to a 2 MiB mmap threshold so large temporary allocations can be returned to the OS. An explicit `MALLOC_MMAP_THRESHOLD_` takes precedence. Custom node commands keep their own allocator settings.
+- Resolution, frame selection rules, model precision and inference slots stay unchanged. Measure wall time and compare final SKU quantities on the target device.
+
+The [WSL launcher](../deploy/start-frost.sh) links only `frost_ground` and `frost_marqo` from `~/nvidia/models` into `~/nvidia/run/frost-models`. It preserves the original model repository. The following values apply to the native Triton process only, independently of the FROST switch.
+
+| Server setting | Default value |
+|---|---|
+| `--pinned-memory-pool-byte-size` | `16777216` |
+| `--cuda-memory-pool-byte-size` | `0:16777216` |
+| `MALLOC_ARENA_MAX` | `2` |
+| `MALLOC_MMAP_THRESHOLD_` | `262144` |
+
+The script expects the native x64 CUDA 13.2 layout under `~/nvidia/native` and uses the installation’s PID file, lock and log. Coordinate restarts with other clients. Once idle, use `~/nvidia/stop.sh`, then run `./deploy/start-frost.sh` in tmux. Use `~/nvidia/start.sh` after stopping the service to restore the full repository if other applications require it. The probe and GPU OCR models are unavailable on the minimal server. For other installations, configure the same two models, memory limits and loopback binding in your own launcher.
+
+For sizing, sample the process tree and server together using proportional set size (PSS). On a discrete GPU, measure device memory above the idle level without Triton at the same timestamps. Take the peak of the combined samples. On a unified-memory device measure actual system memory pressure directly to avoid counting shared pages twice.
+
 ## Model contracts
 
 | Role | Native backend | Contract |
@@ -58,7 +79,7 @@ Only server operators need this step. Download and verify the assets first. Chec
 .venv/bin/python -m tools.export_triton state/triton-export
 ```
 
-Review the four directories and the [model licenses](../THIRD_PARTY_NOTICES.md). Copy only new model directories into the operator's model repository. Preserve existing models, configuration and version directories. The native launcher loads the repository at startup. Coordinate any restart with other clients. For this installation use its own stop and start scripts in tmux. Do not add its dependency paths to the application's environment.
+The default export contains two vision models. Add `--include-ocr` only for an installation that also serves PP-OCRv5 Mobile. Review the exported directories and the [model licenses](../THIRD_PARTY_NOTICES.md). Copy only new model directories into the operator's model repository. Preserve existing models, configuration and version directories. The native launcher loads the repository at startup. Coordinate any restart with other clients. For this installation use its own stop and start scripts in tmux. Do not add its dependency paths to the application's environment.
 
 Each FROST model has one instance on GPU 0. Independent clients use the same instance. Marqo can combine concurrent requests. If adding instances of a stateless LibTorch model, enable `ENABLE_WEIGHT_SHARING` and measure the change. A single instance needs no inter-instance sharing switch.
 
@@ -69,7 +90,7 @@ Each FROST model has one instance on GPU 0. Independent clients use the same ins
 .venv/bin/python -m tools.benchmark_triton --clients 4 --requests 10 >state/triton-results.json
 ```
 
-The benchmark starts independent processes and warms each model once per process. Timed requests include HTTP transmission and CPU client conversion. It checks repeated output consistency and collects latency percentiles, throughput, server counter changes and sampled whole-GPU memory. Run without other clients for isolated counters. Compare a labeled scenario with `fast` using a separate inventory. The benchmark alone cannot establish product accuracy.
+The benchmark and slot sweep follow the Triton profile. Use `--reader` only to include an explicitly deployed GPU reader. The benchmark starts independent processes and warms each model once per process. Timed requests include HTTP transmission and CPU client conversion. It checks repeated output consistency and collects latency percentiles, throughput, server counter changes and sampled whole-GPU memory. Run without other clients for isolated counters. Compare a labeled scenario with `fast` using a separate inventory. The benchmark alone cannot establish product accuracy.
 
 ## Concurrent inference
 
