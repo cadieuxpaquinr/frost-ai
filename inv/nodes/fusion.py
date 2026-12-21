@@ -51,6 +51,13 @@ def evidence(m, text, observed_sizes):
 
 def run(d, c):
     items = []
+    prior = set(c.get("prior_skus", []))
+
+    def total(candidate):
+        return (
+            (candidate["score"] or 0) + candidate["bonus"] + candidate["history_bonus"]
+        )
+
     for tr, hits, m, txt in zip(
         d["tracks"], d["codes"], d["matches"], d["texts"], strict=True
     ):
@@ -58,10 +65,20 @@ def run(d, c):
         known = len(hits) == 1 and len(m) == 1 and hits[0] == m[0]["code"]
         observed_sizes = sizes(" ".join(txt))
         ranked = [evidence(r, text, observed_sizes) for r in m]
+        for candidate in ranked:
+            supported = (
+                not hits
+                and candidate["code"] in prior
+                and candidate["words"]
+                and not candidate["conflict"]
+            )
+            candidate["history_bonus"] = (
+                c.get("history_bonus", 0.01) if supported else 0
+            )
         first = ranked[0]
         pick = first
         if not known and len(m) > 1:
-            alt = max(ranked, key=lambda r: r["score"] + r["bonus"])
+            alt = max(ranked, key=total)
             if (
                 alt != first
                 and (
@@ -72,11 +89,7 @@ def run(d, c):
             ):
                 pick = alt
         score = pick["score"] or 0
-        gap = (
-            score
-            + pick["bonus"]
-            - max([r["score"] + r["bonus"] for r in ranked if r != pick] or [0])
-        )
+        gap = total(pick) - max((total(r) for r in ranked if r != pick), default=0)
         accepted = known or (
             not hits
             and not pick["conflict"]
@@ -105,7 +118,7 @@ def run(d, c):
         )
         confidence = (
             "high"
-            if known or accepted and gap >= 0.12
+            if known or accepted and gap - pick["history_bonus"] >= 0.12
             else "medium"
             if accepted
             else "low"

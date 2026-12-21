@@ -67,7 +67,8 @@ class Flow:
 
     def run(self, views):
         context = self.owner.session, self.owner.correlation, self.owner.parent
-        self.lanes["visual"].runtime.history = self.owner.history
+        for node in ("visual", "fusion"):
+            self.lanes[node].runtime.history = self.owner.history
         detectors = cycle(self.detectors)
         ids = count()
         pending = deque()

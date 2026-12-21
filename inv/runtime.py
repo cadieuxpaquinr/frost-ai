@@ -228,6 +228,15 @@ class Runtime:
                 for hits in data["codes"]
                 if len(hits) == 1 and self.history.get(hits[0])
             }
+        if k == "fusion" and config.get("history_bonus", 0.01):
+            config["prior_skus"] = sorted(
+                {
+                    m["code"]
+                    for matches in data["matches"]
+                    for m in matches
+                    if m["code"] in self.history
+                }
+            )
         gpu = (
             k
             in (

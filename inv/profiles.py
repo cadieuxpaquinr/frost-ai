@@ -50,6 +50,11 @@ def recognition(c):
             c[key] = value in ("true", "1")
         if type(c.setdefault(key, default)) is not bool:
             raise ValueError(f"{key} must be boolean")
+    if "FROST_HISTORY_BONUS" in os.environ:
+        c["history_bonus"] = float(os.environ["FROST_HISTORY_BONUS"])
+    bonus = c.setdefault("history_bonus", 0.01)
+    if type(bonus) not in (int, float) or not 0 <= bonus <= 0.03:
+        raise ValueError("history_bonus must be between 0 and 0.03")
     if "FROST_CATALOG_TOP_K" in os.environ:
         c["catalog_top_k"] = int(os.environ["FROST_CATALOG_TOP_K"])
     k = c.setdefault("catalog_top_k", 5)
