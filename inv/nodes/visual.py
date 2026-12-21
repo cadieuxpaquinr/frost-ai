@@ -1,6 +1,7 @@
 from functools import lru_cache
 import cv2 as cv, numpy as np, json
 from pathlib import Path
+from inv import telemetry
 
 
 @lru_cache(maxsize=1)
@@ -136,6 +137,7 @@ def run(d, c):
                 if bank is None:
                     bank = catalog(c)
                 info = bank[2].get(code)
+                telemetry.lookup("catalog", hits=int(bool(info)))
             if info:
                 matches.append([dict(code=code, score=None, meta=info[:3])])
                 continue
@@ -185,6 +187,7 @@ def run(d, c):
             ]
             vector = np.mean(vectors, axis=0)
         scores = vector @ ref.T
+        telemetry.lookup("vector")
         best = {}
         for j in np.argsort(-scores):
             code = codes[j]

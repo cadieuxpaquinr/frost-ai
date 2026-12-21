@@ -4,6 +4,7 @@ import time, json, sys, os, subprocess, tempfile, uuid
 from pathlib import Path
 from functools import lru_cache
 import zmq, jsonschema
+from inv import telemetry
 
 types = {
     "snapshot": "object",
@@ -236,6 +237,13 @@ class Runtime:
                 for hits in data["codes"]
                 if len(hits) == 1 and self.history.get(hits[0])
             }
+            if telemetry.folder:
+                keys = [hits[0] for hits in data["codes"] if len(hits) == 1]
+                telemetry.lookup(
+                    "barcode",
+                    len(keys),
+                    sum(key in config["sku_history"] for key in keys),
+                )
         if k == "fusion" and config.get("history_bonus", 0.01):
             config["prior_skus"] = sorted(
                 {
@@ -245,6 +253,11 @@ class Runtime:
                     if m["code"] in self.history
                 }
             )
+            if telemetry.folder:
+                keys = [m["code"] for matches in data["matches"] for m in matches]
+                telemetry.lookup(
+                    "candidate", len(keys), sum(key in self.history for key in keys)
+                )
         gpu = (
             (k == "quality" and (config.get("magika", True) or "command" in n))
             or k

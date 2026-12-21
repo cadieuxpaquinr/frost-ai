@@ -129,6 +129,21 @@ class Timeline:
         self.stages = {}
         self.info = dict(phase="Starting", clips=[], index=0)
         self.start = self.end = None
+        self.seconds = {}
+        self.counts = {
+            key: dict(count=0, hits=0)
+            for key in ("barcode", "candidate", "catalog", "vector")
+        }
+
+    def graph(self, elapsed):
+        # Cover the entire run in at most 40 equal-width bins.
+        duration = max(int(elapsed), max(self.seconds, default=0)) + 1
+        width = (duration + 39) // 40
+        bins = [[0, 0] for _ in range((duration + width - 1) // width)]
+        for second, counts in self.seconds.items():
+            for i, value in enumerate(counts):
+                bins[second // width][i] += value
+        return dict(totals=self.counts, width=width, bins=bins)
 
     def apply(self, e):
         kind = e["event"]
@@ -136,8 +151,17 @@ class Timeline:
             self.stages[e["stage"]].apply(e)
         elif kind == "init":
             self.start = e["time"]
+            self.lookup_enabled = e.get("lookups", False)
             self.info.update(total=e["total"], reader=e["reader"])
             self.stages = {k: Stage(n, self.start) for k, n in e["stages"].items()}
+        elif kind == "lookup":
+            key = e["kind"]
+            self.counts[key]["count"] += e["count"]
+            self.counts[key]["hits"] += e["hits"]
+            second = max(0, int(e["time"] - self.start))
+            self.seconds.setdefault(second, [0, 0])[
+                int(key in ("catalog", "vector"))
+            ] += e["count"]
         elif kind == "clip":
             self.info.update(
                 phase="Recording",
@@ -188,6 +212,9 @@ class Timeline:
             run=self.folder.name,
             running=running,
             elapsed=max(0, elapsed),
+            lookups=self.graph(elapsed)
+            if getattr(self, "lookup_enabled", False)
+            else None,
             stages={
                 name: s.status(now, limit, running) for name, s in self.stages.items()
             },

@@ -44,7 +44,9 @@ def run(folder):
     )
     jobs = json.loads((folder / "jobs.json").read_text())
     total = sum(map(len, jobs))
-    telemetry.emit("init", stages=stages(c), total=total, reader=c["reader"])
+    telemetry.emit(
+        "init", lookups=True, stages=stages(c), total=total, reader=c["reader"]
+    )
     check(c["triton"])
     index = 0
     for i, group in enumerate(jobs):

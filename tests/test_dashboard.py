@@ -112,3 +112,25 @@ class DashboardTests(unittest.TestCase):
             with f.open("a") as stream:
                 stream.write("\n")
             self.assertEqual(t.status(2, True)["phase"], "Ready")
+
+
+class LookupGraph(unittest.TestCase):
+    def test_totals_and_buckets(self):
+        t = Timeline(Path("unused"))
+        t.apply(
+            dict(event="init", stages={}, time=1, total=2, reader="cpu", lookups=True)
+        )
+        for second, key, count, hits in [
+            (0, "barcode", 2, 1),
+            (0, "catalog", 1, 1),
+            (2, "vector", 3, 0),
+            (3, "candidate", 15, 4),
+        ]:
+            t.apply(
+                dict(event="lookup", kind=key, count=count, hits=hits, time=second + 1)
+            )
+        self.assertEqual(t.graph(3)["bins"], [[2, 1], [0, 0], [0, 3], [15, 0]])
+        data = t.graph(79)
+        self.assertEqual(data["width"], 2)
+        self.assertEqual(data["bins"][:2], [[2, 1], [15, 3]])
+        self.assertEqual(data["totals"]["candidate"], dict(count=15, hits=4))

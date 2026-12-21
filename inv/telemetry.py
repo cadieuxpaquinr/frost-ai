@@ -23,6 +23,11 @@ def emit(event, **fields):
         f.write(line.encode())
 
 
+def lookup(kind, count=1, hits=0):
+    if folder and count:
+        emit("lookup", kind=kind, count=count, hits=hits)
+
+
 def image(source, size=144):
     import cv2 as cv
 
