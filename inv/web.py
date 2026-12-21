@@ -241,6 +241,9 @@ def handler(
             if not dev and path == "/api/inventory":
                 return self.query()
             if dev and dashboard:
+                if path == "/api/benchmarks":
+                    from inv.benchmarks import history
+                    return self.respond(history(dashboard.root))
                 if path == "/api/server":
                     return self.respond(console.status())
                 if path == "/api/status":

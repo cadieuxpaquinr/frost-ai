@@ -29,3 +29,34 @@ class InspectionTests(TestCase):
         self.assertEqual(result["candidates"], [{"code": "01"}])
         self.assertEqual(result["views"][0]["image"], "thumb")
         self.assertNotIn("/private", str(result))
+
+    def test_benchmark_counts_units_and_distinguishes_ungraded_from_empty(self):
+        from inv.benchmarks import dataset, score
+
+        clips = [
+            dict(scenario=1, name="a", skus=["1", "1"]),
+            dict(scenario=1, name="b", skus=["2"]),
+        ]
+        self.assertIsNone(score(dict(clips=clips), {})["f1"])
+        result = score(dict(clips=clips), {dataset(clips): [["1", "2"], []]})
+        self.assertEqual(result["graded"], 2)
+        self.assertEqual(result["matched"], 1)
+        self.assertEqual(result["missing"], 1)
+        self.assertEqual(result["extra"], 2)
+        self.assertEqual(result["f1"], 0.4)
+        self.assertNotEqual(dataset(clips), dataset(reversed(clips)))
+
+    def test_snapshot_reuses_profile_and_keeps_paths_private(self):
+        from inv.benchmarks import snapshot
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import json
+
+        with TemporaryDirectory() as d:
+            cfg = dict(settings={"gallery": "private", "reader": "mobile"})
+            meta = snapshot(Path(d), cfg, None, {"meta": {"profile": "other"}})
+            self.assertNotIn("private", str(meta))
+            self.assertEqual(meta["profile"], "other")
+            self.assertEqual(
+                json.loads((Path(d) / "snapshot.json").read_text())["config"], cfg
+            )

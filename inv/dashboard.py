@@ -332,8 +332,18 @@ class Dashboard:
                 tmp.replace(target)
             return target.name
 
-    def start(self, video):
-        if video is None:
+    def start(self, video, restore=None):
+        if restore:
+            from inv.benchmarks import directory
+
+            source = directory(self.root, restore)
+            if not (source / "snapshot.json").is_file():
+                raise ValueError("No saved settings for this run")
+            groups = [
+                [Path(v).name for v in g]
+                for g in json.loads((source / "jobs.json").read_text())
+            ]
+        elif video is None:
             # Two independent starts followed by three linked door sessions.
             groups = [
                 ["IMG_0883.mov"],
@@ -351,6 +361,10 @@ class Dashboard:
                 raise ValueError("Video not found: " + str(exc)) from exc
             folder = self.root / uuid.uuid4().hex
             folder.mkdir()
+            if restore:
+                import shutil
+
+                shutil.copy(source / "snapshot.json", folder / "restore.json")
             (folder / "jobs.json").write_text(json.dumps(jobs))
             with (folder / "run.log").open("w") as log:
                 self.proc = subprocess.Popen(

@@ -135,6 +135,15 @@ class Control:
                 return console.settings()
             if self.restarting:
                 raise ValueError("Restart already in progress.")
+            if action == "labels":
+                from inv.benchmarks import save_labels
+
+                return save_labels(self.dashboard.root, data["run"], data["expected"])
+            if action == "repeat":
+                if self.dashboard.status()["running"]:
+                    raise ValueError("Wait for current inference to finish.")
+                self.dashboard.start(None, restore=data["run"])
+                return {"started": True}
             if action == "edit":
                 result = console.edit(data, standalone=self.service is None)
                 self.dashboard.refresh_idle()

@@ -70,17 +70,31 @@ def copy_inventory(value, root):
 
 
 def run(folder):
-    cfg = load()
+    from inv.benchmarks import snapshot
+
+    previous = folder / "restore.json"
+    saved = json.loads(previous.read_text()) if previous.exists() else None
+    cfg = saved["config"] if saved else load()
     configure(cfg["log_level"])
     c = cfg["settings"]
     dev = master.document().get("development", {})
-    c["gallery"] = os.getenv("FROST_GALLERY") or dev.get(
-        "gallery", c.get("gallery", "state/fridge/index")
+    c["gallery"] = (
+        c["gallery"]
+        if saved
+        else os.getenv("FROST_GALLERY")
+        or dev.get("gallery", c.get("gallery", "state/fridge/index"))
     )
+    seed = saved["seed"] if saved else dev.get("inventory")
+    meta = snapshot(folder, cfg, seed, saved)
     jobs = json.loads((folder / "jobs.json").read_text())
     total = sum(map(len, jobs))
     telemetry.emit(
-        "init", lookups=True, stages=stages(c), total=total, reader=c["reader"]
+        "init",
+        meta=meta,
+        lookups=True,
+        stages=stages(c),
+        total=total,
+        reader=c["reader"],
     )
     if c.get("triton"):
         check(c["triton"])
@@ -89,8 +103,8 @@ def run(folder):
         cfg.update(state=str(folder), storage=f"scenario-{i + 1}")
         root = folder / cfg["storage"]
         root.mkdir()
-        if dev.get("inventory"):
-            copy_inventory(dev["inventory"], root)
+        if seed:
+            copy_inventory(seed, root)
         with lock(root), session_runtime(cfg, root) as runtime:
             for source in group:
                 index += 1
