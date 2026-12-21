@@ -1,0 +1,258 @@
+"""Linux development runs and their read-only request timeline."""
+
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from collections import deque
+from urllib.parse import unquote
+
+EXTENSIONS = {".mov", ".mp4", ".mkv", ".webm"}
+
+
+class Stage:
+    def __init__(self, size):
+        self.slots = [None] * size
+        self.queue = {}
+        self.recent = deque()
+        self.count = 0
+        self.failures = 0
+
+    def apply(self, e):
+        key = e["id"]
+        if e["event"] == "queue":
+            self.queue[key] = e["image"]
+        elif e["event"] == "start":
+            self.slots[e["slot"]] = dict(id=key, image=self.queue.pop(key), busy=True)
+        elif e["event"] == "cancel":
+            self.queue.pop(key, None)
+        else:
+            for slot in self.slots:
+                if slot and slot["id"] == key:
+                    slot["busy"] = False
+            if e["event"] == "finish":
+                self.count += 1
+                self.recent.append(e["time"])
+            else:
+                self.failures += 1
+
+    def status(self, now, elapsed, limit, running):
+        while self.recent and self.recent[0] < now - 1:
+            self.recent.popleft()
+        return dict(
+            slots=self.slots,
+            waiting=len(self.queue),
+            queue=list(self.queue.values())[:limit],
+            actual=len(self.recent) if running else 0,
+            mean=round(self.count / max(0.001, elapsed), 2),
+            count=self.count,
+            failures=self.failures,
+        )
+
+
+class Timeline:
+    def __init__(self, folder):
+        self.folder = folder
+        self.offset = 0
+        self.stages = {}
+        self.info = dict(phase="Starting", clips=[], index=0)
+        self.start = self.end = None
+
+    def apply(self, e):
+        kind = e["event"]
+        if "stage" in e:
+            self.stages[e["stage"]].apply(e)
+        elif kind == "init":
+            self.start = e["time"]
+            self.info.update(total=e["total"], reader=e["reader"])
+            self.stages = {k: Stage(n) for k, n in e["stages"].items()}
+        elif kind == "clip":
+            self.info.update(
+                phase="Recording",
+                name=e["name"],
+                index=e["index"],
+                scenario=e["scenario"],
+            )
+        elif kind == "phase":
+            self.info["phase"] = e["name"]
+        elif kind == "preview":
+            self.info["preview"] = dict(e, name=self.info["name"])
+        elif kind == "complete":
+            preview = self.info.get("preview")
+            if preview and preview["name"] == self.info["name"] and preview["final"]:
+                self.info["clips"].append(preview)
+        elif kind in ("error", "end"):
+            self.end = e["time"]
+            self.info.update(
+                phase="Failed" if kind == "error" else "Complete",
+                error=e.get("message"),
+            )
+
+    def status(self, limit, running):
+        path = self.folder / "events.jsonl"
+        if path.is_file():
+            with path.open("rb") as f:
+                f.seek(self.offset)
+                for line in f:
+                    if not line.endswith(b"\n"):
+                        break
+                    self.apply(json.loads(line))
+                    self.offset += len(line)
+        if self.end is None and not running:
+            self.info.update(
+                phase="Interrupted",
+                error="Worker exited. Check the development run log.",
+            )
+        now = time.monotonic()
+        elapsed = (self.end or now) - self.start if self.start else 0
+        if not running:
+            for stage in self.stages.values():
+                stage.queue.clear()
+                for slot in stage.slots:
+                    if slot:
+                        slot["busy"] = False
+        return dict(
+            self.info,
+            run=self.folder.name,
+            running=running,
+            elapsed=max(0, elapsed),
+            stages={
+                name: s.status(now, elapsed, limit, running)
+                for name, s in self.stages.items()
+            },
+        )
+
+
+class Dashboard:
+    def __init__(self, root):
+        self.root = root.resolve()
+        self.library = Path(os.getenv("FROST_DEV_VIDEOS", "photos/custom")).resolve()
+        self.uploads = self.root / "uploads"
+        self.uploads.mkdir(parents=True, exist_ok=True)
+        self.limit = max(0, int(os.getenv("FROST_DEV_QUEUE_PREVIEW", "4")))
+        self.cap = int(os.getenv("FROST_DEV_UPLOAD_MB", "1024")) * 1024**2
+        self.lock = threading.Lock()
+        self.timeline = None
+        self.proc = None
+        self.gate = self.root / "runner.lock"
+        self.pointer = self.root / "latest"
+        if self.pointer.exists():
+            self.timeline = Timeline(self.root / self.pointer.read_text())
+
+    def videos(self):
+        return {
+            p.name: p
+            for folder in (self.library, self.uploads)
+            for p in sorted(folder.iterdir() if folder.is_dir() else [])
+            if p.suffix.lower() in EXTENSIONS and p.is_file() and not p.is_symlink()
+        }
+
+    def upload(self, name, size, stream):
+        name = unquote(name)
+        if (
+            not re.fullmatch(r"[\w -][\w .()-]{0,145}", name)
+            or Path(name).suffix.lower() not in EXTENSIONS
+        ):
+            raise ValueError("Use a MOV, MP4, MKV or WebM filename.")
+        if not 0 < size <= self.cap:
+            raise ValueError(f"Upload limit is {self.cap // 1024**2} MB.")
+        target = self.uploads / name
+        tmp = self.uploads / (uuid.uuid4().hex + ".part")
+        try:
+            with tmp.open("xb") as out:
+                while size:
+                    data = stream.read(min(size, 1024 * 1024))
+                    if not data:
+                        raise ValueError("Incomplete upload.")
+                    size -= out.write(data)
+            result = subprocess.run(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-protocol_whitelist",
+                    "file",
+                    "-format_whitelist",
+                    "mov,matroska,webm,avi,mp4,m4a,3gp,3g2,mj2",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=codec_type",
+                    "-of",
+                    "csv=p=0",
+                    str(tmp),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=20,
+            )
+            if result.returncode or b"video" not in result.stdout:
+                raise ValueError("No readable video stream found.")
+            with self.lock:
+                if name in self.videos():
+                    target = target.with_name(
+                        target.stem + "-" + uuid.uuid4().hex[:6] + target.suffix
+                    )
+                tmp.replace(target)
+            return target.name
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def start(self, video):
+        if video is None:
+            # Two independent starts followed by three linked door sessions.
+            groups = [
+                ["IMG_0883.mov"],
+                ["IMG_0884.mov"],
+                ["IMG_0885.mov", "IMG_0886.mov", "IMG_0887.mov"],
+            ]
+        else:
+            groups = [[video]]
+        with self.lock, self.gate.open("a") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            videos = self.videos()
+            try:
+                jobs = [[str(videos[name]) for name in group] for group in groups]
+            except KeyError as exc:
+                raise ValueError("Video not found: " + str(exc)) from exc
+            folder = self.root / uuid.uuid4().hex
+            folder.mkdir()
+            (folder / "jobs.json").write_text(json.dumps(jobs))
+            with (folder / "run.log").open("w") as log:
+                self.proc = subprocess.Popen(
+                    [sys.executable, "-m", "inv.dev_run"],
+                    env=dict(os.environ, FROST_TRACE_DIR=str(folder)),
+                    pass_fds=(guard.fileno(),),
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            self.timeline = Timeline(folder)
+            self.pointer.write_text(folder.name)
+
+    def status(self):
+        with self.lock, self.gate.open("a") as guard:
+            if self.proc:
+                self.proc.poll()
+            if not self.timeline:
+                return dict(
+                    phase="Ready", running=False, elapsed=0, stages={}, clips=[]
+                )
+            try:
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                running = False
+            except BlockingIOError:
+                running = True
+            return self.timeline.status(self.limit, running)
+
+    def image(self, key):
+        if self.timeline and re.fullmatch("[a-f0-9]{32}", key):
+            path = self.timeline.folder / (key + ".jpg")
+            if path.is_file():
+                return path.read_bytes()

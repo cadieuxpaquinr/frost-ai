@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import subprocess
 from contextlib import ExitStack, closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,7 +39,14 @@ def inventory(con):
     return dict(session=data.get("session"), items=items)
 
 
-def handler(root, dev):
+DEV_ASSETS = {
+    "/": ("dev.html", "text/html"),
+    "/dev.js": ("dev.js", "text/javascript"),
+    "/dev.css": ("dev.css", "text/css"),
+}
+
+
+def handler(root, dev, dashboard=None):
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
 
@@ -60,22 +68,70 @@ def handler(root, dev):
 
         def do_GET(self):
             path = self.path.partition("?")[0]
-            if dev and path == "/":
-                return self.respond(
-                    b'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>FROST Dev</title><h1>FROST Development</h1><p>Hello, world!</p>',
-                    "text/html",
-                )
-            if not dev:
-                if path in ASSETS:
-                    file, mime = ASSETS[path]
-                    return self.respond((WWW / file).read_bytes(), mime)
-                if path == "/api/inventory":
-                    return self.query()
+            assets = DEV_ASSETS if dev else ASSETS
+            if path in assets:
+                file, mime = assets[path]
+                return self.respond((WWW / file).read_bytes(), mime)
+            if not dev and path == "/api/inventory":
+                return self.query()
+            if dev and dashboard:
+                if path == "/api/status":
+                    return self.respond(dashboard.status())
+                if path == "/api/videos":
+                    return self.respond(list(dashboard.videos()))
+                if path.startswith("/api/image/"):
+                    data = dashboard.image(path.removeprefix("/api/image/"))
+                    if data:
+                        return self.respond(data, "image/jpeg")
             self.send_error(404)
 
         do_HEAD = do_GET
 
         def do_POST(self):
+            if dev and dashboard and self.path in ("/api/run", "/api/upload"):
+                if self.headers.get("Origin") != "http://" + self.headers.get(
+                    "Host", ""
+                ):
+                    return self.send_error(403)
+                try:
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if self.path == "/api/upload":
+                        if (
+                            self.headers.get_content_type()
+                            != "application/octet-stream"
+                        ):
+                            return self.send_error(415)
+                        name = dashboard.upload(
+                            self.headers.get("X-Frost-Filename", ""), size, self.rfile
+                        )
+                        return self.respond({"video": name}, status=201)
+                    if (
+                        self.headers.get_content_type() != "application/json"
+                        or not 0 < size <= 2048
+                    ):
+                        return self.send_error(400)
+                    data = json.loads(self.rfile.read(size))
+                    if (
+                        not isinstance(data, dict)
+                        or "video" not in data
+                        or not isinstance(data["video"], (str, type(None)))
+                    ):
+                        return self.send_error(400)
+                    dashboard.start(data["video"])
+                    return self.respond({"started": True}, status=202)
+                except BlockingIOError:
+                    return self.respond(
+                        {"error": "A run is already in progress."}, status=409
+                    )
+                except ValueError as exc:
+                    return self.respond({"error": str(exc)}, status=400)
+                except (OSError, subprocess.TimeoutExpired):
+                    return self.respond(
+                        {
+                            "error": "Video or run unavailable. Check disk space and FFmpeg."
+                        },
+                        status=503,
+                    )
             if dev or self.path != "/api/remove":
                 return self.send_error(404)
             if (
@@ -137,11 +193,18 @@ def main():
     with ExitStack() as stack:
         servers = []
         for port, dev in listeners().items():
-            if not dev:
+            dashboard = None
+            if dev:
+                from inv.dashboard import Dashboard
+
+                dashboard = Dashboard(
+                    Path(os.getenv("FROST_DEV_STATE", "state/development"))
+                )
+            else:
                 root.mkdir(parents=True, exist_ok=True)
                 db(root).close()
             server = stack.enter_context(
-                ThreadingHTTPServer((host, port), handler(root, dev))
+                ThreadingHTTPServer((host, port), handler(root, dev, dashboard))
             )
             servers.append(server)
             print(
