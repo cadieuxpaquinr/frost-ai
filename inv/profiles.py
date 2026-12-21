@@ -2,6 +2,7 @@
 
 import math
 import os
+import platform
 from pathlib import Path
 import yaml
 
@@ -26,6 +27,12 @@ def read(path):
     data = yaml.safe_load(Path(path).read_text())
     if not isinstance(data, dict):
         raise ValueError(f"{path} must contain a YAML mapping")
+    # Resolve platform defaults before merging any user overrides.
+    x64 = data.pop("x64_settings", None)
+    if x64 is not None and platform.machine().lower() in ("x86_64", "amd64"):
+        if not isinstance(x64, dict) or not isinstance(data.get("settings", {}), dict):
+            raise ValueError("settings and x64_settings must be mappings")
+        data["settings"] = merge(data.get("settings", {}), x64)
     return data
 
 

@@ -68,7 +68,9 @@ def report(c):
                 ),
                 ort=providers,
                 ocr_preferred="CUDAExecutionProvider"
-                if gpu and "CUDAExecutionProvider" in providers
+                if c.get("ocr_backend") != "cpu"
+                and gpu
+                and "CUDAExecutionProvider" in providers
                 else "CPUExecutionProvider",
                 smi=output("nvidia-smi") if gpu else None,
                 gstreamer=[p for p in plugins if available(p)],

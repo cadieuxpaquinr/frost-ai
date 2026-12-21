@@ -46,3 +46,66 @@ class Profiles(unittest.TestCase):
             self.config.write_text(f"settings:\n  {value}\n")
             with self.subTest(value=value), self.assertRaises(ValueError):
                 load("fast", self.config)
+
+    def test_platform_ocr_defaults(self):
+        from unittest.mock import patch
+        from inv.backend import execute
+
+        for arch in ("x86_64", "AMD64", "aarch64"):
+            with self.subTest(arch=arch), patch("platform.machine", return_value=arch):
+                for name, old_reader, old_min in (
+                    ("general", "server", 1),
+                    ("fast", "mobile", 2),
+                    ("triton", "mobile", 2),
+                    ("accuracy", "server", 1),
+                ):
+                    c = load(name)["settings"]
+                    if arch == "aarch64" or name == "accuracy":
+                        self.assertEqual(c["reader"], old_reader)
+                        self.assertEqual(c.get("background_min_text", 1), old_min)
+                        self.assertEqual(
+                            c.get("ocr_backend"), "triton" if name == "triton" else None
+                        )
+                        if name == "general":
+                            self.assertNotIn("background_similarity_floor", c)
+                        continue
+                    self.assertEqual(
+                        (c["reader"], c["ocr_backend"], c["background_min_text"]),
+                        ("v6-small", "cpu", 6),
+                    )
+                    self.assertEqual(c["background_similarity_floor"], 0.4)
+                    self.assertEqual(
+                        execute("ocr", c, lambda x: x["device"]), ("cpu", "cpu", None)
+                    )
+                    self.assertEqual(
+                        execute("detect", dict(c, device="cuda"), lambda x: None)[1],
+                        "triton" if name == "triton" else "cuda",
+                    )
+                    if name == "triton":
+                        self.assertEqual(c["triton"]["cpu_reader"], "v6-small")
+                        self.assertEqual(c["ocr_workers"], 2)
+
+    def test_x64_overrides(self):
+        from unittest.mock import patch
+        import os
+
+        with patch("platform.machine", return_value="x86_64"):
+            self.config.write_text(
+                "settings:\n  reader: mobile\n  background_min_text: 2\n"
+            )
+            c = load("triton", self.config)["settings"]
+            self.assertEqual(
+                (c["reader"], c["ocr_backend"], c["background_min_text"]),
+                ("mobile", "triton", 2),
+            )
+            with patch.dict(
+                os.environ,
+                FROST_OCR_READER="v6-tiny",
+                FROST_OCR_BACKEND="auto",
+                FROST_BACKGROUND_MIN_TEXT="4",
+            ):
+                c = load("fast", self.config)["settings"]
+                self.assertEqual(
+                    (c["reader"], c["ocr_backend"], c["background_min_text"]),
+                    ("v6-tiny", "auto", 4),
+                )

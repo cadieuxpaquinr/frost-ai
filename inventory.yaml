@@ -19,4 +19,9 @@ settings:
   partial_requires_motion: true
   hands: true
   preview_seconds: 10
+x64_settings:
+  reader: v6-small
+  background_min_text: 6
+  ocr_backend: cpu
+  background_similarity_floor: 0.4
 nodes: {}

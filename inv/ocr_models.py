@@ -37,6 +37,13 @@ def configure(c):
         raise ValueError(f"Unknown OCR reader {name}. Choose from {', '.join(READERS)}")
     c["reader"] = name
     if c.get("inference") != "triton":
+        if "ocr_backend" in c:
+            backend = os.getenv("FROST_OCR_BACKEND", c["ocr_backend"])
+            if backend not in ("cpu", "auto"):
+                raise ValueError(
+                    "Local OCR uses cpu or auto. Select the triton profile for remote OCR"
+                )
+            c["ocr_backend"] = backend
         return
     backend = os.getenv(
         "FROST_OCR_BACKEND",

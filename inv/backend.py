@@ -36,10 +36,10 @@ def preferred(c):
 
 
 def execute(name, c, fn):
+    if name == "ocr" and c.get("ocr_backend") == "cpu":
+        return fn(dict(c, device="cpu", precision="fp32")), "cpu", None
     if c.get("triton"):
         # Client processes never attempt local CUDA, even after a server failure.
-        if name == "ocr" and c.get("ocr_backend") == "cpu":
-            return fn(dict(c, device="cpu", precision="fp32")), "cpu", None
         remote = name in ("detect", "visual", "ocr", "catalog")
         if not remote and name not in ("quality", "segment"):
             raise ValueError(f"Unsupported Triton node {name}")
