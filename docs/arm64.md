@@ -45,7 +45,7 @@ capture:
   encoder: auto
 ```
 
-Choose a supported sensor mode. A 4K60 request can exceed the camera or encoder capacity. Argus uses nvarguscamerasrc and selects nvv4l2h264enc when the encoder device and plugin exist. Orin Nano uses software x264enc. Override the encoder explicitly if hardware detection misses a device. V4L2 uses FFmpeg with libx264 on ARM. Files and RTSP streams use stream copy by default and retain their original video mode. Follow [door controls](operations.md) for live use.
+Choose a supported sensor mode. A 4K60 request can exceed the camera or encoder capacity. Argus uses nvarguscamerasrc and selects nvv4l2h264enc when the encoder device and plugin exist. Orin Nano uses software x264enc. Override the encoder explicitly if hardware detection misses a device. V4L2 uses FFmpeg with libx264 on ARM. CSI pipes H.264 through a streamable Matroska muxer into FFmpeg for loopback RTSP publishing. Remote RTSP uses stream copy. File replay uses software H.264 with display rotation applied, independently of the CSI encoder. Follow [door controls](operations.md) for live use.
 
 Inspect recording.json in the job directory for the first segment's codec, dimensions and measured packet rate. Compare with the requested capture mode. See capture.log for startup failures or mode warnings. An unsupported mode can fail camera startup.
 

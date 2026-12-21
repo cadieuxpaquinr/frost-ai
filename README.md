@@ -10,6 +10,7 @@ You can replay a video or connect a live camera. Everything runs locally, with n
 
 - **Packaged products** can match an exact catalog entry. FROST reads barcodes with ZXing, compares product images with Marqo L, and checks label text against likely matches when the visual evidence is ambiguous.
 - **Loose food** can appear by category. An opaque container counts as one unknown item until you give it a name.
+- **Possibly hidden products** appear under `possibly_occluded` when other packages cover most of their last known position. These clues do not add units to inventory.
 - **Missing items** can move to `recently_removed` after a reach. They leave the active count immediately. By default, two more clear sessions without the item confirm its removal.
 
 A hidden item can look like a missing one. FROST favors leaving uncertain additions pending, and you can review them separately.
@@ -54,7 +55,11 @@ sed 's/^storage: .*/storage: demo/' inventory.yaml > demo.local.yaml
 ./inventory catalog index --folder state/demo/gallery --resume --config demo.local.yaml
 ```
 
+For a shelf of packaged goods, start with [the packaged profile](profiles/packaged.yaml). Copy it to a local configuration and use the storage ID where you built your index. This profile checks label text on every eligible track and favors bottles, jars, cans and cartons. Keep the general profile for loose foods and leftovers.
+
 ### Replay a door opening
+
+FROST sends each file through a local RTSP stream so replays use the same receiver as a live camera. FFmpeg applies phone rotation before streaming. You do not need a separate RTSP server.
 
 Choose a clip that starts and ends with a clear view of the shelves. Replace the video path below. The first replay establishes a baseline from visible items. Later replays using the same storage ID update that inventory.
 

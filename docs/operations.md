@@ -1,6 +1,6 @@
 # Single-camera inventory prototype
 
-Run commands from this project directory. Follow the [setup guide](../README.md) first. Use a separate storage ID per camera setup. The default live device is /dev/video0, which was absent during testing. Set source in a private copy of inventory.yaml to an RTSP URL, Linux device or FFmpeg-supported source. Do not commit secrets.
+Run commands from this project directory. Follow the [setup guide](../README.md) first. Use a separate storage ID per camera setup. The default live device is /dev/video0, which was absent during testing. Set source in a private copy of inventory.yaml to an RTSP URL, V4L2 device, CSI sensor or local video file. Do not commit secrets.
 
 ```bash
 cp inventory.yaml kitchen.local.yaml
@@ -24,15 +24,19 @@ Replay treats one file as a complete open/close session. Use **one** running ser
 ./inventory list --recently-removed --config kitchen.local.yaml
 ```
 
+File replay encodes H.264 on loopback with display rotation applied. Only the first video stream is sent. V4L2 and CSI also publish locally. All sources use an FFmpeg RTSP/TCP receiver. Keep loopback TCP available. Replay is paced by source timestamps and may run slower than the source on a busy CPU.
+
 The service saves compressed segments while open. Network inputs use stream copy, so select 4K60 at the source. V4L2 requests 3840×2160 at 60 Hz with NVENC. The recording boundary depends on camera startup and keyframes. The service samples about four frames per second. A provisional pass requires a completed segment. It may not finish before a short session closes. Preview passes replay the available prefix, and final analysis reruns the whole session. This prioritizes reproducibility over throughput. Allow disk headroom for queued video and sampled JPEG frames.
 
-Final snapshots are committed in time order. A failed session blocks later commits. Stop the service between sessions before running `./inventory retry`. For failed, unrecoverable captures use `./inventory skip EXACT_JOB_ID`. Skipping retains files for diagnosis. Check the job folder and node logs under state/STORAGE. Do not delete an active job. Successful live sessions remove temporary video. Source files supplied for replay are never removed. Crops and observations persist locally. Protect this directory as personal data.
+Final snapshots are committed in time order. A failed session blocks later commits and its provisional snapshot is withdrawn. Network socket operations time out after ten seconds. Stop the service between sessions before running `./inventory retry`. For failed, unrecoverable captures use `./inventory skip EXACT_JOB_ID`. Skipping retains files for diagnosis. Check the job folder and node logs under state/STORAGE. Do not delete an active job. Successful live and replay sessions remove temporary video. Source files supplied for replay are never removed. Crops and observations persist locally. Protect this directory as personal data.
 
 ## Decisions
 
 Stable, adequately lit views establish an empty, occupied or uncertain baseline. An unclear final view suppresses changes. Tracking uses SAM 2.1 box-prompted segmentation on selected frames and geometric and appearance matching within stable intervals. This is sparse tracking. The classifier uses at most five views per track. The default path uses ZXing, Marqo L FP16, then PP-OCRv5 Server on low similarity or a close top-two margin. Mobile and mixed INT8 are configuration alternatives. Evidence scores are heuristics. No generative model participates.
 
 Each confirmed instance contributes one unit. An unknown container can be named. Loose foods use detector categories. A reachable missing object or a disappearance with motion can enter recently_removed. It leaves the active count immediately. Two subsequent clear absences confirm removal. A matching item can restore an instance. A fully obstructed shelf, a mislabeled pack or a new camera position can still cause false changes. Clearance is judged at frame level.
+
+The packaged profile samples four frames per second and selects up to three per stable interval. Partial arm detections require motion. The consolidation node suppresses nested detections of the same SKU, checks partial matches between consecutive intervals and looks for stationary texture outside blocking boxes in two closing views. This assumes a fixed camera. Opening occupancy is reported separately from closing status. For a clear occupied close, `possibly_occluded` lists earlier repeated SKU matches absent from the active or pending inventory whose last box is at least 85% covered by the union of confirmed closing boxes. This geometric clue cannot establish continued presence or count hidden duplicates. It never restores stock.
 
 ## Catalog
 
@@ -67,6 +71,20 @@ Override nodes.NAME.command with an argv array. See tests/sim.yaml and tests/det
 
 Run `bash tests/replay.sh` for an isolated five-session deterministic test. The fixture replaces detection and visual retrieval and does not measure recognition accuracy. For real timed scenarios use `./inventory benchmark --scenario tests/scenario.yaml --config tests/sim.yaml` with source paths and times adjusted for the desired input. Use a real model config instead of tests/sim.yaml when evaluating real imagery. Expected SKU counts are optional and codes must be quoted. Scenario runs update their configured inventory.
 
+To test a sequence of door cycles, start with an unused storage ID and set `settings.gallery` to an existing index. Keep each independent scenario in its own storage. Run `./inventory benchmark --config kitchen.local.yaml --scenario cases.local.yaml`. Paths are relative to the current working directory.
+
+```yaml
+sessions:
+  - source: videos/first.mov
+    expected_photos: [labels/milk.jpg, labels/milk.jpg]
+  - source: videos/second.mov
+    open: 2
+    close: 11
+    expected_photos: []
+```
+
+Omit times to use the entire clip. Times are seconds from the beginning. Each photo must decode to one distinct retail barcode. Repeat a path for multiple units. An empty list means zero expected packaged units. Omit expectations for unlabeled sessions. Reference barcodes are only used for evaluation. The report compares active units at close and separates missing, extra, recently removed and potentially hidden SKUs. The measured packet rate in recording.json covers the first segment. Capture wall time and analysis wall time are separate.
+
 ## Validation record for v0.7.0
 
 - 11 unit and contract tests passed, including a failing worker restarted once and an alternate worker implementation.
@@ -74,4 +92,4 @@ Run `bash tests/replay.sh` for an isolated five-session deterministic test. The 
 - `bash tests/live.sh` passed simulated open, provisional count, close, final count and cleanup with a file paced by FFmpeg. This does not test a hardware source.
 - A GPU replay used 38 frames at 3840×2160, 60 FPS generated from one static fridge photograph, with full-frame and tiled detection. Two stable frames gave 37 tracks and 38 retained views. Four tracks were assigned SKU candidates, seven were unknown units and 26 stayed pending. These are unverified outputs, not a labeled accuracy result. The heavily compressed smaller replay stayed uncertain.
 - The INT8 visual adapter returned five candidates for an isolated track. Indexing two reference images twice produced two references on both runs. Full Canadian indexing has not been executed.
-- The installed ONNX Runtime reported convolution fallback warnings. The system prioritizes correctness over latency. Real reach sequences, camera disconnects, sustained 4K60 throughput, and SKU reconciliation across changing real scenes require field validation. Reserve v1.0.0 for that milestone.
+- The installed ONNX Runtime reported convolution fallback warnings. The system prioritizes correctness over latency. Real reach sequences, camera disconnects, sustained 4K60 throughput, and SKU reconciliation across changing real scenes require field validation.
