@@ -178,3 +178,6 @@ h2,.rates strong,.rates b{font-size:14px}
   .sceneInfo {max-height:56dvh;padding-inline:7px}
   li,li span {font-size:12px}
 }
+#stage-probe .queue {display:block;color:var(--ice);font-size:12px;font-variant-numeric:tabular-nums}
+#stage-probe .waiting {align-self:center}
+#stage-probe .slotsLabel {overflow:hidden;text-overflow:ellipsis}

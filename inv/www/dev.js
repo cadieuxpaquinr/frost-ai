@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const labels = {hands:"Hands", detect:"Grounding DINO", barcode:"ZXing",visual:"Marqo L",ocr_cpu:"OCR · CPU",crop:"OCR crops",ocr_det:"Text detection",ocr_rec:"Text recognition"};
+const labels = {probe:"Blur & light",hands:"Hands", detect:"Grounding DINO", barcode:"ZXing",visual:"Marqo L",ocr_cpu:"OCR · CPU",crop:"OCR crops",ocr_det:"Text detection",ocr_rec:"Text recognition"};
 let state, currentImage, revision, starting=false, uploading=false;
 const url = key => "/api/image/"+key;
 
@@ -146,6 +146,16 @@ function render(s) {
     const find=q=>row.querySelector(q);
     find(".rates strong").textContent=stage.actual;
     find(".rates b").textContent=stage.mean.toFixed(2);
+    if (key==="probe") {
+      const slot=stage.slots[0];
+      const verdict=slot?.busy ? "Checking" : ({pass:"Passed",blur:"Blur",light:"Exposure"})[slot?.verdict] || "Waiting";
+      find(".slotsLabel").textContent=stage.count+" checked · "+verdict;
+      find(".queueLabel").textContent="Rejected";
+      const counts=stage.verdicts || {};
+      find(".queue").textContent=(counts.blur||0)+" blur · "+(counts.light||0)+" light";
+      tiles(find(".slots"),stage.slots,true);
+      continue;
+    }
     find(".slotsLabel").textContent="Slots "+stage.slots.filter(x=>x?.busy).length+"/"+stage.slots.length+" · "+stage.count+" done";
     find(".queueLabel").textContent="Queued "+stage.waiting;
     tiles(find(".slots"),stage.slots,true);

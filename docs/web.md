@@ -23,6 +23,8 @@ Open the [development dashboard](http://127.0.0.1:22331/) to run videos through 
 
 **Database lookups** charts the whole run in stacked time intervals. Blue counts inventory history checks for barcodes and recognition candidates. Amber counts catalog barcode checks and visual similarity searches. Hits count successful code matches. These are logical searches, including in-memory lookups. A single product can trigger several checks. Runs saved before lookup tracking show no graph.
 
+**Blur & light** appears before Hands for new runs with adaptive sampling. It shows the grayscale input used by the CPU sharpness and exposure checks. The row counts every sampled frame, including rejected frames. Exposure failures take precedence when both checks fail. Passing this check makes a frame eligible for selection. The sampler still chooses among similar frames before forwarding them to Hands. The check runs inline, so the row shows rejection counts in the queue area. Live rates can briefly exceed the configured sampling frequency as completed RTSP segments are decoded.
+
 Each inference row shows every configured slot and a limited preview of waiting inputs. Bright tiles are active, dim tiles retain the last input. Live throughput counts completed requests in the preceding second. Each stage’s mean excludes seconds with zero completed requests. CPU OCR counts complete crop jobs. The GPU OCR backend exposes separate crop, text detection and text recognition queues.
 
 | Environment variable | Default | Purpose |
