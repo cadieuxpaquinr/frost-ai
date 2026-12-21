@@ -31,7 +31,7 @@ instance_group [{{kind: KIND_GPU count: 1 gpus: [0]}}]
         config += "dynamic_batching { max_queue_delay_microseconds: 1000 }\n"
     if onnx:
         config += (
-            'parameters {key: "cudnn_conv_algo_search" value: {string_value: "1"}}\n'
+            'parameters {key: "cudnn_conv_algo_search" value: {string_value: "2"}}\n'
         )
     (folder / "config.pbtxt").write_text(config)
     dest = folder / "1" / ("model.onnx" if onnx else "model.pt")
