@@ -28,6 +28,7 @@ development:
   videos: photos/custom
   queue_preview: 4
   # state: state/development
+  # trace_dir: state/traces     # CLI only, saves images and events until deleted
   # upload_mb: 1024
   # gallery: state/fridge/index  # independent FP16 index for development runs
   # triton:

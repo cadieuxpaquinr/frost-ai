@@ -9,7 +9,7 @@ import subprocess
 import time
 import numpy as np
 from inv.ocr_models import READERS
-from inv.triton import settings, check, connect, infer
+from inv.triton import benchmark_reader, settings, check, connect, infer
 
 SHAPES = {
     "detect": (1, 3, 1333, 750),
@@ -104,7 +104,7 @@ def main():
     args = parser.parse_args()
     if args.clients < 1 or args.requests < 1:
         parser.error("positive counts required")
-    reader_name = args.reader or os.getenv("FROST_OCR_READER", "mobile")
+    reader_name = args.reader or benchmark_reader()
     if reader_name not in READERS or reader_name == "server":
         parser.error("Select a deployed OCR reader with --reader")
     cfg = settings(reader_name)

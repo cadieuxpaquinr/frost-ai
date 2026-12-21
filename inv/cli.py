@@ -64,6 +64,12 @@ def main():
         cfg = load(o.profile, o.config)
     except (ValueError, OSError, yaml.YAMLError) as exc:
         p.error(str(exc))
+    if cfg.get("trace_dir") and "FROST_TRACE_DIR" not in os.environ:
+        from inv import telemetry
+
+        telemetry.folder = Path(cfg["trace_dir"])
+        telemetry.folder.mkdir(parents=True, exist_ok=True)
+        os.environ["FROST_TRACE_DIR"] = str(telemetry.folder)
     a = o.args
     k = o.command
     if "cameras" in cfg or not isinstance(cfg["camera"], str):

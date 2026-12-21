@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 from time import perf_counter
 from unittest.mock import patch
@@ -12,7 +11,7 @@ import numpy as np
 
 from inv.slots import Slots
 from inv.ocr_models import READERS
-from inv.triton import MODELS, check, infer, settings, connect
+from inv.triton import benchmark_reader, MODELS, check, infer, settings, connect
 
 
 def tensors(cfg, frames, crops, roles):
@@ -130,7 +129,7 @@ def main():
         parser.error("sweeps require --frames and --crops")
     if min(args.slots) < 1 or args.rounds < 1:
         parser.error("slot counts and rounds must be positive")
-    reader_name = args.reader or os.getenv("FROST_OCR_READER", "mobile")
+    reader_name = args.reader or benchmark_reader()
     if reader_name not in READERS or reader_name == "server":
         parser.error("Select a deployed OCR reader with --reader")
     cfg = settings(reader_name)

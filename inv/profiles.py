@@ -30,6 +30,8 @@ def read(path):
         data.setdefault("settings", {})["gallery"] = user.pop("gallery")
     data.update(user)
     development = data.pop("development", {})
+    if "trace_dir" in development:
+        data["trace_dir"] = development["trace_dir"]
     if "triton" in development:
         data["service"] = development["triton"]
     # Resolve platform defaults before merging any user overrides.

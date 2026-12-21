@@ -34,6 +34,14 @@ def concurrency(c):
     }
 
 
+def benchmark_reader():
+    from inv.profiles import read
+
+    return os.getenv(
+        "FROST_OCR_READER", read(None).get("settings", {}).get("reader", "mobile")
+    )
+
+
 def settings(reader="mobile", service=None):
     if service is None:
         from inv.master import document
