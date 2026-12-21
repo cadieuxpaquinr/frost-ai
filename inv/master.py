@@ -29,9 +29,20 @@ def document(path=None):
     return data
 
 
+def saved():
+    from inv.profiles import PROFILES
+
+    return {**dict.fromkeys(PROFILES), **{
+        file.stem: file for file in (MASTER.parent / ".local-profiles").glob("*.yaml")
+        if file.stem not in PROFILES and not file.is_symlink()
+    }}
+
+
 def render(name):
     from inv.profiles import PROFILES
 
+    if name in saved() and name not in PROFILES:
+        return saved()[name].read_bytes()
     if name not in PROFILES:
         raise ValueError("Unknown saved profile. Choose from " + ", ".join(PROFILES))
     content, count = re.subn(
@@ -45,17 +56,22 @@ def render(name):
 
 
 def select(name, backup=True):
+    return install(name, render(name), backup=backup)
+
+
+def install(name, content, *, backup=True, snapshot=None, expected=None, check=None):
     from inv.profiles import PROFILES, load
     from inv.backend import validate
 
-    content = render(name)
     with MASTER.with_name(".config.yaml.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if MASTER.is_symlink():
             raise ValueError("Refusing to replace a symlinked master config")
         existing = MASTER.read_bytes() if MASTER.exists() else None
         result = dict(profile=name, changed=existing != content, backup=None)
-        if existing == content:
+        if expected is not None and expected != (existing or TEMPLATE.read_bytes()):
+            raise ValueError("Configuration changed. Reload before saving.")
+        if existing == content and not snapshot:
             return result
         with NamedTemporaryFile(
             dir=MASTER.parent, prefix=".config.yaml.", delete=False
@@ -67,9 +83,20 @@ def select(name, backup=True):
                 os.fsync(tmp.fileno())
                 cfg = load(config=path)
                 validate(cfg["settings"])
+                if check:
+                    check(path, cfg)
+                if snapshot:
+                    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", snapshot)
+                            or snapshot in saved()):
+                        raise ValueError("Choose a new name using letters, numbers, dash or underscore")
+                    folder = MASTER.parent / ".local-profiles"
+                    folder.mkdir(exist_ok=True, mode=0o700)
+                    os.link(path, folder / (snapshot + ".yaml"))
+                    return dict(profile=snapshot, changed=False, backup=None)
                 if (
                     backup
                     and existing is not None
+                    and not any(file and existing == file.read_bytes() for file in saved().values())
                     and not any(
                         existing in (render(key), Path(file).read_bytes())
                         for key, file in PROFILES.items()

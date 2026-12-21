@@ -1,0 +1,130 @@
+"""Settings shared by the development editor and the master YAML loader."""
+
+from hashlib import sha256
+import os
+import re
+import yaml
+
+from inv import master
+from inv.dev_run import inventory_file
+from inv.profiles import read, PROFILES
+from inv.server_config import Options
+
+
+def flatten(data, prefix=""):
+    for key, value in data.items():
+        path = prefix + key
+        if isinstance(value, dict) and path not in ("nodes", "x64_settings"):
+            yield from flatten(value, path + ".")
+        else:
+            yield path, value
+
+
+def schema():
+    # Include commented optional fields without treating example values as defaults.
+    lines = []
+    for line in master.TEMPLATE.read_text().splitlines():
+        line = re.sub(r"^( *)# (?= *\w+:)", r"\1", line)
+        lines.append(line)
+    return dict(flatten(yaml.safe_load("\n".join(lines))))
+
+
+def content():
+    return (master.MASTER if master.MASTER.exists() else master.TEMPLATE).read_bytes()
+
+
+def profiles():
+    raw = content()
+    names = master.saved()
+    base = yaml.safe_load(raw).get("profile", "general")
+    name = next((k for k, p in names.items() if p and p.read_bytes() == raw), base)
+    return dict(profile=name, profiles=list(names), override=os.getenv("FROST_PROFILE"),
+                revision=sha256(raw).hexdigest())
+
+
+def settings():
+    info = profiles()
+    data = master.document()
+    base = data.get("profile")
+    inherited = read(PROFILES.get(base, base)) if base else {}
+    defaults = dict(flatten(master.document(master.TEMPLATE)))
+    defaults.update(flatten({"settings": inherited.get("settings", {})}))
+    for key, value in vars(Options()).items():
+        prefix, _, suffix = key.partition("_")
+        name = prefix + "." + suffix if prefix in ("control", "push") else key
+        defaults["user.server." + name] = value
+    fields = schema()
+    fields.pop("profile")
+    return dict(info, fields=fields, values=dict(flatten(data)), defaults=defaults,
+                exports=sorted(k for k in os.environ if k.startswith("FROST_")))
+
+
+def validate(path, cfg):
+    from inv.web import listeners
+    from inv.log import normalize
+    from inv.recorders import settings as camera
+
+    options = master.web_options(path)
+    ports = listeners(options)
+    server = Options.read(cfg)
+    if server.control_port in ports:
+        raise ValueError("Control and web ports must be distinct")
+    normalize(cfg["log_level"])
+    camera(cfg["source"], cfg.get("capture", {}))
+    dev = master.document(path).get("development", {})
+    if dev.get("inventory"):
+        inventory_file(dev["inventory"])
+    if dev.get("queue_preview", 4) < 0 or dev.get("upload_mb", 1024) < 1:
+        raise ValueError("Invalid queue preview or upload limit")
+
+
+def edit(payload):
+    raw = content()
+    if payload.get("revision") != sha256(raw).hexdigest():
+        raise ValueError("Configuration changed. Reload before saving.")
+    if "select" in payload:
+        name = payload["select"]
+        return master.install(name, master.render(name), expected=raw, check=validate)
+    data = yaml.safe_load(raw)
+    fields = schema()
+    fields.pop("profile")
+    changes = payload.get("changes", {})
+    if not isinstance(changes, dict):
+        raise ValueError("Expected a settings mapping")
+    for path, value in changes.items():
+        if path not in fields:
+            raise ValueError("Unknown setting " + path)
+        example = fields[path]
+        if value is not None:
+            if type(example) is float or path.endswith(("_hz", ".timeout", ".view_delta", ".reuse_delta")):
+                ok = type(value) in (int, float)
+            else:
+                ok = type(value) is type(example)
+            if not ok or value == "":
+                raise ValueError("Invalid value for " + path)
+        parts = path.split(".")
+        target = data
+        for key in parts[:-1]:
+            target = target.setdefault(key, {})
+        if value is None:
+            target.pop(parts[-1], None)
+        else:
+            target[parts[-1]] = value
+    if payload.get("inventory"):
+        folder = inventory_file(payload["inventory"]).parent
+        if payload.get("target") == "user":
+            data.setdefault("user", {}).update(state=str(folder.parent), storage=folder.name)
+        elif payload.get("target") == "development":
+            data.setdefault("development", {})["inventory"] = str(folder)
+        else:
+            raise ValueError("Choose an inventory destination")
+    snapshot = payload.get("snapshot")
+    if snapshot is not None and (not isinstance(snapshot, str) or not snapshot):
+        raise ValueError("Enter a profile name")
+    if snapshot:
+        data["saved_profile"] = snapshot
+    else:
+        data.pop("saved_profile", None)
+    updated = yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode()
+    return master.install(data.get("profile"), updated, snapshot=snapshot,
+                          expected=raw, check=validate)
