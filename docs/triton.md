@@ -1,6 +1,6 @@
 # Native Triton on Linux x64
 
-FROST's `triton` profile uses the fast sampler and local CPU clients. One shared NVIDIA Triton server runs four GPU models. Motion, hands, tracking, ZXing, image transforms, text decoding and inventory reconciliation stay in the clients. The HTTP client sends binary arrays. Model weights, CUDA libraries and the server lifecycle stay outside the pipeline.
+FROST's `triton` profile uses the fast sampler and local CPU clients. One shared NVIDIA Triton server runs Grounding DINO and Marqo. On x64, PP-OCRv6 Small runs in two CPU workers by default. To install local OCR weights, run `.venv/bin/python -m tools.assets --only ocr`. Motion, hands, tracking, ZXing, image transforms, text decoding and inventory reconciliation stay in the clients. The HTTP client sends binary arrays. Triton manages the GPU weights and CUDA runtime.
 
 ## Use an existing installation
 
@@ -106,10 +106,10 @@ The Triton profile keeps detection and Marqo on the server. Select the OCR reade
 
 | `FROST_OCR_READER` | Detector | Recognizer | Supported OCR backends |
 |---|---|---|---|
-| `mobile` (default) | PP-OCRv5 Mobile | PP-OCRv5 Latin Mobile | triton, cpu |
+| `mobile` | PP-OCRv5 Mobile | PP-OCRv5 Latin Mobile | triton, cpu |
 | `server` | PP-OCRv5 Server | PP-OCRv5 Server | cpu |
 | `v6-tiny` | PP-OCRv6 Tiny | PP-OCRv6 Tiny | triton, cpu |
-| `v6-small` | PP-OCRv6 Small | PP-OCRv6 Small | triton, cpu |
+| `v6-small` (x64 default) | PP-OCRv6 Small | PP-OCRv6 Small | triton, cpu |
 | `v6-medium` | PP-OCRv6 Medium | PP-OCRv6 Medium | triton, cpu |
 | `v6-tiny-latin` | PP-OCRv6 Tiny | PP-OCRv5 Latin Mobile | triton, cpu |
 
@@ -131,7 +131,7 @@ export FROST_OCR_WORKERS=2
 ./inventory hardware --profile triton
 ```
 
-Equivalent YAML keys under `settings` are `reader`, `ocr_backend` and `ocr_workers`. Explicit environment values take priority. With no backend specified, `mobile` uses Triton and alternative readers use CPU. A failed Triton request propagates to the job queue. CPU OCR has one private engine per worker and uses the same bounded queue depth. Its worker count replaces both OCR request limits. Idle weights can stay resident on the server when using CPU OCR. Other profiles use their existing local device selection and honor the reader choice.
+Equivalent YAML keys under `settings` are `reader`, `ocr_backend` and `ocr_workers`. Explicit environment values take priority. With no backend specified, `mobile` uses Triton and alternative readers use CPU. A failed Triton request propagates to the job queue. CPU OCR has one private engine per worker and uses the same bounded queue depth. Its worker count replaces both OCR request limits. Idle weights can stay resident on the server when using CPU OCR. On x64 the local general and fast presets also use CPU OCR by default.
 
 ### Deploy PP-OCRv6 on the native server
 
@@ -151,4 +151,4 @@ Both Triton benchmark commands accept `--reader v6-small` or another deployed re
 
 ### Background text
 
-`FROST_BACKGROUND_MIN_TEXT` overrides `settings.background_min_text` (2 for the Triton profile). It controls how many characters one OCR view must supply to keep an otherwise weak, unidentified detection from being discarded as background. The check applies only to unknown categories without a SKU or barcode when both detector and retrieval scores are low. A larger minimum can filter out punctuation from fixtures. It can also suppress legitimate items with short labels. Check both empty openings and occupied shelves when tuning.
+`FROST_BACKGROUND_MIN_TEXT` overrides `settings.background_min_text` (6 on x64, 2 on ARM64 for this profile). It controls how many characters one OCR view must supply to keep an otherwise weak, unidentified detection from being discarded as background. The check applies only to unknown categories without a SKU or barcode when both detector and retrieval scores are low. A larger minimum can filter out punctuation from fixtures. It can also suppress legitimate items with short labels. Check both empty openings and occupied shelves when tuning.

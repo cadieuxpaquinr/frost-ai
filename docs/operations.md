@@ -49,7 +49,7 @@ The fast profile decodes every video packet and probes brightness at approximate
 
 The sampler compares small brightness images across approximately 250 ms. During motion it retains a sharp representative per roughly 450 ms for hand checks. During stable intervals it ranks opening, middle and closing candidates by edge detail. Two views must be separated by at least 220 ms for confirmation. Only selected stable frames feed package detection. A barcode visible exclusively during motion can still be missed. The original timestamps remain on retained frames. A dropped interval splits adjacent groups. Benchmark rows report probes, rejections for quality or light, retained frames, and selected detection views.
 
-Fast uses motion and hands, mobile OCR and unsegmented product boxes. To use adaptive sampling with the accuracy profile's learned blur classifier and full set of models, set `profile: accuracy` and override `settings.sampling` with `adaptive`. The learned blur check runs on the retained frames. Use `sampling: fixed` and `sample_hz` for periodic sampling.
+Fast uses motion and hands, OCR and unsegmented product boxes. On x64, the loader applies each file's `x64_settings` over its `settings` before merging user overrides. The general, fast and triton profiles default to CPU PP-OCRv6 Small and `background_min_text: 6`. For local general and fast profiles, use `FROST_OCR_BACKEND=auto` to follow the main device setting. To use adaptive sampling with the accuracy profile's learned blur classifier and full set of models, set `profile: accuracy` and override `settings.sampling` with `adaptive`. The learned blur check runs on the retained frames. Use `sampling: fixed` and `sample_hz` for periodic sampling.
 
 ### Model lifetime
 

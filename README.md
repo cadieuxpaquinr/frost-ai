@@ -19,7 +19,7 @@ A hidden item can look like a missing one. FROST favors leaving uncertain additi
 
 | Machine | Default inference | Installer profile |
 |---|---|---|
-| x86-64 Linux or WSL2 with NVIDIA | CUDA, Marqo L FP16 or optional INT8 | `x86_64-cuda` |
+| x86-64 Linux or WSL2 with NVIDIA | CUDA for detection and Marqo, CPU for PP-OCRv6 Small | `x86_64-cuda` |
 | ARM64 Linux (Ubuntu 24.04) | CPU, Marqo L FP32 | `arm64-cpu` |
 | Jetson Orin with JetPack 7.2.x | CUDA preferred, Marqo L FP16 | `jetson` (experimental) |
 
@@ -59,10 +59,12 @@ sed 's/^storage: .*/storage: demo/' inventory.yaml > demo.local.yaml
 
 Use `./inventory profiles` to list the presets. For packaged goods, try **fast** first. It checks for blur before saving frames and keeps models loaded between door cycles.
 
+On x64, **general**, **fast** and **triton** use PP-OCRv6 Small on CPU. Weak, unidentified boxes need at least six characters in one OCR view to survive background filtering. Existing installations can fetch the new weights with `.venv/bin/python -m tools.assets --only ocr`. Jetson and the original **accuracy** preset retain their previous settings.
+
 | Profile | When to use it | What it does |
 |---|---|---|
-| [fast](profiles/fast.yaml) | Frequent door cycles | Checks motion and sharpness about 12 times per second, keeps clear views, uses hands and motion, box crops and mobile OCR |
-| [triton](profiles/triton.yaml) | Several pipelines sharing one local RTX GPU | Sends detection, Marqo and OCR to the native Triton server over loopback HTTP |
+| [fast](profiles/fast.yaml) | Frequent door cycles | Checks motion and sharpness about 12 times per second, keeps clear views, uses hands and motion, box crops and OCR |
+| [triton](profiles/triton.yaml) | Several pipelines sharing one local RTX GPU | Sends detection and Marqo to the native Triton server and runs OCR locally by default |
 | [accuracy](profiles/packaged.yaml) | Compare with the original packaged pipeline | Samples at 4 Hz and uses learned blur scoring, arm and pose models, SAM segmentation and server OCR |
 | [general](inventory.yaml) | Loose foods, leftovers and packages | Uses the original mixed-food configuration. This remains the default. |
 
