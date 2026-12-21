@@ -1,6 +1,6 @@
 # Single-camera inventory prototype
 
-Run commands from this project directory. Follow the [setup guide](../README.md) first. Use a separate storage ID per camera setup. The default live device is /dev/video0, which was absent during testing. Set source in a private copy of inventory.yaml to an RTSP URL, V4L2 device, CSI sensor or local video file. Do not commit secrets.
+Run commands from this project directory. Follow the [setup guide](../SETUP.md) first. Use a separate storage ID per camera setup. The default live device is /dev/video0, which was absent during testing. Set source in a private copy of inventory.yaml to an RTSP URL, V4L2 device, CSI sensor or local video file. Do not commit secrets.
 
 ```bash
 cp inventory.yaml kitchen.local.yaml
