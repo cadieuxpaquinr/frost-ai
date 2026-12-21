@@ -30,7 +30,7 @@ jobs:
           uv pip compile --only-binary :all: --python-version 3.12 requirements/main.txt >/dev/null
           uv venv --python 3.12 .venv
           uv venv --python 3.12 .hands
-          uv pip install --python .venv/bin/python --torch-backend cpu --only-binary :all: -r requirements/arm64-cpu.txt
+          uv pip install --python .venv/bin/python --torch-backend cpu --only-binary :all: -r requirements/arm64-cpu.txt -r requirements/triton-http.txt
           uv pip install --python .hands/bin/python --only-binary :all: -r requirements/hands.txt
           uv pip check --python .venv/bin/python
           uv pip check --python .hands/bin/python
