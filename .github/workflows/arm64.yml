@@ -21,3 +21,7 @@ jobs:
           .hands/bin/python -c 'import mediapipe'
       - run: .venv/bin/python -m unittest discover -s tests
       - run: bash tests/replay.sh && bash tests/live.sh
+      - name: Run real CPU models on generated packages
+        run: |
+          .venv/bin/python tools/assets.py
+          OMP_NUM_THREADS=4 .venv/bin/python -m tools.model_smoke
