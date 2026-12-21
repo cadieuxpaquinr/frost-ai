@@ -60,7 +60,7 @@ Edit the top-level `profile` line in `config.yaml`. Keep `general` if you’re u
 
 The [template](config.example.yaml) separates camera and inventory options under `user` from dashboard and Triton options under `development`. Uncomment individual `settings` to override the preset.
 
-Use `--profile fast` for one command. Exported `FROST_*` variables override YAML until you unset them or close the shell. Restart running services after changes.
+Use `--profile fast` for one command. Exported `FROST_*` variables override YAML until you unset them or close the shell. Restart running services after changes. For [logging](docs/operations.md#logging), set `development.log_level` to `debug`, `dev` (default) or `release`.
 
 **`./inventory profile NAME` replaces the entire configuration**, including camera and web settings. It backs up modified files first. See [profile backups and overrides](docs/operations.md#processing-profiles).
 

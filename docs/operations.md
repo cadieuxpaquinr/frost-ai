@@ -38,6 +38,35 @@ The service saves compressed segments while open. Network inputs use stream copy
 
 Final snapshots are committed in time order. A failed session blocks later commits and its provisional snapshot is withdrawn. Network socket operations time out after ten seconds. Stop the service between sessions before running `./inventory retry`. For failed, unrecoverable captures use `./inventory skip EXACT_JOB_ID`. Skipping retains files for diagnosis. Check the job folder and node logs under state/STORAGE. Do not delete an active job. Successful live and replay sessions remove temporary video. Source files supplied for replay are never removed. Crops and observations persist locally. Protect this directory as personal data.
 
+## Logging
+
+Set `development.log_level` in `config.yaml` and restart running services. The setting applies to the CLI, live capture, inference workers and both web apps.
+
+| Level | FROST diagnostics |
+| --- | --- |
+| `debug` | All messages, including HTTP polling, segment cursors, view selection, worker lifetimes, request IDs, backend timings and Triton tensor shapes |
+| `dev` (default) | Session progress, inventory summaries, worker retries, web startup, HTTP writes and errors |
+| `release` | Failures and important warnings such as CUDA fallback or a camera mode mismatch |
+
+The CLI flag takes priority over `FROST_LOG_LEVEL`, then YAML. A command-line override also applies to child processes. These examples leave the file unchanged.
+
+```sh
+./inventory start --log-level debug 2>session.log
+FROST_LOG_LEVEL=release .venv/bin/python -m inv.web
+```
+
+Diagnostics go to stderr. CLI results stay on stdout. Dashboard replay logs go to the run’s `run.log`, and worker output goes to `nodes/<node>.log`. Levels do not disable metrics, dashboard events, error files or third-party diagnostics.
+
+In Python, use the same levels for individual messages. Avoid logging raw camera URLs, images, credentials or request bodies.
+
+```python
+from inv.log import DEBUG, DEV, RELEASE, log
+
+log(DEBUG, "Received a complete segment")
+log(DEV, "Starting replay")
+log(RELEASE, "Capture failed")
+```
+
 ## Processing profiles
 
 The master file is `config.yaml` at the repository root. The installer preserves an existing file. The fallback and preset template is [config.example.yaml](../config.example.yaml). Both the local file and its backups are ignored by Git.
