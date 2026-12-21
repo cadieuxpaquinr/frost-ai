@@ -129,8 +129,22 @@ Each [pipeline node](inv/nodes/) runs in its own process. A replacement can use 
 
 FROST is licensed under [GNU AGPL version 3 only](LICENSE). [Third-party terms](THIRD_PARTY_NOTICES.md) apply to dependencies, models and data.
 
-## Check the web connection
+## Open the web app
 
-Run `python3 -m inv.web` from the project root to open a standalone Hello World page at http://127.0.0.1:8765/. It serves no inventory data or project files.
+Run `python3 -m inv.web` from the project root. Open [Home](http://127.0.0.1:22330/) and tap **Inventory** to see confirmed units, including manually named containers. Tap the red × on a row and confirm **Remove** to remove that unit. Other units of the same product stay in inventory. The app refreshes automatically.
 
-For phone access on native Linux, set `FROST_WEB_HOST` to the computer's private LAN address and open that address on your phone using the same port. Set `FROST_WEB_PORT` to change the port. With WSL2 NAT, keep the loopback default and forward the Windows LAN address to Windows localhost on that port. Restrict inbound connections to your private subnet.
+The development listener currently serves a placeholder page. It has no inventory API. Both listeners can run independently of the camera pipeline.
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `FROST_WEB_ENABLED` | true | Inventory GUI |
+| `FROST_WEB_PORT` | 22330 | Inventory port |
+| `FROST_DEV_WEB_ENABLED` | true | Development GUI |
+| `FROST_DEV_WEB_PORT` | 22331 | Development port |
+| `FROST_WEB_HOST` | 127.0.0.1 | Bind address for both listeners |
+| `FROST_STATE` | state | State directory |
+| `FROST_STORAGE` | fridge | Storage ID under that directory |
+
+Set either switch to `false` to disable that listener. Restart the web process after changing settings. Match the state directory and storage ID to your pipeline. The web process uses environment variables directly.
+
+For phone access on native Linux, set `FROST_WEB_HOST` to the computer’s private LAN address. With WSL2 NAT, keep the loopback default and forward each enabled port from the Windows LAN address to Windows localhost. Update forwarding and firewall rules if the ports or LAN address change. **Use only on a trusted network.** The app uses HTTP without authentication. Anyone with access to the inventory port can view and remove items.
