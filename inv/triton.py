@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from inv.log import DEBUG, log
 
 MODELS = dict(
-    detect="frost_ground",
+    detect="frost_ground_fp16",
     visual="frost_marqo",
     ocr_det="frost_ocr_det",
     ocr_rec="frost_ocr_rec",
@@ -167,7 +167,12 @@ def check(cfg):
         if cpu_reader and key.startswith("ocr_"):
             continue
         if not c.is_model_ready(name):
-            raise RuntimeError(f"Triton model {name} is unavailable")
+            hint = (
+                " Deploy the FP16 graph or select the previous FP32 model "
+                "with FROST_TRITON_DETECT=frost_ground."
+                if name == "frost_ground_fp16" else ""
+            )
+            raise RuntimeError(f"Triton model {name} is unavailable.{hint}")
         check_layout(key, c.get_model_metadata(name), cfg.get("compact_ctc", False))
         model = c.get_model_config(name)
         groups = model.get("instance_group", [])

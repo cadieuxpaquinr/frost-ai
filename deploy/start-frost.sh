@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Use the same YAML and environment precedence as the inventory client.
+project=$(dirname "$(realpath "$0")")/..
+cd "$project"
+detect=$(.venv/bin/python -c 'from inv.triton import settings; print(settings()["models"]["detect"])')
+[[ "$detect" != frost_marqo ]] || { echo "Detector must differ from Marqo" >&2; exit 1; }
 cd "$HOME/nvidia"
 mkdir -p run
 exec 9>run/control.lock
@@ -16,9 +21,9 @@ root=$PWD/native
 server=$root/server
 lib=$root/libs/usr
 paths="/usr/lib/wsl/lib:$server/lib64:$server/backends/pytorch:$lib/local/cuda-13.2/targets/x86_64-linux/lib:$lib/lib/x86_64-linux-gnu:$lib/lib/x86_64-linux-gnu/nvshmem/13:$lib/lib/x86_64-linux-gnu/libcusparseLt/13:$lib/lib"
-repo=$PWD/run/frost-models
+repo=$PWD/run/frost-models-$detect
 mkdir -p "$repo"
-for name in frost_ground frost_marqo; do
+for name in "$detect" frost_marqo; do
     model=$PWD/models/$name
     [[ -f "$model/config.pbtxt" && -f "$model/1/model.pt" ]] || {
         echo "Missing FROST model in $model" >&2
@@ -28,7 +33,7 @@ for name in frost_ground frost_marqo; do
         ln -sT "$model" "$repo/$name"
     fi
 done
-if [[ -n $(find "$repo" -mindepth 1 -maxdepth 1 ! -name frost_ground ! -name frost_marqo -print -quit) ]]; then
+if [[ -n $(find "$repo" -mindepth 1 -maxdepth 1 ! -name "$detect" ! -name frost_marqo -print -quit) ]]; then
     echo "Unexpected entries in $repo" >&2
     exit 1
 fi

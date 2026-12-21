@@ -20,6 +20,20 @@ class MasterTests(unittest.TestCase):
             scope.start()
             self.addCleanup(scope.stop)
 
+    def test_triton_detector(self):
+        from inv.triton import settings
+
+        def check(expected):
+            self.assertEqual(settings()["models"]["detect"], expected)
+            cfg = load("triton")["settings"]["triton"]
+            self.assertEqual(cfg["models"]["detect"], expected)
+
+        check("frost_ground_fp16")
+        self.path.write_text("development:\n  triton:\n    detect: frost_ground\n")
+        check("frost_ground")
+        with patch.dict(os.environ, FROST_TRITON_DETECT="custom_dino"):
+            check("custom_dino")
+
     def test_stock(self):
         for name in PROFILES:
             self.assertIsNone(master.select(name)["backup"])

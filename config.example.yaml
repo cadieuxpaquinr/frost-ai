@@ -43,7 +43,7 @@ development:
   # triton:
   #   url: http://127.0.0.1:18000
   #   timeout: 30
-  #   detect: frost_ground
+  #   detect: frost_ground_fp16    # frost_ground for FP32
   #   visual: frost_marqo
   #   ocr_det: frost_ocr_det
   #   ocr_rec: frost_ocr_rec
