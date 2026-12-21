@@ -1,3 +1,4 @@
+import base64
 from functools import lru_cache
 import cv2 as cv, numpy as np, json
 from pathlib import Path
@@ -142,7 +143,11 @@ def encode_crops(paths, c):
 def run(d, c):
     if "crops" in d:
         return dict(
-            matches=[], vectors=[x.tolist() for x in encode_crops(d["crops"], c)]
+            matches=[],
+            vectors=[
+                base64.b64encode(x.astype("<f4").tobytes()).decode("ascii")
+                for x in encode_crops(d["crops"], c)
+            ],
         )
     if not d["tracks"] and not d["codes"]:
         return {"matches": []}
@@ -194,7 +199,10 @@ def run(d, c):
         if vector is None:
             vector = np.mean(
                 [
-                    np.asarray(supplied[v["crop"]], dtype=np.float32)
+                    np.frombuffer(
+                        base64.b64decode(supplied[v["crop"]], validate=True),
+                        dtype="<f4",
+                    )
                     if v["crop"] in supplied
                     else next(vectors)
                     for v in tr["views"]

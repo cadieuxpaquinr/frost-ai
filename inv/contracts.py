@@ -77,7 +77,7 @@ def contract(k, side, keys, types):
         props = schema["properties"]
         props["crops"] = array(text)
         if k == "visual":
-            props["vectors"] = {"type": "object", "additionalProperties": array(num)}
+            props["vectors"] = {"type": "object", "additionalProperties": text}
     if (k, side) == ("visual", "output"):
-        schema["properties"]["vectors"] = array(array(num))
+        schema["properties"]["vectors"] = array(text)
     return schema
