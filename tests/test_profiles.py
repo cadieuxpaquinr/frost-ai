@@ -19,6 +19,15 @@ class Profiles(unittest.TestCase):
         self.assertEqual(load("Legacy_00")["settings"]["sample_hz"], 4)
         self.assertEqual(load("fast")["settings"]["sampling"], "adaptive")
 
+    def test_triton_crop_dispatch(self):
+        settings = load("triton")["settings"]
+        self.assertTrue(settings["parallel_crops"])
+        self.assertFalse(settings["eager_crops"])
+        with patch.dict("os.environ", FROST_PARALLEL_CROPS="false", FROST_EAGER_CROPS="true"):
+            settings = load("triton")["settings"]
+            self.assertFalse(settings["parallel_crops"])
+            self.assertTrue(settings["eager_crops"])
+
     def test_balanced_triton(self):
         with patch("platform.machine", return_value="x86_64"):
             cfg = load("triton")
