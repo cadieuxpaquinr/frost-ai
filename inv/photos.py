@@ -15,7 +15,8 @@ def candidate(track, view, peers, overlap=0.35):
         or track.get("visibility", "visible") != "visible"
         or "matched_cells" in view
         or track.get("evidence", {}).get("corroboration") == "visible_strip"
-        or coverage(box, peers) > overlap
+        or coverage(box, [p for p in peers if coverage(p, [box]) < 0.98 or p == box])
+        > overlap
     )
     quality = area**0.5 * max(1, view.get("detail", 1)) ** 0.5
     return (not partial, quality * (1 - view.get("blur", 0)), view["time"])
@@ -59,8 +60,24 @@ def retain(snapshot, baseline, views, folder, camera, settings, clear):
                 )
         if not options:
             continue
-        (whole, score, _), v = max(options, key=lambda x: x[0])
         previous = item.get("photo")
+
+        # A blocker may leave a narrow strip that still receives a full detection.
+        def aspect(view):
+            a, b, r, z = view["box"]
+            return (r - a) / max(1, z - b)
+
+        widest = max(
+            [aspect(view) for _, view in options] + [(previous or {}).get("aspect", 0)]
+        )
+
+        def rank(option):
+            (whole, score, t), view = option
+            return whole and aspect(view) >= widest * 0.65, score, t
+
+        best = max(options, key=rank)
+        (_, v) = best
+        whole, score, _ = rank(best)
         if (
             previous
             and not whole
@@ -79,6 +96,7 @@ def retain(snapshot, baseline, views, folder, camera, settings, clear):
                 session=session,
                 file=dest.name,
                 partial=not whole,
+                aspect=aspect(v),
                 score=score,
                 stamp=now,
             )
