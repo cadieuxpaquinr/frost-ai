@@ -1,9 +1,9 @@
 import cv2, duckdb, json, hashlib, numpy as np, sqlite3
 from pathlib import Path
-from inv.nodes.visual import build
+from inv.nodes.visual import build, remote_encoder
 
 
-def index(root, mode, folder, limit=None, device="cuda"):
+def index(root, mode, folder, limit=None, device="cuda", triton=None):
     root.mkdir(exist_ok=True, parents=True)
     cache = sqlite3.connect(root / "features.db")
     cache.execute(
@@ -47,7 +47,7 @@ def index(root, mode, folder, limit=None, device="cuda"):
             if x is None:
                 continue
             if enc is None:
-                enc = build(mode, device)
+                enc = remote_encoder(triton) if triton else build(mode, device)
             vec = enc(x)
             cache.execute(
                 "insert or replace into vectors values(?,?,?,?)",

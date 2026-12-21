@@ -1,11 +1,12 @@
 from functools import lru_cache
-import cv2 as cv, numpy as np, json, torch
+import cv2 as cv, numpy as np, json
 from pathlib import Path
 
 
 @lru_cache(maxsize=1)
 def build(mode, device="cuda"):
     import open_clip
+    import torch
 
     torch.set_grad_enabled(False)
     p = Path("weights/L")
@@ -51,6 +52,24 @@ def build(mode, device="cuda"):
     return encode
 
 
+def remote_encoder(config):
+    from inv.triton import infer
+    from PIL import Image
+
+    def encode(x):
+        rgb = Image.fromarray(x[:, :, ::-1]).resize(
+            (256, 256), Image.Resampling.BICUBIC
+        )
+        a = (np.asarray(rgb, dtype=np.float32) / 255 - 0.5) / 0.5
+        batch = a.transpose(2, 0, 1)[None].astype(np.float16)
+        result = infer(config, "visual", batch)
+        if result.shape != (1, 1024):
+            raise ValueError("Unexpected Marqo embedding shape")
+        return result[0]
+
+    return encode
+
+
 def run(d, c):
     if not d["tracks"] and not d["codes"]:
         return {"matches": []}
@@ -71,7 +90,11 @@ def run(d, c):
             matches.append([dict(code=hits[0], score=None, meta=meta[hits[0]][:3])])
             continue
         if enc is None:
-            enc = build(mode, c.get("device", "cuda"))
+            enc = (
+                remote_encoder(c["triton"])
+                if c.get("triton")
+                else build(mode, c.get("device", "cuda"))
+            )
         vectors = []
         for v in tr["views"]:
             x = cv.imread(v["crop"])
