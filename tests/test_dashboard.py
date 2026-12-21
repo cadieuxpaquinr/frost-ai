@@ -30,6 +30,23 @@ class DashboardTests(unittest.TestCase):
                     self.assertFalse(dashboard.status()["sources"])
             self.assertIsNone(telemetry.folder)
 
+    def test_follow_existing_trace_skips_previous_runs(self):
+        from inv import monitor, telemetry
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "trace"
+            folder.mkdir()
+            (folder / "events.jsonl").write_text("older run\n")
+            (folder / ("a"*32+".jpg")).write_bytes(b"trace")
+            dashboard = Dashboard(root)
+            cfg = dict(_monitor=d, settings={"reader": "server"}, storage="test")
+            with patch.object(telemetry, "folder", folder), monitor.publisher(cfg):
+                with monitor.session(cfg, root):
+                    self.assertEqual(dashboard.status()["name"], "test")
+                    self.assertEqual(dashboard.image("a"*32), b"trace")
+            self.assertTrue((folder / "events.jsonl").read_text().startswith("older run"))
+
     def test_seed_is_a_copy(self):
         from inv.dev_run import copy_inventory, stages
         from inv.nodes.store import db

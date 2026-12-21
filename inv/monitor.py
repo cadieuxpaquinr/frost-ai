@@ -13,37 +13,50 @@ from inv import telemetry
 def publisher(cfg):
     """Give long-lived workers one stable path across successive door sessions."""
     root = cfg.get("_monitor")
-    if not root or telemetry.folder:
+    if not root:
         yield
         return
     base = Path(root).resolve()
     base.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=base, prefix=f"live-{os.getpid()}-") as tmp:
         link = Path(tmp) / "current"
-        telemetry.folder = link
-        os.environ["FROST_TRACE_DIR"] = str(link)
+        cfg["_live_path"] = str(link)
+        original = telemetry.folder
+        if not original:
+            telemetry.folder = link
+            os.environ["FROST_TRACE_DIR"] = str(link)
         try:
             yield
         finally:
-            telemetry.folder = None
-            os.environ.pop("FROST_TRACE_DIR", None)
+            cfg.pop("_live_path", None)
+            if not original:
+                telemetry.folder = None
+                os.environ.pop("FROST_TRACE_DIR", None)
 
 
 @contextmanager
 def session(cfg, job):
-    if not cfg.get("_monitor") or not telemetry.folder:
+    if not cfg.get("_live_path") or not telemetry.folder:
         yield
         return
     from inv.dev_run import stages
 
     c = cfg["settings"]
-    link = telemetry.folder
+    link = Path(cfg["_live_path"])
     with TemporaryDirectory(dir=link.parent, prefix="session-") as tmp:
         link.symlink_to(tmp)
+        offset = 0
+        if telemetry.folder != link:
+            # Keep explicit traces intact and skip earlier sessions when attaching.
+            events = telemetry.folder.resolve() / "events.jsonl"
+            offset = events.stat().st_size if events.exists() else 0
+            (Path(tmp) / "events.jsonl").symlink_to(events)
+            (Path(tmp) / "images").symlink_to(events.parent)
         try:
             telemetry.emit("init", stages=stages(c), reader=c["reader"], total=1, lookups=True)
             telemetry.emit("clip", name=cfg["storage"], scenario=1, index=1)
             (Path(tmp) / "closed").symlink_to((job / "closed").resolve())
+            (Path(tmp) / "offset").write_text(str(offset))
             (Path(tmp) / "ready").touch()
             yield
         finally:

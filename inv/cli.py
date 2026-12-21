@@ -103,11 +103,10 @@ def main():
     if o.command in ("start", "replay", "retry", "benchmark"):
         from inv.master import web_options
         options = web_options(o.config)
-        if (not os.getenv("FROST_TRACE_DIR")
-                and options.get("FROST_DEV_WEB_ENABLED", "true").lower() in ("true", "1")):
+        if options.get("FROST_DEV_WEB_ENABLED", "true").lower() in ("true", "1"):
             base = Path(options.get("FROST_DEV_STATE", "state/development"))
             from inv.monitor import listening
-            if o.release or listening(base):
+            if o.command == "start" or listening(base):
                 cfg["_monitor"] = str(base)
     a = o.args
     k = o.command

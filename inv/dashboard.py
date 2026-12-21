@@ -141,7 +141,10 @@ class Stage:
 class Timeline:
     def __init__(self, folder):
         self.folder = folder
-        self.offset = 0
+        try:
+            self.offset = int((folder / "offset").read_text())
+        except FileNotFoundError:
+            self.offset = 0
         self.stages = {}
         self.info = dict(phase="Starting", clips=[], index=0)
         self.start = self.end = None
@@ -386,6 +389,9 @@ class Dashboard:
             for timeline in (self.timeline, *self.live.values()):
                 if timeline:
                     try:
-                        return (timeline.folder / (key + ".jpg")).read_bytes()
+                        folder = timeline.folder
+                        if (folder / "images").is_symlink():
+                            folder = folder / "images"
+                        return (folder / (key + ".jpg")).read_bytes()
                     except FileNotFoundError:
                         continue
