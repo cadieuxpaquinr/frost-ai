@@ -74,6 +74,7 @@ input [{{name: "x" data_type: TYPE_FP32 dims: [-1,3,{"48" if rec else "-1"},-1]}
 output [{{name: "{"ctc" if rec else "fetch_name_0"}" data_type: TYPE_FP32 dims: [{"-1,-1,2" if rec else "-1,1,-1,-1"}]}}]
 instance_group [{{kind: KIND_GPU count: 1 gpus: [0]}}]
 parameters {{key: "cudnn_conv_algo_search" value: {{string_value: "2"}}}}
+parameters {{key: "arena_extend_strategy" value: {{string_value: "1"}}}}
 '''
         (directory / "config.pbtxt").write_text(config)
         print("verified", name, flush=True)
