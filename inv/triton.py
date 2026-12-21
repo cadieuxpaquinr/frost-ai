@@ -3,7 +3,7 @@
 import math
 import os
 import re
-from functools import lru_cache
+from threading import local
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -47,13 +47,22 @@ def settings():
     )
 
 
-@lru_cache(maxsize=1)
+_clients = local()
+
+
 def client(endpoint, timeout):
     from tritonclient.http import InferenceServerClient
 
-    return InferenceServerClient(
-        endpoint, connection_timeout=timeout, network_timeout=timeout
-    )
+    # HTTP clients and their gevent hubs must stay on the creating thread.
+    key = (endpoint, timeout)
+    if getattr(_clients, "key", None) != key:
+        if hasattr(_clients, "http"):
+            _clients.http.close()
+        _clients.http = InferenceServerClient(
+            endpoint, connection_timeout=timeout, network_timeout=timeout
+        )
+        _clients.key = key
+    return _clients.http
 
 
 def connect(cfg):
