@@ -265,6 +265,16 @@ class Dashboard:
         self.limit = max(0, int(options.get("FROST_DEV_QUEUE_PREVIEW", "4")))
         self.cap = int(options.get("FROST_DEV_UPLOAD_MB", "1024")) * 1024**2
         self.lock = threading.Lock()
+        self.refresh_idle()
+        self.live = {}
+        self.timeline = None
+        self.proc = None
+        self.gate = self.root / "runner.lock"
+        self.pointer = self.root / "latest"
+        if self.pointer.exists():
+            self.timeline = Timeline(self.root / self.pointer.read_text())
+
+    def refresh_idle(self):
         self.idle = {}
         try:
             from inv.dev_run import stages
@@ -277,13 +287,6 @@ class Dashboard:
         except (ImportError, ValueError, FileNotFoundError):
             # The standalone web command also works without the model environment.
             pass
-        self.live = {}
-        self.timeline = None
-        self.proc = None
-        self.gate = self.root / "runner.lock"
-        self.pointer = self.root / "latest"
-        if self.pointer.exists():
-            self.timeline = Timeline(self.root / self.pointer.read_text())
 
     def videos(self):
         return {

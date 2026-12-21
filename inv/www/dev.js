@@ -142,7 +142,7 @@ function render(s) {
   }
   choosePreview();
   lookupGraph(s);
-  for(const el of $("#stages").children) {
+  for(const el of [...$("#stages").children]) {
     if (!(el.id.slice(6) in s.stages)) el.remove();
   }
   for(const [key,stage] of Object.entries(s.stages)) {
@@ -249,3 +249,58 @@ function lookupGraph(s) {
   }));
   if (!peak) plot.textContent = "No lookups yet";
 }
+
+let server, pendingBoot, editing=false;
+async function refreshServer(){
+  try{
+    const data=await api("server");
+    if(pendingBoot && pendingBoot!==data.boot) return location.reload();
+    const profile=$("#profile");
+    if(!editing && (server?.revision!==data.revision || String(server?.profiles)!==String(data.profiles))){
+      const names=[...new Set([...data.profiles,data.profile])];
+      profile.replaceChildren(...names.map(name=>new Option(name,name)));
+      profile.value=data.profile;
+      profile.title=data.override?"Overridden by FROST_PROFILE="+data.override:"Switch master profile";
+    }
+    profile.disabled=editing||!!data.restarting;
+    for(const id of ["frost","triton"]){
+      const el=$("#"+id),busy=data.restarting===id;
+      el.querySelector("small").textContent=busy?"Restarting":data[id];
+      el.classList.toggle("online",!busy && ["Ready","Online"].includes(data[id]));
+      el.disabled=!!data.restarting||state?.running||uploading;
+    }
+    $("#frost").title="Restart FROST · "+data.mode;
+    if(data.error) message(data.error);
+    else if(server?.restarting==="triton"&&!data.restarting) message("Triton is ready.");
+    server=data;
+  }catch{
+    $("#frost small").textContent=pendingBoot?"Restarting":"Offline";
+    $("#triton small").textContent="Unknown";
+    document.querySelectorAll(".service").forEach(b=>b.classList.remove("online"));
+  }
+}
+$("#profile").onchange=async e=>{
+  const name=e.target.value;
+  editing=true;
+  try{
+    if(!await ask("Switch to "+name+"?","Replace config.yaml with this profile. Unsaved local settings are backed up. The next dev replay uses the new profile. Restart FROST for server changes.","Switch"))return;
+    await admin({action:"edit",select:name,revision:server.revision});
+    message("Profile saved. Restart FROST to apply server changes.");
+    location.reload();
+  }catch(e){message(e.message);}
+  finally{editing=false;$("#profile").value=server.profile;}
+};
+for(const id of ["frost","triton"]) $("#"+id).onclick=async()=>{
+  const frost=id==="frost";
+  if(!await ask(frost?"Restart FROST?":"Restart shared Triton?",frost?
+    "The GUI and any attached release service will reconnect with the saved settings. If you changed ports, open the new address.":
+    "This interrupts all clients of the local inference server. Confirm that other applications are idle.","Restart"))return;
+  try{
+    const result=await admin({action:"restart",target:id});
+    if(frost) pendingBoot=result.boot;
+    message("Restart requested.");
+    refreshServer();
+  }catch(e){message(e.message);}
+};
+refreshServer();
+setInterval(()=>{if(!document.hidden) refreshServer();},2000);

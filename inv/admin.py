@@ -121,7 +121,9 @@ class Control:
             if self.restarting:
                 raise ValueError("Restart already in progress.")
             if action == "edit":
-                return console.edit(data)
+                result = console.edit(data)
+                self.dashboard.refresh_idle()
+                return result
             if action != "restart" or data.get("target") not in ("frost", "triton"):
                 raise ValueError("Unknown server action")
             state = self.service.status() if self.service else {}

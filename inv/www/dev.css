@@ -105,7 +105,7 @@ h2,.rates strong,.rates b{font-size:14px}
   li div {min-width:0}
   .controls {grid-area:controls;padding:var(--gap) var(--pad)}
   .controls .line {margin-bottom:var(--gap)}
-  .buttons {grid-template-columns:auto auto minmax(0,1fr);gap:var(--gap)}
+  .buttons {grid-template-columns:auto auto minmax(0,1fr) auto;gap:var(--gap)}
   .buttons>* {padding-inline:clamp(6px,.8vw,16px);font-size:clamp(13px,1vw,16px);min-height:clamp(34px,5dvh,48px)}
   .heading {grid-area:heading;padding:0 2px}
   h1 {font-size:18px}
@@ -190,3 +190,36 @@ h2,.rates strong,.rates b{font-size:14px}
 }
 #source {min-height:30px;max-width:55%;font-size:12px;padding:0 6px}
 @media(max-width:560px){.heading span{display:none}}
+.tools,.service,.confirm form>div {display:flex;align-items:center;gap:10px}
+.tools a,.back {color:var(--ice);font-weight:650;text-decoration:none;padding:8px}
+.tools>* {font-size:14px}
+.tools button,.tools select {min-height:38px;padding:0 10px}
+.tools select {max-width:15vw}
+.service {line-height:1.1;text-align:left;background:var(--panel);font-size:20px;color:var(--muted)}
+.service span {font-size:13px;color:white}
+.service small {font:500 11px system-ui;color:#ffc492;margin:0}
+.service.online small {color:var(--green)}
+.confirm {width:min(400px,94vw);padding:22px;background:var(--panel)}
+.confirm p {color:var(--muted);margin:14px 0 20px;line-height:1.5}
+.confirm button {position:static;border-radius:10px;font-size:15px}
+.confirm form>div {justify-content:flex-end}
+.confirm input,.config input,.config textarea {border:1px solid #39516b;border-radius:9px;padding:10px 12px;background:var(--bg);color:white;width:100%;font:14px system-ui;min-width:0}
+.confirm input {margin-bottom:16px}
+@media(max-width:1150px){
+  .tools,.clock {gap:5px}
+  .tools>* {font-size:12px}
+  .clock {font-size:12px}
+  time {font-size:13px}
+}
+@media(max-width:959px),(max-aspect-ratio:4/3) and (max-width:1100px) {
+  header {height:auto;flex-wrap:wrap;padding:12px 0}
+  .tools {order:3;width:100%;justify-content:space-between}
+  .tools select {max-width:28%;padding:0 3px}
+  .tools button {padding:0 6px;gap:5px;min-height:44px}
+  .tools a {padding:5px}
+  .tools>* {min-width:0}
+  .brand {font-size:14px;gap:4px}
+  .brand svg {width:23px}
+  .clock {display:grid;grid-template-columns:auto auto;gap:2px 8px;text-align:right}
+}
+@media(max-width:370px){.tools{flex-wrap:wrap}.tools button{font-size:0;gap:0}.service span{font-size:12px}}

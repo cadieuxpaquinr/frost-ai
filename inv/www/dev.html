@@ -6,11 +6,18 @@
 <meta name="theme-color" content="#0b131e">
 <title>FROST · Pipeline</title>
 <link rel="stylesheet" href="/dev.css">
+<script src="/admin.js" defer></script>
 <script src="/dev.js" defer></script>
 </head>
 <body>
 <header>
 <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><g id="arm"><path d="M20 3v34M15 6l5 5 5-5M15 34l5-5 5 5"/></g><use href="#arm" transform="rotate(60 20 20)"/><use href="#arm" transform="rotate(120 20 20)"/></svg>FROST <b>DEV</b></div>
+<nav class="tools">
+<select id="profile" aria-label="Switch profile" disabled><option>Profile</option></select>
+<button id="frost" class="service" aria-label="Restart FROST" title="Restart FROST"><span>FROST <small>Connecting</small></span>↻</button>
+<button id="triton" class="service" aria-label="Restart Triton" title="Restart Triton"><span>Triton <small>Checking</small></span>↻</button>
+<a href="/settings">Settings</a>
+</nav>
 <div class="clock">Post-close <time id="post">0.00s</time> Elapsed <time id="elapsed">00:00</time></div>
 </header>
 <main>
@@ -33,7 +40,7 @@
 </div>
 <p id="notice" role="alert" hidden></p>
 </section>
-<div class="line heading"><h1>Pipeline</h1><select id="source" aria-label="Monitor inference"><option value="auto">Follow active inference</option></select><span>Requests / second</span></div>
+<div class="line heading"><h1>Pipeline</h1><select id="source" aria-label="Monitor inference"><option value="auto">Follow active inference</option></select><span>Rate / s · P95 ms</span></div>
 <div id="stages"></div>
 <aside class="panel lookups" aria-labelledby="lookupTitle">
 <h2 id="lookupTitle">Database lookups</h2>

@@ -116,6 +116,9 @@ def picture(root, con, path):
 
 DEV_ASSETS = {
     "/": ("dev.html", "text/html"),
+    "/settings": ("settings.html", "text/html"),
+    "/settings.js": ("settings.js", "text/javascript"),
+    "/admin.js": ("admin.js", "text/javascript"),
     "/dev.js": ("dev.js", "text/javascript"),
     "/dev.css": ("dev.css", "text/css"),
 }
