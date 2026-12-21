@@ -126,3 +126,20 @@ class Spatial(unittest.TestCase):
                 {x["sku"]: x["z"] for x in inv}, {"rear": 0, "middle": 1, "front": 2}
             )
             self.assertTrue(all(x["state"] == "present" for x in inv))
+
+    def test_manual_identity_tracks_unit_and_expires_on_removal(self):
+        inv = scene([product("old", appearance=[1, 0])])
+        inv[0].update(identity="custom", sku=None, state="unknown_present")
+        again = scene(
+            [product("old", appearance=[1, 0], evidence={"barcode": ["old"]})],
+            inv,
+            "next",
+        )
+        self.assertEqual(len(again), 1)
+        self.assertIsNone(again[0]["sku"])
+        self.assertEqual(again[0]["id"], inv[0]["id"])
+        again[0]["state"] = "removed"
+        replaced = scene([product("new", appearance=[0, 1])], again, "last")
+        self.assertNotEqual(replaced[-1]["id"], inv[0]["id"])
+        self.assertEqual(replaced[-1]["sku"], "new")
+        self.assertNotIn("identity", replaced[-1])
