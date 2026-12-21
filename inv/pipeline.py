@@ -133,10 +133,11 @@ def process(cfg, root, job, final):
     if not done:
         analyze(cfg, root, job, list(map(str, files)), final)
     if final:
-        (job / "done").touch()
         if meta["live"]:
             for f in files:
                 f.unlink()
+        (job / "failed").unlink(missing_ok=True)
+        (job / "done").touch()
 
 
 def lock(root):
@@ -171,7 +172,10 @@ def queue(cfg, root, stop):
             ):
                 try:
                     process(cfg, root, j, final)
-                    seen[j] = n
+                    if final:
+                        seen.pop(j, None)
+                    else:
+                        seen[j] = n
                 except Exception:
                     (j / "error.log").write_text(traceback.format_exc())
                     if final:
