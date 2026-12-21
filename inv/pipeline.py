@@ -29,7 +29,12 @@ def analyze(cfg, root, job, files, final):
         data = dict(tracks)
         for node in ("barcode", "visual", "ocr", "fusion"):
             data.update(r.call(node, **{k: data[k] for k in stages[node][0].split()}))
-        items = r.call("consolidate", items=data["items"])["items"]
+        items = r.call(
+            "consolidate",
+            items=data["items"],
+            views=views,
+            inventory=baseline["inventory"],
+        )["items"]
         last = views[-1]["group"] if views else -1
         before = [x for x in items if x["group"] == 0]
         after = [x for x in items if x["group"] == last]

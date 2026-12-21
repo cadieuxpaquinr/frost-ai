@@ -33,3 +33,38 @@ class Consolidation(unittest.TestCase):
         self.assertIsNone(
             run({"items": [prior, partial, front]}, {})["items"][1]["sku"]
         )
+
+    def test_stationary_fragment_must_survive_outside_foreground(self):
+        import cv2, tempfile
+        from pathlib import Path
+        import numpy as np
+        from inv.nodes.consolidate import verify_visible_strip
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            image = np.random.default_rng(42).integers(
+                0, 256, (380, 380, 3), dtype=np.uint8
+            )
+            box = [0, 0, 380, 380]
+            prev = root / "old.jpg"
+            cv2.imwrite(str(prev), image)
+            old = dict(
+                track(box),
+                views=[dict(crop=str(prev), box=box)],
+                label="jar",
+                category="unknown",
+                id="old",
+                sig=[1.0],
+            )
+            frames = [
+                dict(width=380, height=380, path=str(root / f"{i}.jpg"), group=1)
+                for i in range(2)
+            ]
+            for f in frames:
+                cv2.imwrite(f["path"], image)
+            blocked = [[180, 0, 380, 380]]
+            self.assertTrue(verify_visible_strip(old, blocked, frames))
+            self.assertIsNone(verify_visible_strip(old, [box], frames))
+            image[:, :180] = 0
+            cv2.imwrite(frames[1]["path"], image)
+            self.assertIsNone(verify_visible_strip(old, blocked, frames))

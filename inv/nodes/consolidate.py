@@ -1,6 +1,8 @@
 """Merge nested views of one product and check partial sightings across stable groups."""
 
 from inv.nodes.track import iou
+import cv2
+import numpy as np
 
 
 def coverage(inner, outer):
@@ -19,7 +21,7 @@ def quality(item):
     return (
         item["count"] >= 2,
         bool(e.get("barcode")),
-        e.get("gap", 0),
+        round(e.get("gap", 0), 1),
         item["count"],
         -(r - l) * (b - t),
     )
@@ -40,11 +42,49 @@ def unique(items):
     return kept
 
 
+def aligned_features(prior, current, hidden=()):
+    """Check for unchanged packaging texture in the same image coordinates."""
+    if not prior.get("views") or not current.get("views"):
+        return 0
+    v, w = prior["views"][0], current["views"][0]
+    if coverage(w["box"], v["box"]) < 0.72 or coverage(v["box"], w["box"]) < 0.15:
+        return 0
+    sift = cv2.SIFT_create()
+
+    def extract(view):
+        img = cv2.imread(view["crop"], 0)
+        if img is None:
+            return None, None
+        k, d = sift.detectAndCompute(img, None)
+        if d is None or len(k) < 2:
+            return None, None
+        return np.array([p.pt for p in k]) + view["box"][:2], d
+
+    a, da = extract(v)
+    b, db = extract(w)
+    if da is None or db is None:
+        return 0
+    l, t, r, z = v["box"]
+    scale = max(r - l, z - t)
+    cells = set()
+    for m, n in cv2.BFMatcher().knnMatch(da, db, k=2):
+        x = a[m.queryIdx]
+        if any(l <= x[0] <= r and t <= x[1] <= b for (l, t, r, b) in hidden):
+            continue
+        if (
+            m.distance < 0.72 * n.distance
+            and np.linalg.norm(x - b[m.trainIdx]) < 0.025 * scale
+        ):
+            cells.add(tuple((x // max(6, 0.01 * scale)).astype(int)))
+    return len(cells)
+
+
 def run(d, c):
     out = []
     previous = []
     for group in sorted({x["group"] for x in d["items"]}):
         items = unique([x for x in d["items"] if x["group"] == group])
+        direct = [x for x in items if x["sku"] and x["count"] >= 2]
         confirmed = {x["sku"] for x in items if x["sku"]}
         for idx, x in enumerate(items):
             e = x.get("evidence", {})
@@ -54,7 +94,7 @@ def run(d, c):
             # product now overlaps it. Never restore an absent detection.
             if not any(
                 y["sku"] and y["count"] >= 2 and coverage(x["box"], y["box"]) > 0.15
-                for y in items
+                for y in direct
             ):
                 continue
             codes = {
@@ -71,15 +111,106 @@ def run(d, c):
                 and y["confidence"] == "high"
                 and iou(x["box"], y["box"]) > 0.65
             ]
+            method = "candidate"
+            if not hits and c.get("stationary_features", True):
+                hits = [
+                    y
+                    for y in previous
+                    if y["group"] == group - 1
+                    and y.get("sku")
+                    and y["sku"] not in confirmed
+                    and y["count"] >= 2
+                    and (
+                        y["confidence"] == "high"
+                        or y.get("evidence", {}).get("corroboration") == "geometry"
+                        or any(
+                            m.get("size_match") and m["code"] == y["sku"]
+                            for m in y.get("evidence", {}).get("candidates", [])
+                        )
+                    )
+                    and aligned_features(y, x) >= 10
+                ]
+                method = "geometry"
             if len(hits) == 1:
                 x = dict(
                     x,
                     sku=hits[0]["sku"],
                     confidence="medium",
-                    evidence=dict(e, corroborated_by_group=group - 1),
+                    evidence=dict(
+                        e, corroborated_by_group=group - 1, corroboration=method
+                    ),
                 )
                 confirmed.add(x["sku"])
                 items[idx] = x
+        if c.get("stationary_features", True):
+            for old in d.get("inventory", []):
+                if (
+                    old.get("state") != "present"
+                    or not old.get("sku")
+                    or old["sku"] in confirmed
+                    or not old.get("views")
+                ):
+                    continue
+                # Test only blocked locations. Two current frames must provide
+                # independent spatial evidence outside the foreground boxes.
+                blockers = [
+                    y["box"] for y in direct if coverage(old["box"], y["box"]) > 0.25
+                ]
+                if not blockers or any(iou(old["box"], y["box"]) > 0.65 for y in items):
+                    continue
+                group_views = [v for v in d.get("views", []) if v["group"] == group]
+                if len(group_views) < 2:
+                    continue
+                retained = verify_visible_strip(
+                    old, blockers, [group_views[0], group_views[-1]]
+                )
+                if retained:
+                    items.append(retained)
+                    confirmed.add(old["sku"])
         out.extend(items)
         previous = items
     return dict(items=out)
+
+
+def verify_visible_strip(old, blockers, frames):
+    from pathlib import Path
+    from uuid import uuid4
+
+    views = []
+    l, t, r, b = old["box"]
+    for frame in frames:
+        if not 0 <= l < r <= frame["width"] or not 0 <= t < b <= frame["height"]:
+            return
+        img = cv2.imread(frame["path"])
+        if img is None:
+            return
+        crop = img[t:b, l:r]
+        dest = Path(frame["path"]).with_name(uuid4().hex + ".jpg")
+        if not cv2.imwrite(str(dest), crop):
+            raise IOError(dest)
+        view = dict(
+            frame,
+            crop=str(dest),
+            box=old["box"],
+            label=old["label"],
+            detail=float(cv2.Laplacian(crop, cv2.CV_32F).var()),
+            score=0.0,
+            fill=1.0,
+        )
+        support = aligned_features(old, dict(views=[view]), blockers)
+        if support < 10:
+            return
+        view["matched_cells"] = support
+        views.append(view)
+    return dict(
+        group=frames[-1]["group"],
+        label=old["label"],
+        box=old["box"],
+        count=len(views),
+        views=views,
+        sku=old["sku"],
+        category=old["category"],
+        confidence="medium",
+        sig=old["sig"],
+        evidence=dict(corroboration="visible_strip", previous_id=old["id"]),
+    )
