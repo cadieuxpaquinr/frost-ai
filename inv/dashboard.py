@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import fcntl
+import base64
 from bisect import insort
 import json
 import os
@@ -463,7 +464,23 @@ class Updates:
         self.previous = {}
         self.run = None
 
-    def encode(self, status):
+    def thumbnails(self, stages, read):
+        # Carry small JPEGs in the same packet as their slot assignment. Limit
+        # retained IDs and fall back to the image route for large inputs.
+        images = {}
+        for row in stages.values():
+            for key in [*(s.get("image") for s in row["slots"] if s), *row["queue"]]:
+                if not key or key in self.sent:
+                    continue
+                self.sent[key] = True
+                if len(self.sent) > 256:
+                    self.sent.pop(next(iter(self.sent)))
+                raw = read(key)
+                if raw and len(raw) <= 16384:
+                    images[key] = base64.b64encode(raw).decode("ascii")
+        return images
+
+    def encode(self, status, read=None):
         run = status.get("run")
         reset = not self.previous or self.run != run
         self.run = run
@@ -479,6 +496,12 @@ class Updates:
             for key, value in fields.items()
             if reset or self.previous.get(key) != value
         ]
+        if reset:
+            self.sent = {}
+        if read and any(field.startswith('"stage.') for field in changes):
+            images = self.thumbnails(status["stages"], read)
+            if images:
+                changes.append('"images":' + json.dumps(images))
         if reset:
             changes.append('"reset":true')
         self.previous = fields

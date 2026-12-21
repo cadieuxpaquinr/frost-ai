@@ -92,19 +92,40 @@ class DashboardTests(unittest.TestCase):
 
     def test_update_stream_resets_and_mutating_slots(self):
         from inv.dashboard import Updates
+
         stream = Updates()
         row = {"slots": [{"busy": True}]}
-        data = dict(run="a", stages={"hands":row}, elapsed=0)
+        data = dict(run="a", stages={"hands": row}, elapsed=0)
+
         def read():
             return json.loads(stream.encode(data).removeprefix(b"data: "))
+
         self.assertTrue(read()["reset"])
         self.assertIsNone(stream.encode(data))
         row["slots"][0]["busy"] = False
-        self.assertEqual(read(), {"stage.hands":row})
+        self.assertEqual(read(), {"stage.hands": row})
         data.update(elapsed=2)
-        self.assertEqual(read(), {"elapsed":2})
+        self.assertEqual(read(), {"elapsed": 2})
         data.update(run="b")
         self.assertTrue(read()["reset"])
+
+    def test_slot_thumbnail_sent_once_across_queue_and_slots(self):
+        from inv.dashboard import Updates
+
+        stream = Updates()
+        stage = dict(slots=[None], queue=["thumbnail"])
+        data = dict(run="a", stages={"probe": stage})
+
+        def read():
+            return json.loads(
+                stream.encode(data, lambda key: b"abc").removeprefix(b"data: ")
+            )
+
+        self.assertEqual(read()["images"], {"thumbnail": "YWJj"})
+        stage.update(slots=[dict(image="thumbnail")], queue=[])
+        self.assertNotIn("images", read())
+        data["run"] = "b"
+        self.assertIn("images", read())
 
     def test_queue_slots_and_rates(self):
         with tempfile.TemporaryDirectory() as d:

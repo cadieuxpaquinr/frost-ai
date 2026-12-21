@@ -1,7 +1,8 @@
 const $ = s => document.querySelector(s);
 const labels = {ocr:"OCR",arms:"Arms",pose:"Pose",probe:"Blur & light",hands:"Hands", detect:"Grounding DINO", barcode:"ZXing",visual:"Marqo L",ocr_cpu:"OCR · CPU",crop:"OCR crops",ocr_det:"Text detection",ocr_rec:"Text recognition"};
 let state, currentImage, revision, starting=false, uploading=false;
-const url = key => "/api/image/"+key;
+const thumbnails=new Map();
+const url=key=>thumbnails.get(key)||"/api/image/"+key;
 
 function message(value) {
   text($("#notice"),value);
@@ -121,10 +122,11 @@ function tiles(parent,jobs,slots) {
   });
 }
 function disabled() {
-  const locked=starting||state?.running;
-  $("#full").disabled=locked;
-  $("#run").disabled=locked||!$("#videos").value;
-  $("#upload").disabled=uploading;
+  const locked=!!(starting||state?.running);
+  if($("#full").disabled!==locked)$("#full").disabled=locked;
+  const noVideo=locked||!$("#videos").value;
+  if($("#run").disabled!==noVideo)$("#run").disabled=noVideo;
+  if($("#upload").disabled!==uploading)$("#upload").disabled=uploading;
 }
 function render(s) {
   const previous=state;
@@ -155,7 +157,7 @@ function render(s) {
   const t=Math.floor(s.elapsed);
   text($("#elapsed"),[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,"0")).join(":"));
   text($("#phase"),s.phase);
-  $("#phase").className=s.running?"running":"";
+  $("#phase").classList.toggle("running",s.running);
   text($("#current"),s.name ? s.index+" / "+s.total+" · "+s.name : "");
   if(s.error) message(s.error);
   if(revision!==s.clips.length) {
@@ -240,7 +242,15 @@ function follow(){
   stream=new EventSource("/api/updates?source="+encodeURIComponent(source));
   stream.onmessage=event=>{
     const patch=JSON.parse(event.data);
-    if(patch.reset)snapshot={stages:{}};
+    if(patch.reset){
+      snapshot={stages:{}};
+      thumbnails.clear();
+    }
+    for(const [key,bytes] of Object.entries(patch.images||{})){
+      thumbnails.set(key,"data:image/jpeg;base64,"+bytes);
+      if(thumbnails.size>256)thumbnails.delete(thumbnails.keys().next().value);
+    }
+    delete patch.images;
     const stages={...snapshot.stages};
     for(const [key,value] of Object.entries(patch)){
       if(key.startsWith("stage."))stages[key.slice(6)]=value;

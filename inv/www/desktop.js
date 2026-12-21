@@ -226,7 +226,7 @@ const desk=(()=>{
   async function update(s,previous){
     data=s;
     if(!enabled())return;
-    nodes(previous);
+    if(!previous||Object.keys(s.stages).some(k=>s.stages[k]!==previous.stages[k]))nodes(previous);
     if(!s.run||busy||trace.done)return;
     if(s.running&&performance.now()-trace.last<300)return;
     trace.last=performance.now();
