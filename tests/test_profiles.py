@@ -145,3 +145,37 @@ class Profiles(unittest.TestCase):
                 self.assertRaises(ValueError),
             ):
                 load("fast")
+
+    def test_spatial_controls(self):
+        from unittest.mock import patch
+
+        env = dict(
+            FROST_SPATIAL_TRACKING="1",
+            FROST_OPTICAL_FLOW="false",
+            FROST_OCCLUSION_TRACKING="0",
+            FROST_REUSE_RECOGNITION="false",
+            FROST_PROBE_HZ="16",
+            FROST_REID_SIMILARITY="0.99",
+            FROST_OCCLUSION_MIN="0.92",
+            FROST_OCCLUSION_ENTRY="0.42",
+            FROST_FLOW_MIN_MOTION="0.09",
+            FROST_CONFIRMATION_SESSIONS="3",
+            FROST_REUSE_DELTA="1",
+        )
+        with patch.dict("os.environ", env):
+            c = load("fast")["settings"]
+            for key, value in env.items():
+                self.assertEqual(
+                    c[key[6:].lower()], False if value == "false" else float(value)
+                )
+        for key, value in (
+            ("OCCLUSION_MIN", ".2"),
+            ("REID_SIMILARITY", "nan"),
+            ("SPATIAL_TRACKING", "maybe"),
+            ("CONFIRMATION_SESSIONS", "1.5"),
+        ):
+            with (
+                patch.dict("os.environ", {"FROST_" + key: value}),
+                self.assertRaises(ValueError),
+            ):
+                load("fast")
