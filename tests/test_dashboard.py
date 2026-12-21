@@ -9,6 +9,26 @@ from inv.dashboard import Dashboard, Timeline
 
 
 class DashboardTests(unittest.TestCase):
+    def test_background_trace_pages_are_bounded_and_generation_scoped(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            dashboard = Dashboard(root)
+            timeline = dashboard.timeline = Timeline(root)
+            generation = str(timeline.generation)
+            trace = timeline.trace
+            trace.spans.extend({"start": i} for i in range(513))
+            trace.pending["job"] = {"queued": 1}
+            self.assertIsNone(dashboard.trace_data(root.name, generation="old"))
+            first = dashboard.trace_data(root.name, generation=generation)
+            self.assertTrue(first["more"])
+            self.assertEqual(first["offset"], 512)
+            last = dashboard.trace_data(root.name, first["offset"], generation=generation)
+            self.assertEqual(first["spans"] + last["spans"], trace.spans)
+            self.assertEqual(last["offset"], 513)
+            trace.pending["job"]["start"] = 2
+            self.assertEqual(last["pending"], [{"queued": 1}])
+            self.assertEqual(len(dashboard.trace_data(root.name)["spans"]), 513)
+
     def test_follow_live_workers(self):
         from inv import monitor, telemetry
 

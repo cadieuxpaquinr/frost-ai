@@ -313,6 +313,7 @@ def handler(
                             args["run"][0],
                             max(0, int(args.get("offset", ["0"])[0])),
                             args.get("image", [None])[0],
+                            args.get("generation", [None])[0],
                         )
                         if data is not None:
                             return self.respond(data)

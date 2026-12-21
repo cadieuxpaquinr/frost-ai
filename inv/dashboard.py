@@ -470,12 +470,16 @@ class Dashboard:
                 running = True
             return self.timeline.status(self.limit, running)
 
-    def trace_data(self, run, offset=0, image=None):
+    def trace_data(self, run, offset=0, image=None, generation=None):
         with self.lock:
             for timeline in (self.timeline, *self.live.values()):
                 if timeline and timeline.folder.name == run:
                     if image:
                         return timeline.trace.inspect(timeline.folder, image)
+                    if generation is not None:
+                        if str(timeline.generation) != generation:
+                            return None
+                        return timeline.trace.page(offset, limit=512)
                     return timeline.trace.page(offset)
 
     def camera(self, status):

@@ -110,11 +110,17 @@ class Trace:
                     job["frames"] = e["frames"]
                 self.spans.append(dict(job, end=when, result=e.get("verdict", event)))
 
-    def page(self, offset):
+    def page(self, offset, limit=None):
+        end = len(self.spans)
+        if limit is not None:
+            end = min(end, offset + limit)
+            if end < len(self.spans):
+                # Only the last page needs the live overlays.
+                return dict(spans=self.spans[offset:end], offset=end, more=True)
         return dict(
             spans=self.spans[offset:],
-            pending=list(self.pending.values()),
-            markers=self.markers,
+            pending=[job.copy() for job in self.pending.values()],
+            markers=self.markers.copy(),
             offset=len(self.spans),
         )
 
