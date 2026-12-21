@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import yaml
 from inv.runtime import Runtime
+from inv.profiles import load
 
 
 def main():
@@ -15,7 +16,7 @@ def main():
     Path("state").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir="state") as folder:
         root = Path(folder).resolve()
-        cfg = yaml.safe_load(Path("inventory.yaml").read_text())
+        cfg = load("general")
         cfg.update(state=str(root), storage="smoke")
         cfg["settings"].update(
             device=device,
