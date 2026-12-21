@@ -3,9 +3,9 @@ const labels = {ocr:"OCR",arms:"Arms",pose:"Pose",probe:"Blur & light",hands:"Ha
 let state, currentImage, revision, starting=false, uploading=false;
 const url = key => "/api/image/"+key;
 
-function message(text) {
-  $("#notice").textContent=text;
-  $("#notice").hidden=!text;
+function message(value) {
+  text($("#notice"),value);
+  $("#notice").hidden=!value;
 }
 async function api(path,options) {
   const response=await fetch("/api/"+path,options);
@@ -67,7 +67,7 @@ function preview(p) {
       ctx.fillText(n,x+unit/2,y+unit/2);
     }
     desk.view(p,markers);
-    $("#caption").textContent=p.name+" · "+(p.final?"Final":"Preview");
+    text($("#caption"),p.name+" · "+(p.final?"Final":"Preview"));
     canvas.hidden=false;
     $("#frame span").hidden=true;
     $("#frame").disabled=false;
@@ -80,31 +80,45 @@ function choosePreview() {
   preview(state.clips.find(c=>c.image===key)||state.preview);
 }
 $("#history").onchange=choosePreview;
+function text(node,value){
+  const next=String(value);
+  if(node.textContent!==next)node.textContent=next;
+}
 function tiles(parent,jobs,slots) {
-  const signature=JSON.stringify(jobs);
-  if(parent.dataset.signature===signature) return;
-  parent.dataset.signature=signature;
-  parent.replaceChildren(...jobs.map((j,i)=>{
-    const btn=document.createElement("button");
-    const key=slots?j?.image:j;
+  const empty=!slots&&!jobs.length;
+  if(empty){
+    if(parent.childElementCount||!parent.textContent)text(parent,"–");
+    return;
+  }
+  if(!parent.childElementCount)parent.textContent="";
+  while(parent.childElementCount>jobs.length)parent.lastElementChild.remove();
+  jobs.forEach((job,i)=>{
+    const key=slots?job?.image:job;
     const name=(slots?"Slot ":"Queued ")+(i+1);
-    btn.className=slots?(j?.busy?"busy":"last"):"";
-    btn.title=name+(slots?(j?.busy?" · Active":" · Idle"):"");
-    btn.setAttribute("aria-label",btn.title);
-    if (key) {
-      const img=new Image();
-      img.src=url(key);
-      img.alt="";
-      btn.onclick=()=>zoom(img.src);
-      const pos=document.createElement("span");
-      pos.textContent=i+1;
-      btn.append(img,pos);
-    } else {
-      btn.textContent=i+1;
-      btn.disabled=true;
+    let btn=parent.children[i];
+    if(!btn){
+      btn=document.createElement("button");
+      btn.type="button";
+      btn.innerHTML='<img alt="" hidden><span></span>';
+      btn.lastChild.textContent=i+1;
+      btn.onclick=()=>zoom(btn.firstChild.src);
+      parent.append(btn);
     }
-    return btn;
-  }));
+    const active=!!job?.busy;
+    if(btn.active!==active){
+      btn.active=active;
+      btn.className=slots?(active?"busy":"last"):"";
+      btn.title=name+(slots?(active?" · Active":" · Idle"):"");
+      btn.setAttribute("aria-label",btn.title);
+    }
+    if(btn.imageKey===key && btn.initialized)return;
+    btn.initialized=true;
+    btn.imageKey=key;
+    const img=btn.firstChild;
+    btn.disabled=img.hidden=!key;
+    if(key) img.src=url(key);
+    else img.removeAttribute("src");
+  });
 }
 function disabled() {
   const locked=starting||state?.running;
@@ -113,6 +127,7 @@ function disabled() {
   $("#upload").disabled=uploading;
 }
 function render(s) {
+  const previous=state;
   if (s.run!==state?.run) {
     desk.reset();
     $("#stages").replaceChildren();
@@ -121,7 +136,7 @@ function render(s) {
     $("canvas").hidden=true;
     $("#frame span").hidden=false;
     $("#labels").replaceChildren();
-    $("#caption").textContent="Waiting for a frame";
+    text($("#caption"),"Waiting for a frame");
     $("#history").selectedIndex=0;
     revision=null;
   }
@@ -136,12 +151,12 @@ function render(s) {
   }
   state=s;
   disabled();
-  $("#post").textContent=(s.post_close||0).toFixed(2)+"s";
+  text($("#post"),(s.post_close||0).toFixed(2)+"s");
   const t=Math.floor(s.elapsed);
-  $("#elapsed").textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,"0")).join(":");
-  $("#phase").textContent=s.phase;
+  text($("#elapsed"),[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,"0")).join(":"));
+  text($("#phase"),s.phase);
   $("#phase").className=s.running?"running":"";
-  $("#current").textContent=s.name ? s.index+" / "+s.total+" · "+s.name : "";
+  text($("#current"),s.name ? s.index+" / "+s.total+" · "+s.name : "");
   if(s.error) message(s.error);
   if(revision!==s.clips.length) {
     const pick=$("#history").value;
@@ -150,12 +165,13 @@ function render(s) {
     revision=s.clips.length;
   }
   choosePreview();
-  lookupGraph(s);
-  desk.update(s);
+  if(previous?.lookups!==s.lookups||previous?.phase!==s.phase)lookupGraph(s);
+  desk.update(s,previous);
   for(const el of [...$("#stages").children]) {
     if (!(el.id.slice(6) in s.stages)) el.remove();
   }
   for(const [key,stage] of Object.entries(s.stages)) {
+    if(stage===previous?.stages[key])continue;
     let row=$("#stage-"+key);
     if (!row) {
       row=$("#stage").content.firstElementChild.cloneNode(true);
@@ -164,21 +180,21 @@ function render(s) {
       $("#stages").append(row);
     }
     const find=q=>row.querySelector(q);
-    find(".rates strong").textContent=stage.actual;
-    find(".rates b").textContent=stage.mean.toFixed(2);
-    find(".rates output").textContent=stage.p95_ms==null?"–":stage.p95_ms+" ms";
+    text(find(".rates strong"),stage.actual);
+    text(find(".rates b"),stage.mean.toFixed(2));
+    text(find(".rates output"),stage.p95_ms==null?"–":stage.p95_ms+" ms");
     if (key==="probe") {
       const slot=stage.slots[0];
       const verdict=slot?.busy ? "Checking" : ({pass:"Passed",blur:"Blur",light:"Exposure"})[slot?.verdict] || "Waiting";
-      find(".slotsLabel").textContent=stage.count+" checked · "+verdict;
-      find(".queueLabel").textContent="Rejected";
+      text(find(".slotsLabel"),stage.count+" checked · "+verdict);
+      text(find(".queueLabel"),"Rejected");
       const counts=stage.verdicts || {};
-      find(".queue").textContent=(counts.blur||0)+" blur · "+(counts.light||0)+" light";
+      text(find(".queue"),(counts.blur||0)+" blur · "+(counts.light||0)+" light");
       tiles(find(".slots"),stage.slots,true);
       continue;
     }
-    find(".slotsLabel").textContent="Slots "+stage.slots.filter(x=>x?.busy).length+"/"+stage.slots.length+" · "+stage.count+" done";
-    find(".queueLabel").textContent="Queued "+stage.waiting;
+    text(find(".slotsLabel"),"Slots "+stage.slots.filter(x=>x?.busy).length+"/"+stage.slots.length+" · "+stage.count+" done");
+    text(find(".queueLabel"),"Queued "+stage.waiting);
     tiles(find(".slots"),stage.slots,true);
     tiles(find(".queue"),stage.queue,false);
   }
@@ -195,7 +211,7 @@ async function start(video) {
     await api("run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video})});
     $("#history").selectedIndex=0;
     $("#source").value="auto";
-    render(await api("status"));
+    follow();
   } catch(e) {message(e.message);}
   finally {starting=false;disabled();}
 }
@@ -213,14 +229,38 @@ $("#file").onchange=async e=>{
   } catch(e) {message(e.message);}
   finally {e.target.value="";uploading=false;disabled();}
 };
-async function poll() {
-  try {
-    if (!document.hidden && !starting) render(await api("status?source="+encodeURIComponent($("#source").value)));
-  } catch {$("#phase").textContent="Disconnected";}
-  setTimeout(poll,state?.running?300:1200);
+let stream,frameRequest;
+function follow(){
+  stream?.close();
+  cancelAnimationFrame(frameRequest);
+  frameRequest=null;
+  if(document.hidden)return;
+  const source=$("#source").value||"auto";
+  let snapshot;
+  stream=new EventSource("/api/updates?source="+encodeURIComponent(source));
+  stream.onmessage=event=>{
+    const patch=JSON.parse(event.data);
+    if(patch.reset)snapshot={stages:{}};
+    const stages={...snapshot.stages};
+    for(const [key,value] of Object.entries(patch)){
+      if(key.startsWith("stage."))stages[key.slice(6)]=value;
+      else snapshot[key]=value;
+    }
+    snapshot.stages=stages;
+    // Coalesce a backlog into a single paint when the browser catches up.
+    if(!frameRequest)frameRequest=requestAnimationFrame(()=>{
+      frameRequest=null;
+      render({...snapshot});
+    });
+  };
+  stream.onerror=()=>text($("#phase"),"Reconnecting…");
 }
+$("#source").onchange=follow;
+document.addEventListener("visibilitychange",follow);
+window.addEventListener("pagehide",()=>stream?.close());
+window.addEventListener("pageshow",e=>{if(e.persisted)follow();});
 videos().catch(e=>message(e.message));
-poll();
+follow();
 
 let plotSignature;
 function lookupGraph(s) {
@@ -229,12 +269,12 @@ function lookupGraph(s) {
   if (plotSignature === signature) return;
   plotSignature = signature;
   const plot = $("#plot");
-  $("#plotEnd").textContent = s.running ? "Now" : "End";
+  text($("#plotEnd"),s.running ? "Now" : "End");
   if (!data) {
     plot.textContent = s.running || !s.run ? "Waiting for lookups" : "No lookup data for this run";
     $(".lookups").querySelectorAll("output, b").forEach(el => el.textContent = "–");
-    $("#scale").textContent = "";
-    $("#interval").textContent = "Per run";
+    text($("#scale"),"");
+    text($("#interval"),"Per run");
     return;
   }
   const {totals, bins, width} = data;
@@ -242,22 +282,25 @@ function lookupGraph(s) {
     $("#" + kind + "Count").textContent = stats.count;
     if (kind !== "vector") $("#" + kind + "Hits").textContent = stats.hits;
   }
-  $("#inventoryTotal").textContent = totals.barcode.count + totals.candidate.count;
-  $("#catalogTotal").textContent = totals.catalog.count + totals.vector.count;
+  text($("#inventoryTotal"),totals.barcode.count + totals.candidate.count);
+  text($("#catalogTotal"),totals.catalog.count + totals.vector.count);
   const peak = Math.max(...bins.map(([a,b]) => a+b));
-  $("#scale").textContent = "Peak " + peak;
-  $("#interval").textContent = width + "s bars";
-  plot.replaceChildren(...bins.map(([inventory,catalog], i) => {
-    const bar = document.createElement("div");
-    bar.title = "From " + i*width + "s · Inventory " + inventory + " · Catalog " + catalog;
-    for (const value of [inventory,catalog]) {
-      const part = document.createElement("span");
-      part.style.height = (100 * value / (peak || 1)) + "%";
-      bar.append(part);
+  text($("#scale"),"Peak " + peak);
+  text($("#interval"),width + "s bars");
+  if(!peak){text(plot,"No lookups yet");return;}
+  if(!plot.childElementCount)plot.textContent="";
+  while(plot.childElementCount>bins.length)plot.lastElementChild.remove();
+  bins.forEach(([inventory,catalog],i)=>{
+    let bar=plot.children[i];
+    if(!bar){
+      bar=document.createElement("div");
+      bar.innerHTML="<span></span><span></span>";
+      plot.append(bar);
     }
-    return bar;
-  }));
-  if (!peak) plot.textContent = "No lookups yet";
+    bar.title = "From " + i*width + "s · Inventory " + inventory + " · Catalog " + catalog;
+    bar.children[0].style.height=(100*inventory/peak)+"%";
+    bar.children[1].style.height=(100*catalog/peak)+"%";
+  });
 }
 
 let server, pendingBoot, editing=false;
@@ -275,7 +318,7 @@ async function refreshServer(){
     profile.disabled=editing||!!data.restarting;
     for(const id of ["frost","triton"]){
       const el=$("#"+id),busy=data.restarting===id;
-      el.querySelector("small").textContent=busy?"Restarting":data[id];
+      text(el.querySelector("small"),busy?"Restarting":data[id]);
       el.classList.toggle("online",!busy && ["Ready","Online"].includes(data[id]));
       el.disabled=!!data.restarting||state?.running||uploading;
     }
@@ -284,8 +327,8 @@ async function refreshServer(){
     else if(server?.restarting==="triton"&&!data.restarting) message("Triton is ready.");
     server=data;
   }catch{
-    $("#frost small").textContent=pendingBoot?"Restarting":"Offline";
-    $("#triton small").textContent="Unknown";
+    text($("#frost small"),pendingBoot?"Restarting":"Offline");
+    text($("#triton small"),"Unknown");
     document.querySelectorAll(".service").forEach(b=>b.classList.remove("online"));
   }
 }

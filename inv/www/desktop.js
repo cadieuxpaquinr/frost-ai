@@ -108,7 +108,7 @@ const desk=(()=>{
     focus=focus===key?null:key;
     showPanel(false);nodes();draw();
   }
-  function nodes(){
+  function nodes(previous){
     const stages=data.stages,keys=Object.keys(stages);
     const signature=JSON.stringify([keys,data.concurrent]);
     if(graph.dataset.keys!==signature||!graph.children.length){
@@ -141,8 +141,9 @@ const desk=(()=>{
     }
     for(const b of graph.querySelectorAll("button")){
       const k=b.dataset.key,s=stages[k],n=s.slots.filter(j=>j?.busy).length;
+      if(s===previous?.stages[k])continue;
       b.classList.toggle("busy",n>0);b.classList.toggle("focused",k===focus);
-      b.querySelector("small").textContent=n+"/"+s.slots.length+" · "+s.waiting+" Q";
+      text(b.querySelector("small"),n+"/"+s.slots.length+" · "+s.waiting+" Q");
       b.title=label(k)+" · "+s.count+" done · "+s.failures+" failed · Click to expand slots";
       el("stage-"+k)?.classList.toggle("focused",k===focus);
     }
@@ -156,7 +157,11 @@ const desk=(()=>{
     if(!data||!enabled())return;
     const w=chart.clientWidth,h=chart.clientHeight,dpr=devicePixelRatio;
     if(!w||!h)return;
-    chart.width=w*dpr;chart.height=h*dpr;ctx.scale(dpr,dpr);
+    if(chart.width!==Math.round(w*dpr)||chart.height!==Math.round(h*dpr)){
+      chart.width=Math.round(w*dpr);chart.height=Math.round(h*dpr);
+    }
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
     const left=58,{total,start,width}=range(),x=t=>left+(t-start)*(w-left-4)/width;
     const rows=[];
     for(const [key,s] of Object.entries(data.stages)){
@@ -218,11 +223,13 @@ const desk=(()=>{
   el("fit").onclick=()=>scale(0);
   chart.onwheel=e=>{e.preventDefault();scale(e.deltaY<0?2:.5,Math.max(0,(e.offsetX-58)/(chart.clientWidth-58)));};
   new ResizeObserver(draw).observe(chart);
-  async function update(s){
+  async function update(s,previous){
     data=s;
     if(!enabled())return;
-    nodes();
-    if(!s.run||busy||trace.done){draw();return;}
+    nodes(previous);
+    if(!s.run||busy||trace.done)return;
+    if(s.running&&performance.now()-trace.last<300)return;
+    trace.last=performance.now();
     const current=trace;
     busy=true;
     try{
@@ -233,7 +240,7 @@ const desk=(()=>{
       if(s.run.startsWith("session-")&&s.phase==="Draining")trace.markers.push({kind:"phase",at:(s.elapsed-s.post_close)*1000});
       draw();
     }catch{el("timeReadout").textContent="Trace unavailable";}
-    finally{busy=false;}
+    finally{busy=false;if(s!==data&&!data.running&&!trace.done)update(data);}
   }
   reset();
   return {reset,enabled,hit,view,select,update};
