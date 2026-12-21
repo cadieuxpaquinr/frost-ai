@@ -113,3 +113,16 @@ class Spatial(unittest.TestCase):
         weak["count"] = 1
         result = scene([product("old"), weak])
         self.assertFalse(any(x["state"] == "present" for x in result))
+
+    def test_three_layers_and_reopening(self):
+        def front(group=0):
+            return product("front", group, (0, 0, 90, 90))
+
+        first = scene(
+            [product("rear"), product("middle", 1, (10, 10, 60, 70)), front(2)]
+        )
+        for inv in (first, scene([front()], first, "two")):
+            self.assertEqual(
+                {x["sku"]: x["z"] for x in inv}, {"rear": 0, "middle": 1, "front": 2}
+            )
+            self.assertTrue(all(x["state"] == "present" for x in inv))

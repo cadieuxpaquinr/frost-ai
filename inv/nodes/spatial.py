@@ -43,6 +43,11 @@ def affinity(x, y, c):
     ):
         return -1
     if x.get("sku") and not y.get("sku"):
+        if any(
+            m["code"] == x["sku"] and m.get("conflict")
+            for m in y.get("evidence", {}).get("candidates", [])
+        ):
+            return -1
         if appearance < c.get("reid_similarity", 0.94) or overlap < 0.6:
             return -1
     elif overlap < 0.45 or x["label"] != y["label"]:
@@ -153,6 +158,7 @@ def run(d, c):
                         continue
                 hidden[key] = dict(
                     x,
+                    layers=list(x.get("occluded_by", [])),
                     occluded_by=blockers,
                     visibility="occluded",
                     visible_fraction=1 - fraction,
@@ -171,6 +177,9 @@ def run(d, c):
                 if fraction < c.get("occlusion_entry", 0.3):
                     del hidden[key]
                     continue
+                # Keep historical depth edges only while both ends remain
+                # independently covered by currently visible foreground units.
+                x["layers"] = list(dict.fromkeys(x["layers"] + x["occluded_by"]))
                 x.update(occluded_by=blockers, visible_fraction=1 - fraction)
             for key, y in visible.items():
                 old = previous.get(key)
@@ -199,5 +208,13 @@ def run(d, c):
         if 1 - x["visible_fraction"] >= c.get("occlusion_min", 0.8):
             x["evidence"] = dict(x.get("evidence", {}), corroboration="occlusion")
             after.append(x)
+    retained = {x["object_id"] for x in after if x["visibility"] == "occluded"}
+    for x in after:
+        if x["object_id"] in retained:
+            x["occluded_by"].extend(
+                k
+                for k in x.pop("layers", [])
+                if k in retained and k not in x["occluded_by"]
+            )
     depths(after)
     return dict(items=d["items"], after=after)
