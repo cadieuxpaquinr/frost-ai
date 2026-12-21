@@ -48,9 +48,21 @@ def run(d, c):
             return "unknown_present"
         return "pending_addition"
 
+    reserved = {y.get("object_id") for y in after}
+
+    def match(x, y):
+        if x["id"] in reserved:
+            return 10 if x["id"] == y.get("object_id") else -1
+        if y.get("visibility") == "occluded" or y.get("object_id") in existing:
+            return -1
+        if x.get("visibility") == "occluded" and y.get("object_id"):
+            return -1
+        return affinity(x, y)
+
+    existing = {x["id"] for x in inv}
     pairs = sorted(
         (
-            (affinity(x, y), i, j)
+            (match(x, y), i, j)
             for i, x in enumerate(inv)
             if x["state"] != "removed"
             for j, y in enumerate(after)
@@ -69,6 +81,8 @@ def run(d, c):
         moved = iou(x["box"], y["box"]) < 0.3
         old = x.get("sku")
         x.update({k: v for k, v in y.items() if k != "id"})
+        if "object_id" in x:
+            x["object_id"] = x["id"]
         if old and not x["sku"]:
             x["sku"] = old
             x["confidence"] = "medium"
@@ -81,6 +95,13 @@ def run(d, c):
             changes.append(dict(id=x["id"], event="move", sku=x["sku"]))
     for i, x in enumerate(inv):
         if i in seen or x["state"] == "removed":
+            continue
+        exposed = x.get("visibility") == "occluded"
+        if "visibility" in x:
+            x.update(visibility="unobserved", occluded_by=[], visible_fraction=0.0)
+        if exposed and x["state"] == "present":
+            x["misses"] = 0
+            change(x, "recently_removed")
             continue
         # A different confirmed SKU can be revealed behind a removed unit.
         # Unresolved overlaps still protect against a spurious removal.
@@ -118,11 +139,12 @@ def run(d, c):
             continue
         x = dict(
             y,
-            id=uuid.uuid5(uuid.NAMESPACE_URL, d.get("session", "") + ":" + str(j)).hex,
+            id=y.get("object_id")
+            or uuid.uuid5(uuid.NAMESPACE_URL, d.get("session", "") + ":" + str(j)).hex,
             misses=0,
         )
         state = admit(y)
-        if any(
+        if x.get("visibility") != "occluded" and any(
             iou(x["box"], z["box"]) > 0.5
             and z["state"] in ("present", "unknown_present")
             for z in inv

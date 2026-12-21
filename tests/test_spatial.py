@@ -1,0 +1,102 @@
+import unittest
+from inv.nodes.spatial import run
+from inv.nodes.reconcile import run as reconcile
+
+
+def product(code, group=0, box=(20, 20, 50, 60), **kw):
+    return dict(
+        sku=code,
+        group=group,
+        box=list(box),
+        label="jar",
+        category="unknown",
+        sig=[5],
+        confidence="high",
+        count=2,
+        **kw,
+    )
+
+
+def scene(items, inventory=(), session="one", config=None):
+    views = [
+        dict(group=g, width=100, height=100)
+        for g in range(max([x["group"] for x in items] or [0]) + 1)
+    ]
+    d = dict(
+        camera="front",
+        session=session,
+        items=items,
+        inventory=list(inventory),
+        views=views,
+        events=[],
+    )
+    after = run(d, config or {})["after"]
+    return reconcile(
+        dict(
+            d,
+            before=list(inventory),
+            after=after,
+            clear=True,
+            events=[dict(kind="motion")],
+        ),
+        {},
+    )["inventory"]
+
+
+class Spatial(unittest.TestCase):
+    def test_hide_reopen_and_reveal(self):
+        def foreground(g=0):
+            return product("front", g, (10, 10, 60, 70))
+
+        inv = scene([product("rear"), foreground(1)])
+        back = next(x for x in inv if x["sku"] == "rear")
+        self.assertEqual(back["visibility"], "occluded")
+        self.assertEqual(back["bbox"], [0.2, 0.2, 0.5, 0.6])
+        self.assertEqual(back["occluded_by"], [inv[0]["id"]])
+        self.assertEqual(inv[0]["z"], 1)
+        again = scene([foreground()], inv, "two")
+        self.assertEqual(again[1]["last_seen_session"], "one")
+        self.assertEqual(again[1]["state"], "present")
+        revealed = scene([product("rear")], again, "three")
+        self.assertEqual(revealed[1]["id"], back["id"])
+        self.assertEqual(revealed[1]["visibility"], "visible")
+        self.assertEqual(revealed[0]["state"], "recently_removed")
+        missing = scene([], again, "three")
+        self.assertEqual(missing[1]["state"], "recently_removed")
+
+    def test_disappearance_without_arrival_does_not_create_hidden_stock(self):
+        def front(g):
+            return product("front", g, (10, 10, 60, 70))
+
+        for prior in (product("rear"), product("rear", motion=[dict(dx=-0.8, dy=0)])):
+            items = [prior, front(1)]
+            if not prior.get("motion"):
+                items.append(front(0))
+            self.assertEqual([x["sku"] for x in scene(items)], ["front"])
+        self.assertEqual(
+            len(
+                scene(
+                    [product("rear"), front(1)], config=dict(occlusion_tracking=False)
+                )
+            ),
+            1,
+        )
+
+    def test_duplicate_units_follow_appearance(self):
+        first = scene(
+            [
+                product("a", appearance=[1, 0]),
+                product("a", box=(60, 10, 90, 50), appearance=[0, 1]),
+            ]
+        )
+        self.assertNotEqual(first[0]["id"], first[1]["id"])
+        second = scene(
+            [
+                product("a", box=(62, 10, 92, 50), appearance=[0, 1]),
+                product("a", appearance=[1, 0]),
+            ],
+            first,
+            "two",
+        )
+        self.assertEqual([x["id"] for x in first], [x["id"] for x in second])
+        self.assertEqual(second[1]["box"][0], 62)

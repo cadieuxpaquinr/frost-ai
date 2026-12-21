@@ -67,6 +67,14 @@ def analyze(cfg, root, job, files, final, runtime=None):
             views=views,
             inventory=baseline["inventory"],
         )["items"]
+        if settings.get("spatial_tracking") and settings.get("optical_flow", True):
+            items = r.call(
+                "motion",
+                items=items,
+                frames=sampled.get("timeline") or frames,
+                views=views,
+                events=events,
+            )["items"]
         last = views[-1]["group"] if views else -1
         before = [x for x in items if x["group"] == 0]
         after = [x for x in items if x["group"] == last]
@@ -91,6 +99,17 @@ def analyze(cfg, root, job, files, final, runtime=None):
                 shutil.copyfile(src, dest)
                 v["crop"] = str(dest)
                 v.pop("path", None)
+        if settings.get("spatial_tracking"):
+            spatial = r.call(
+                "spatial",
+                items=items,
+                inventory=baseline["inventory"],
+                views=views,
+                events=events,
+                camera=cfg["camera"],
+                session=key,
+            )
+            items, after = spatial["items"], spatial["after"]
         result = r.call(
             "reconcile",
             inventory=baseline["inventory"],

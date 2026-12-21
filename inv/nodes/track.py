@@ -5,7 +5,7 @@ def iou(a, b):
     x, y, w, h = a
     l, t, r, z = b
     m = max(0, min(w, r) - max(x, l)) * max(0, min(h, z) - max(y, t))
-    return m / max(1, (w - x) * (h - y) + (r - l) * (z - t) - m)
+    return m / max(1e-12, (w - x) * (h - y) + (r - l) * (z - t) - m)
 
 
 def run(d, c):

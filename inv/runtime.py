@@ -8,6 +8,7 @@ import zmq, jsonschema
 types = {
     "snapshot": "object",
     "root": "string",
+    "camera": "string",
     "session": "string",
     "final": "boolean",
     "folder": "string",
@@ -44,6 +45,7 @@ stages = {
     "visual": ("tracks codes", "matches"),
     "ocr": ("tracks matches", "texts"),
     "fusion": ("tracks matches codes texts", "items"),
+    "spatial": ("items inventory views events camera session", "items after"),
     "motion": ("items frames views events", "items"),
     "consolidate": ("items views inventory", "items"),
     "reconcile": ("inventory before after events clear", "inventory changes"),
