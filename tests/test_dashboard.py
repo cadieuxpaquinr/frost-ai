@@ -90,6 +90,22 @@ class DashboardTests(unittest.TestCase):
         t.apply(dict(event="end", time=44))
         self.assertEqual(t.status(1, False)["post_close"], 4)
 
+    def test_update_stream_resets_and_mutating_slots(self):
+        from inv.dashboard import Updates
+        stream = Updates()
+        row = {"slots": [{"busy": True}]}
+        data = dict(run="a", stages={"hands":row}, elapsed=0)
+        def read():
+            return json.loads(stream.encode(data).removeprefix(b"data: "))
+        self.assertTrue(read()["reset"])
+        self.assertIsNone(stream.encode(data))
+        row["slots"][0]["busy"] = False
+        self.assertEqual(read(), {"stage.hands":row})
+        data.update(elapsed=2)
+        self.assertEqual(read(), {"elapsed":2})
+        data.update(run="b")
+        self.assertTrue(read()["reset"])
+
     def test_queue_slots_and_rates(self):
         with tempfile.TemporaryDirectory() as d:
             t = Timeline(Path(d))

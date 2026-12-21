@@ -454,3 +454,33 @@ class Dashboard:
                         return (folder / (key + ".jpg")).read_bytes()
                     except FileNotFoundError:
                         continue
+
+
+class Updates:
+    """Per-viewer deltas. Snapshot JSON because stages mutate slot dictionaries in place."""
+
+    def __init__(self):
+        self.previous = {}
+        self.run = None
+
+    def encode(self, status):
+        run = status.get("run")
+        reset = not self.previous or self.run != run
+        self.run = run
+        fields = {}
+        for key, value in status.items():
+            if key == "stages":
+                for stage, row in value.items():
+                    fields["stage." + stage] = json.dumps(row, separators=(",", ":"))
+            else:
+                fields[key] = json.dumps(value, separators=(",", ":"))
+        changes = [
+            json.dumps(key) + ":" + value
+            for key, value in fields.items()
+            if reset or self.previous.get(key) != value
+        ]
+        if reset:
+            changes.append('"reset":true')
+        self.previous = fields
+        if changes:
+            return ("data: {" + ",".join(changes) + "}\n\n").encode()

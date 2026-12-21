@@ -1,6 +1,7 @@
 """Independent Linux HTTP listeners for the inventory and development GUIs."""
 
 import json
+import time
 import yaml
 from inv import admin
 import fcntl
@@ -145,6 +146,8 @@ def handler(
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
+        disable_nagle_algorithm = True
+        protocol_version = "HTTP/1.1" if dev else "HTTP/1.0"
 
         def log_message(self, format, *args):
             # BaseHTTPRequestHandler may include raw request lines here.
@@ -191,6 +194,8 @@ def handler(
             self.send_response(status)
             self.send_header("Content-Type", mime + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            if dev and self.close_connection:
+                self.send_header("Connection", "close")
             self.send_header(
                 "Cache-Control",
                 "private, max-age=300, immutable"
@@ -205,6 +210,31 @@ def handler(
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
+
+        def updates(self, source):
+            from inv.dashboard import Updates
+
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            stream = Updates()
+            heartbeat = 0
+            try:
+                while True:
+                    status = dashboard.status(source)
+                    packet = stream.encode(status)
+                    if packet or time.monotonic() >= heartbeat:
+                        self.wfile.write(packet or b": alive\n\n")
+                        heartbeat = time.monotonic() + 5
+                    time.sleep(0.075 if status["running"] else 0.55)
+            except (ConnectionError, TimeoutError):
+                return
 
         def do_GET(self):
             path = self.path.partition("?")[0]
@@ -245,13 +275,16 @@ def handler(
             if dev and dashboard:
                 if path == "/api/benchmarks":
                     from inv.benchmarks import history
+
                     return self.respond(history(dashboard.root))
                 if path == "/api/server":
                     return self.respond(console.status())
-                if path == "/api/status":
+                if path in ("/api/status", "/api/updates"):
                     source = parse_qs(urlsplit(self.path).query).get(
                         "source", ["auto"]
                     )[0]
+                    if path == "/api/updates":
+                        return self.updates(source)
                     return self.respond(dashboard.status(source))
                 if path == "/api/trace":
                     args = parse_qs(urlsplit(self.path).query)
@@ -277,6 +310,8 @@ def handler(
         do_HEAD = do_GET
 
         def do_POST(self):
+            # Validation can reject a body before consuming it.
+            self.close_connection = True
             if console and self.path == "/api/admin":
                 if not admin.allowed(self):
                     return self.respond({"error": "Developer key required"}, status=403)
