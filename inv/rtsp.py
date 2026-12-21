@@ -66,6 +66,16 @@ def file_publisher(source, url, start, duration):
         "-re",
         "-ss",
         str(start),
+        *(
+            [
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "mov,matroska,webm,avi,mp4,m4a,3gp,3g2,mj2",
+            ]
+            if os.getenv("FROST_TRACE_DIR")
+            else []
+        ),
         "-i",
         source,
         *clip,
