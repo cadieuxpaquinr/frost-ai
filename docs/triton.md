@@ -97,3 +97,5 @@ Use a quiet server and representative JPEG frames and product crops with readabl
 ```
 
 Use `--roles visual` to isolate Marqo, for example. Each sweep warms up, then alternates ascending and descending slot counts across rounds. Requests reuse preprocessed tensors. Compare total requests divided by total seconds at each count and check p95 latency. Execution counters include other clients. Verify choices with complete RTSP scenarios because decoding, selection, image preparation and competing models affect the result. Node metrics include monotonic start times and durations, which overlap and cannot be summed for elapsed time.
+
+For an offline summary, run `.venv/bin/python -m tools.tune_triton --summarize state/slots.jsonl`. Pass multiple files to pool comparable sweeps on the same server. The summary reports the fastest tested count and recommends the smallest count within 2.5% of its throughput. If throughput is still rising at the largest count, extend the sweep before deciding.

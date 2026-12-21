@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 from inv.slots import Slots
-from inv.triton import check, infer, settings, connect
+from inv.triton import MODELS, check, infer, settings, connect
 
 
 def tensors(cfg, frames, crops, roles):
@@ -74,16 +74,55 @@ def sweep(cfg, role, inputs, workers, requests, depth):
     )
 
 
+def summarize(rows, tolerance=0.025):
+    """Choose the smallest count close to the highest pooled throughput."""
+    grouped = {}
+    for row in rows:
+        runs = grouped.setdefault(row["role"], {}).setdefault(row["slots"], [])
+        runs.append(row)
+    for role, counts in grouped.items():
+        rates = {
+            n: sum(r["requests"] for r in runs) / sum(r["seconds"] for r in runs)
+            for n, runs in counts.items()
+        }
+        peak = max(sorted(rates), key=rates.get)
+        chosen = min(n for n in rates if rates[n] >= rates[peak] * (1 - tolerance))
+        yield dict(
+            role=role,
+            peak_slots=peak,
+            peak_rps=rates[peak],
+            recommended_slots=chosen,
+            recommended_rps=rates[chosen],
+            rates=rates,
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--frames", required=True, type=Path)
-    parser.add_argument("--crops", required=True, type=Path)
+    parser.add_argument(
+        "--summarize", type=Path, nargs="+", help="Read saved JSONL sweeps offline"
+    )
+    parser.add_argument("--frames", type=Path)
+    parser.add_argument("--crops", type=Path)
     parser.add_argument("--slots", type=int, nargs="+", default=[1, 2, 3, 4, 6, 8])
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument(
-        "--roles", nargs="+", default=["detect", "visual", "ocr_det", "ocr_rec"]
+        "--roles", nargs="+", choices=list(MODELS), default=list(MODELS)
     )
     args = parser.parse_args()
+    if args.summarize:
+
+        def records():
+            for path in args.summarize:
+                with path.open() as f:
+                    yield from map(json.loads, f)
+
+        print(json.dumps(list(summarize(records())), indent=2))
+        return
+    if not args.frames or not args.crops:
+        parser.error("sweeps require --frames and --crops")
+    if min(args.slots) < 1 or args.rounds < 1:
+        parser.error("slot counts and rounds must be positive")
     cfg = settings()
     check(cfg)
     data = tensors(cfg, args.frames, args.crops, args.roles)
