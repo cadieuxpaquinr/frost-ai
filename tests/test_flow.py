@@ -80,3 +80,27 @@ class TestFlow(TestCase):
                 self.r.recognize([dict(group=i) for i in range(5)])
         self.assertIsNone(self.r.flow)
         self.assertEqual(self.r.recognize([]), [])
+
+    def test_prefetch_reused_only_when_confirmed(self):
+        calls = []
+
+        def call(r, node, **data):
+            calls.append(node)
+            if node == "detect":
+                return dict(objects=data["views"])
+            if node == "segment":
+                return dict(segments=data["objects"])
+            if node == "track":
+                return dict(tracks=data["segments"])
+            if node == "fusion":
+                return dict(items=data["tracks"])
+            return dict(codes=[], matches=[], texts=[])
+
+        views = [dict(group=0, path=str(i)) for i in range(2)]
+        cache = {}
+        with patch.object(Runtime, "call", call):
+            self.assertEqual(self.r.recognize([], cache=cache, candidate=views[0]), [])
+            self.assertEqual(calls, ["detect", "segment"])
+            self.assertEqual(len(self.r.recognize(views, cache=cache)), 2)
+            self.assertEqual(calls.count("detect"), 2)
+            self.assertEqual(calls.count("fusion"), 1)

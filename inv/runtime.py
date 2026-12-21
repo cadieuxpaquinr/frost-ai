@@ -135,13 +135,13 @@ class Runtime:
                     p.wait()
             (self.root / (k + self.suffix + ".pid")).unlink(missing_ok=True)
 
-    def recognize(self, views):
+    def recognize(self, views, **options):
         from inv.flow import Flow
 
         if self.flow is None:
             self.flow = Flow(self)
         try:
-            return self.flow.run(views)
+            return self.flow.run(views, **options)
         except BaseException:
             self.flow.close()
             self.flow = None

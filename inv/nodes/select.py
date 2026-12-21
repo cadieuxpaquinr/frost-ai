@@ -56,6 +56,7 @@ def run(d, c):
             views.append(dict(f, group=i))
     return dict(
         views=views,
+        candidate=dict(group[0], group=len(runs)) if len(group) == 1 else None,
         events=events,
         clear=len(group) >= 2 and not group[-1].get("unclear_end"),
     )

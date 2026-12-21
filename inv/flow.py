@@ -75,7 +75,7 @@ class Flow:
         for lane in [*self.detectors, *self.lanes.values()]:
             lane.close()
 
-    def run(self, views):
+    def run(self, views, cache=None, candidate=None):
         context = self.owner.session, self.owner.correlation, self.owner.parent
         for node in ("visual", "fusion"):
             self.lanes[node].runtime.history = self.owner.history
@@ -83,6 +83,16 @@ class Flow:
         ids = count()
         pending = deque()
         items = []
+
+        def crop(view):
+            key = (view["group"], view.get("path"))
+            if cache is not None and key in cache:
+                return cache[key]
+            detected = next(detectors).submit(context, initial={"views": [view]})
+            result = self.lanes["segment"].submit(context, [detected])
+            if cache is not None:
+                cache[key] = result
+            return result
 
         def collect():
             self.owner.parent, result = pending.popleft().result()
@@ -93,14 +103,18 @@ class Flow:
         for _, group in groupby(views, key=lambda v: v["group"]):
             crops = []
             for view in group:
-                detected = next(detectors).submit(context, initial={"views": [view]})
-                crops.append(self.lanes["segment"].submit(context, [detected]))
+                crops.append(crop(view))
             previous = self.lanes["track"].submit(context, crops, ids=ids)
             for k in self.downstream:
                 previous = self.lanes[k].submit(context, [previous], preview=view)
             pending.append(previous)
             if len(pending) >= self.depth + 1:
                 collect()
+        # The first view is fixed before the stable interval ends. Only detect
+        # and crop it here. Recognition still requires independent confirmation.
+        early = crop(candidate) if candidate else None
         while pending:
             collect()
+        if early:
+            early.result()
         return items
