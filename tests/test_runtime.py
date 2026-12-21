@@ -3,6 +3,21 @@ from inv.runtime import Runtime, spec, check
 
 
 class TestRuntime(unittest.TestCase):
+    def test_original_visual_manifest_and_custom_dispatch(self):
+        from inv.flow import parallel
+        from inv.runtime import compatible
+
+        original = spec("visual")
+        original["input"]["properties"].pop("crops")
+        original["input"]["properties"].pop("vectors")
+        original["output"]["properties"].pop("vectors")
+        self.assertTrue(compatible("visual", original))
+        original["input"]["required"].remove("codes")
+        self.assertFalse(compatible("visual", original))
+        cfg = dict(settings=dict(triton={"queue_depth": 1}, parallel_crops=True),
+                   nodes={"visual": {"command": ["custom"]}})
+        self.assertFalse(parallel(cfg))
+
     def test_incompatible(self):
         with tempfile.TemporaryDirectory() as t:
             with self.assertRaises(ValueError):

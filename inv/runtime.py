@@ -67,6 +67,21 @@ def spec(k):
     )
 
 
+def compatible(k, manifest):
+    expected = spec(k)
+    if manifest == expected:
+        return True
+    # The original v1 workers only consume tracks. The supervisor sends
+    # them the original payloads, so their exact manifests remain valid.
+    if k not in ("visual", "barcode", "ocr"):
+        return False
+    expected["input"]["properties"].pop("crops")
+    if k == "visual":
+        expected["input"]["properties"].pop("vectors")
+        expected["output"]["properties"].pop("vectors")
+    return manifest == expected
+
+
 fields = "id session storage camera correlation parent producer model".split()
 envelope = dict(
     type="object",
@@ -111,7 +126,7 @@ class Runtime:
         self.live = {}
         self.context = zmq.Context.instance()
         for k, n in cfg.get("nodes", {}).items():
-            if n.get("contract", spec(k)) != spec(k):
+            if not compatible(k, n.get("contract", spec(k))):
                 raise ValueError("incompatible node " + k)
 
         self.tmp = tempfile.TemporaryDirectory()
@@ -196,7 +211,7 @@ class Runtime:
         handshake = {"op": "describe"}
         if prepare and "command" not in n:
             handshake["prepare"] = {**self.cfg["settings"], **n.get("settings", {})}
-        if self.request(k, handshake) != spec(k):
+        if not compatible(k, self.request(k, handshake)):
             raise ValueError("bad node manifest " + k)
 
     def request(self, k, m):
