@@ -57,4 +57,4 @@ Download weights, build the FP16 gallery and configure a CSI source first. This 
 .venv/bin/python -m tools.validate_jetson --config camera.local.yaml
 ```
 
-For CPU-only model checks use `.venv/bin/python -m tools.model_smoke`. GitHub Actions checks Linux ARM64 on a CPU runner, exercises software GStreamer recording with a test pattern, and resolves the Jetson dependencies. It cannot verify the Jetson driver, Argus, hardware encoding or sustained camera performance.
+For CPU-only model checks use `.venv/bin/python -m tools.model_smoke`. GitHub Actions tests Linux x64 and ARM64 on native CPU runners, exercises GStreamer recording with a test pattern and resolves the CUDA and Jetson dependencies. It cannot verify the Jetson driver, Argus, hardware encoding or sustained camera performance.

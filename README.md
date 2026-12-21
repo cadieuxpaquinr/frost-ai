@@ -62,8 +62,11 @@ Use `./inventory profiles` to list the presets. For packaged goods, try **fast**
 | Profile | When to use it | What it does |
 |---|---|---|
 | [fast](profiles/fast.yaml) | Frequent door cycles | Checks motion and sharpness about 12 times per second, keeps clear views, uses hands and motion, box crops and mobile OCR |
+| [triton](profiles/triton.yaml) | Several pipelines sharing one local RTX GPU | Sends detection, Marqo and OCR to the native Triton server over loopback HTTP |
 | [accuracy](profiles/packaged.yaml) | Compare with the original packaged pipeline | Samples at 4 Hz and uses learned blur scoring, arm and pose models, SAM segmentation and server OCR |
 | [general](inventory.yaml) | Loose foods, leftovers and packages | Uses the original mixed-food configuration. This remains the default. |
+
+If the [local Triton server](docs/triton.md) already has the FROST models, run `./inventory hardware --profile triton` to check them. To use it for every command in your shell, copy [the environment template](triton.env.example) to `frost.local.env`, edit the values and run `source frost.local.env`.
 
 To use the fast profile with the demo catalog, save the following as `fast-demo.local.yaml`.
 
