@@ -8,6 +8,7 @@ import os
 import subprocess
 import time
 import numpy as np
+from inv.ocr_models import READERS
 from inv.triton import settings, check, connect, infer
 
 SHAPES = {
@@ -95,10 +96,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clients", type=int, default=4)
     parser.add_argument("--requests", type=int, default=5)
+    parser.add_argument(
+        "--reader",
+        choices=sorted(READERS.keys() - {"server"}),
+        help="Deployed Triton OCR reader (defaults to FROST_OCR_READER or mobile)",
+    )
     args = parser.parse_args()
     if args.clients < 1 or args.requests < 1:
         parser.error("positive counts required")
-    cfg = settings()
+    reader_name = args.reader or os.getenv("FROST_OCR_READER", "mobile")
+    if reader_name not in READERS or reader_name == "server":
+        parser.error("Select a deployed OCR reader with --reader")
+    cfg = settings(reader_name)
     report = check(cfg)
     ctx = mp.get_context("spawn")
     with (
