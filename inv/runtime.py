@@ -175,6 +175,10 @@ class Runtime:
             # Each worker repeatedly allocates and releases large frame buffers.
             # Let glibc return those pages instead of growing per-thread heaps.
             env.setdefault("MALLOC_MMAP_THRESHOLD_", "2097152")
+        if self.cfg.get("settings", {}).get("parallel_crops") and "command" not in n:
+            # Concurrent tools each process only one frame or a few crops.
+            env.setdefault("OPENCV_FOR_THREADS_NUM", "2")
+            env.setdefault("OPENBLAS_NUM_THREADS", "1")
         if self.cfg.get("settings", {}).get("triton"):
             env["CUDA_VISIBLE_DEVICES"] = ""
         with (self.root / (k + ".log")).open("a") as output:
