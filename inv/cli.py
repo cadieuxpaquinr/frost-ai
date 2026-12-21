@@ -159,7 +159,8 @@ def main():
                         for r in candidates
                         if r["code"] == v["sku"]
                     ),
-                    v["category"],
+                    " ".join(str(s) for s in (v.get("sku_meta") or []) if s)
+                    or v["category"],
                 ),
             )
 

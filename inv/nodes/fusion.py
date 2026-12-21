@@ -112,6 +112,8 @@ def run(d, c):
             if not hits
             else "unknown"
         )
+        if accepted:
+            tr = dict(tr, sku_meta=pick["meta"])
         items.append(
             dict(
                 tr,

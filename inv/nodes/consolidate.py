@@ -135,6 +135,7 @@ def run(d, c):
                 x = dict(
                     x,
                     sku=hits[0]["sku"],
+                    sku_meta=hits[0].get("sku_meta"),
                     confidence="medium",
                     evidence=dict(
                         e, corroborated_by_group=group - 1, corroboration=method
@@ -212,6 +213,7 @@ def verify_visible_strip(old, blockers, frames):
         count=len(views),
         views=views,
         sku=old["sku"],
+        sku_meta=old.get("sku_meta"),
         category=old["category"],
         confidence="medium",
         sig=old["sig"],
