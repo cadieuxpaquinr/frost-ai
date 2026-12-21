@@ -145,6 +145,8 @@ const desk=(()=>{
     for(const [k,b] of buttons){
       const s=stages[k];
       if(s===previous?.stages[k])continue;
+      const last=previous?.stages[k]?.slots;
+      if(data.running && last && data.run===previous.run && s.slots.some((job,i)=>newInput(job,last[i])))pulse(b);
       const n=s.slots.filter(j=>j?.busy).length;
       b.classList.toggle("busy",n>0);b.classList.toggle("focused",k===focus);
       text(b.querySelector("small"),n+"/"+s.slots.length+" · "+s.waiting+" Q");

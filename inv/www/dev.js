@@ -86,7 +86,25 @@ function text(node,value){
   const next=String(value);
   if(node.textContent!==next)node.textContent=next;
 }
-function tiles(parent,jobs,slots) {
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+function newInput(job,last){
+  return job && (job.id!==last?.id || job.image!==last?.image);
+}
+function pulse(button){
+  // Keep busy tied to actual occupancy. The overlay also catches short jobs
+  // whose start and finish arrived together, without forcing a layout read.
+  if(reducedMotion.matches)return;
+  if(!button.flash){
+    const overlay=document.createElement("i");
+    overlay.className="activityFlash";
+    button.append(overlay);
+    button.flash=overlay.animate([{opacity:1},{opacity:0}],{duration:180,easing:"ease-out"});
+  }else{
+    button.flash.currentTime=0;
+    button.flash.play();
+  }
+}
+function tiles(parent,jobs,slots,previous) {
   const empty=!slots&&!jobs.length;
   if(empty){
     if(parent.childElementCount||!parent.textContent)text(parent,"–");
@@ -106,6 +124,7 @@ function tiles(parent,jobs,slots) {
       btn.onclick=()=>zoom(btn.firstChild.src);
       parent.append(btn);
     }
+    if(previous && newInput(job,previous[i]))pulse(btn);
     const active=!!job?.busy;
     if(btn.active!==active){
       btn.active=active;
@@ -201,12 +220,12 @@ function render(s,page) {
       text(find(".queueLabel"),"Rejected");
       const counts=stage.verdicts || {};
       text(find(".queue"),(counts.blur||0)+" blur · "+(counts.light||0)+" light");
-      tiles(find(".slots"),stage.slots,true);
+      tiles(find(".slots"),stage.slots,true,s.running && previous?.run===s.run && previous.stages[key]?.slots);
       continue;
     }
     text(find(".slotsLabel"),"Slots "+stage.slots.filter(x=>x?.busy).length+"/"+stage.slots.length+" · "+stage.count+" done");
     text(find(".queueLabel"),"Queued "+stage.waiting);
-    tiles(find(".slots"),stage.slots,true);
+    tiles(find(".slots"),stage.slots,true,s.running && previous?.run===s.run && previous.stages[key]?.slots);
     tiles(find(".queue"),stage.queue,false);
   }
 }
