@@ -207,6 +207,12 @@ class Runtime:
                 ):
                     raise ValueError("unrelated response")
                 self.parent = ans["id"]
+                if ans.get("fallback"):
+                    print(
+                        f"WARNING: {k} switched to CPU after CUDA failure: {ans['fallback']}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                 with (self.root / "metrics.jsonl").open("a") as f:
                     print(
                         json.dumps(
@@ -215,6 +221,8 @@ class Runtime:
                                 session=self.session,
                                 seconds=time.monotonic() - start,
                                 attempt=attempt,
+                                backend=ans.get("backend"),
+                                fallback=ans.get("fallback"),
                             )
                         ),
                         file=f,

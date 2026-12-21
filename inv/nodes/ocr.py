@@ -3,10 +3,13 @@ from pathlib import Path
 import torch  # Preload CUDA libraries before ONNX Runtime.
 
 
-def reader(name):
+def reader(name, device):
     import onnxruntime as ort
 
-    ort.preload_dlls()
+    if device == "cuda":
+        if "CUDAExecutionProvider" not in ort.get_available_providers():
+            raise RuntimeError("CUDAExecutionProvider unavailable")
+        ort.preload_dlls()
     from rapidocr import RapidOCR, ModelType, LangRec, OCRVersion
 
     params = {
@@ -15,7 +18,7 @@ def reader(name):
         "Det.limit_side_len": 640,
         "EngineConfig.onnxruntime.intra_op_num_threads": 2,
         "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-        "EngineConfig.onnxruntime.use_cuda": True,
+        "EngineConfig.onnxruntime.use_cuda": device == "cuda",
         "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search": "DEFAULT",
         "Rec.lang_type": LangRec.LATIN if name == "mobile" else LangRec.CH,
     }
@@ -35,7 +38,14 @@ def reader(name):
         out = o(x)
         for m in [o.text_det, o.text_rec]:
             if m:
-                assert m.session.session.get_providers()[0] == "CUDAExecutionProvider"
+                provider = m.session.session.get_providers()[0]
+                expected = (
+                    "CUDAExecutionProvider"
+                    if device == "cuda"
+                    else "CPUExecutionProvider"
+                )
+                if provider != expected:
+                    raise RuntimeError(f"Expected {expected}, got {provider}")
         return " ".join(out.txts or [])
 
     return run
@@ -56,7 +66,7 @@ def run(d, c):
                 name = c.get("reader", "server")
                 if name not in ("server", "mobile"):
                     raise ValueError("unsupported OCR")
-                model = reader(name)
+                model = reader(name, c["device"])
             for v in tr["views"]:
                 texts.append(model(cv2.imread(v["crop"])))
         out.append(texts)

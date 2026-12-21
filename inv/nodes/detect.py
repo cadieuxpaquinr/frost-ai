@@ -11,7 +11,7 @@ def run(d, c):
     m = (
         AutoModelForZeroShotObjectDetection.from_pretrained("weights/ground")
         .eval()
-        .cuda()
+        .to(c["device"])
     )
     prompt = c.get(
         "prompt",
@@ -31,7 +31,7 @@ def run(d, c):
                 images=x[b : b + v, a : a + u, ::-1].copy(),
                 text=prompt,
                 return_tensors="pt",
-            ).to("cuda")
+            ).to(c["device"])
             pred = p.post_process_grounded_object_detection(
                 m(**inp),
                 inp.input_ids,

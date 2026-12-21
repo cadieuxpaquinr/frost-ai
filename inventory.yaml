@@ -7,7 +7,9 @@ settings:
   stable_delta: 0.025
   blur_limit: 0.6
   max_views: 5
-  precision: fp16
+  device: auto
+  precision: auto
+  allow_cpu_fallback: true
   ocr_gap: 0.08
   reader: server
   confirmation_sessions: 2

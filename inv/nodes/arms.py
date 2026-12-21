@@ -1,7 +1,7 @@
 from inv.nodes.interaction import scan
 
 
-def build():
+def build(device):
     from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
     import torch
     from PIL import Image
@@ -11,7 +11,7 @@ def build():
     m = (
         AutoModelForZeroShotObjectDetection.from_pretrained("weights/ground")
         .eval()
-        .cuda()
+        .to(device)
     )
 
     def run(x):
@@ -19,7 +19,7 @@ def build():
             images=Image.fromarray(x[:, :, ::-1]),
             text="human hand. forearm. human arm.",
             return_tensors="pt",
-        ).to("cuda")
+        ).to(device)
         r = proc.post_process_grounded_object_detection(
             m(**inp), inp.input_ids, threshold=0.3, target_sizes=[x.shape[:2]]
         )[0]
@@ -29,4 +29,4 @@ def build():
 
 
 def run(d, c):
-    return scan(d, c, "partial", build())
+    return scan(d, c, "partial", build(c["device"]))

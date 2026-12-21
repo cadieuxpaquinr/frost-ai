@@ -2,7 +2,7 @@ import cv2 as cv, numpy as np, json, torch
 from pathlib import Path
 
 
-def build(mode):
+def build(mode, device="cuda"):
     import open_clip
 
     torch.set_grad_enabled(False)
@@ -15,7 +15,7 @@ def build(mode):
         cfg["model_cfg"]["vision_cfg"]["image_size"], False, **cfg["preprocess_cfg"]
     )
     dtype = torch.float16 if mode == "fp16" else torch.float32
-    m = m.visual.eval().to("cuda", dtype)
+    m = m.visual.eval().to(device, dtype)
     if mode == "int8":
         import bitsandbytes as bnb
 
@@ -40,7 +40,7 @@ def build(mode):
     def encode(x):
         return (
             torch.nn.functional.normalize(
-                m(pre(Image.fromarray(x[:, :, ::-1]))[None].to("cuda", dtype)).float()
+                m(pre(Image.fromarray(x[:, :, ::-1]))[None].to(device, dtype)).float()
             )[0]
             .cpu()
             .numpy()
@@ -54,6 +54,10 @@ def run(d, c):
         return {"matches": []}
     mode = c.get("precision", "fp16")
     p = Path(c["gallery"]) / ("L-" + mode + ".npz")
+    if not p.exists():
+        raise FileNotFoundError(
+            f"Missing {p}. Run catalog index with {mode} precision."
+        )
     data = np.load(p)
     codes = data["codes"].tolist()
     ref = data["gallery"]
@@ -65,7 +69,7 @@ def run(d, c):
             matches.append([dict(code=hits[0], score=None, meta=meta[hits[0]][:3])])
             continue
         if enc is None:
-            enc = build(mode)
+            enc = build(mode, c.get("device", "cuda"))
         vectors = []
         for v in tr["views"]:
             x = cv.imread(v["crop"])

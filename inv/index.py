@@ -3,7 +3,7 @@ from pathlib import Path
 from inv.nodes.visual import build
 
 
-def index(root, mode, folder, limit=None):
+def index(root, mode, folder, limit=None, device="cuda"):
     root.mkdir(exist_ok=True, parents=True)
     cache = sqlite3.connect(root / "features.db")
     cache.execute(
@@ -47,7 +47,7 @@ def index(root, mode, folder, limit=None):
             if x is None:
                 continue
             if enc is None:
-                enc = build(mode)
+                enc = build(mode, device)
             vec = enc(x)
             cache.execute(
                 "insert or replace into vectors values(?,?,?,?)",

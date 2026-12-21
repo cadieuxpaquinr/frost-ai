@@ -20,6 +20,6 @@ class CatalogTest(unittest.TestCase):
             cv2.imwrite(str(root / "012-front.jpg"), np.zeros((32, 32, 3), np.uint8))
             for _ in range(2):
                 index(root, "fp16", root)
-            build.assert_called_once_with("fp16")
+            build.assert_called_once_with("fp16", "cuda")
             result = run({"tracks": [{}], "codes": [["012"]]}, {"gallery": tmp})
             self.assertEqual(result["matches"][0][0]["meta"], meta)

@@ -13,7 +13,8 @@ def show(data):
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(
-        prog="./inventory", description="FROST — Food Recognition & Object Stock Tracking"
+        prog="./inventory",
+        description="FROST — Food Recognition & Object Stock Tracking",
     )
     p.add_argument(
         "command",
@@ -34,19 +35,19 @@ def main():
     p.add_argument("--folder", default="gallery")
     p.add_argument("--limit", type=int)
     o = p.parse_args()
-    if o.command == "hardware":
-        import runpy
-
-        runpy.run_module("inv.hardware", run_name="__main__")
-        return
     cfg = yaml.safe_load(Path(o.config).read_text())
     a = o.args
     k = o.command
     if "cameras" in cfg or not isinstance(cfg["camera"], str):
         p.error("single camera only")
     c = cfg["settings"]
-    if c.get("precision") not in ("fp16", "int8"):
-        p.error("invalid precision")
+    from inv.backend import validate, execute
+
+    validate(c)
+    if k == "hardware":
+        from inv.hardware import report
+
+        return report(c)
     root = Path(cfg["state"]).resolve() / cfg["storage"]
     c.setdefault("gallery", str(root / "index"))
     root.mkdir(parents=True, exist_ok=True)
@@ -202,7 +203,17 @@ def main():
             return show({"downloaded": fetch(o.folder, o.limit or 10)})
         if a != ["index"]:
             p.error("catalog index or catalog fetch required")
-        index(Path(c["gallery"]), c["precision"], o.folder, o.limit)
+        execute(
+            "catalog",
+            c,
+            lambda cfg: index(
+                Path(cfg["gallery"]),
+                cfg["precision"],
+                o.folder,
+                o.limit,
+                device=cfg["device"],
+            ),
+        )
 
 
 if __name__ == "__main__":

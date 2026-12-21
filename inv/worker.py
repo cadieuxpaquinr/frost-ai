@@ -1,4 +1,5 @@
 import sys, traceback, time, zmq, importlib
+from inv.backend import execute, ACCELERATED
 from inv.runtime import check, spec, uid
 
 k, endpoint = sys.argv[1:]
@@ -12,7 +13,13 @@ while True:
             continue
         check(m, k, "input")
         fn = getattr(importlib.import_module("inv.nodes." + k), "run")
-        r = fn(m["payload"], m["config"])
+        if k in ACCELERATED:
+            r, backend, reason = execute(
+                k, m["config"], lambda cfg: fn(m["payload"], cfg)
+            )
+        else:
+            r = fn(m["payload"], m["config"])
+            backend, reason = "cpu", None
         ans = dict(
             m,
             id=uid(),
@@ -20,6 +27,8 @@ while True:
             parent=m["id"],
             schema=k + ".output",
             payload=r,
+            backend=backend,
+            fallback=reason,
             timestamp=time.time(),
         )
         check(ans, k, "output")

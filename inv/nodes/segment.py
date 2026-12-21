@@ -11,7 +11,7 @@ def run(d, c):
 
         torch.set_grad_enabled(False)
         proc = Sam2Processor.from_pretrained("weights/sam")
-        model = Sam2Model.from_pretrained("weights/sam").cuda().eval()
+        model = Sam2Model.from_pretrained("weights/sam").to(c["device"]).eval()
     for path, group in itertools.groupby(d["objects"], lambda x: x["path"]):
         group = list(group)
         x = cv.imread(path)
@@ -21,7 +21,7 @@ def run(d, c):
                 images=x[:, :, ::-1].copy(),
                 input_boxes=[[o["box"] for o in group]],
                 return_tensors="pt",
-            ).to("cuda")
+            ).to(c["device"])
             masks = model(**inputs, multimask_output=False).pred_masks.cpu()
         for i, o in enumerate(group):
             a, b, u, v = o["box"]
