@@ -110,17 +110,24 @@ def run(d, c):
                 y.update(sku=x["sku"], sku_meta=x.get("sku_meta"), confidence="medium")
                 y["evidence"] = dict(y.get("evidence", {}), corroboration="appearance")
         visible = {x["object_id"]: x for x in current if reliable(x)}
-        for key in visible:
-            hidden.pop(key, None)
+        for obs in current:
+            hidden.pop(obs["object_id"], None)
         if c.get("occlusion_tracking", True):
             for key, x in previous.items():
                 if key in visible or not reliable(x):
+                    continue
+                # A closed-door gap cannot establish a new occlusion.
+                if group == first["group"] and not x.get("occluded_by"):
+                    continue
+                if any(y["object_id"] == key for y in current):
                     continue
                 # Require a newly arrived blocker, or continuity of one already
                 # recorded. Exposure of a static background is not an arrival.
                 blockers = []
                 for k, y in visible.items():
-                    if y["sku"] == x["sku"]:
+                    # A different label in virtually the same box is more
+                    # consistent with a replacement than a second layer.
+                    if y["sku"] == x["sku"] or iou(x["bbox"], y["bbox"]) >= 0.8:
                         continue
                     old = previous.get(k)
                     if (
@@ -135,7 +142,7 @@ def run(d, c):
                     continue
                 if (
                     not x.get("occluded_by")
-                    and not x.get("motion")
+                    and not (x.get("motion") and x.get("interaction"))
                     and fraction < c.get("occlusion_min", 0.8)
                 ):
                     continue

@@ -51,6 +51,8 @@ def run(d, c):
     reserved = {y.get("object_id") for y in after}
 
     def match(x, y):
+        if x.get("camera") and y.get("camera") and x["camera"] != y["camera"]:
+            return -1
         if x["id"] in reserved:
             return 10 if x["id"] == y.get("object_id") else -1
         if y.get("visibility") == "occluded" or y.get("object_id") in existing:

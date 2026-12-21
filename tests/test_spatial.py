@@ -100,3 +100,16 @@ class Spatial(unittest.TestCase):
         )
         self.assertEqual([x["id"] for x in first], [x["id"] for x in second])
         self.assertEqual(second[1]["box"][0], 62)
+
+    def test_replacement_and_closed_door_gap_do_not_establish_occlusion(self):
+        replaced = scene([product("old"), product("new", 1)])
+        self.assertEqual([x["sku"] for x in replaced], ["new"])
+        inv = scene([product("old")])
+        result = scene([product("new", 0, (5, 5, 60, 70))], inv, "two")
+        self.assertEqual([x["sku"] for x in result if x["state"] == "present"], ["new"])
+
+    def test_weak_sighting_is_not_a_blocker(self):
+        weak = product("front", 1, (5, 5, 60, 70))
+        weak["count"] = 1
+        result = scene([product("old"), weak])
+        self.assertFalse(any(x["state"] == "present" for x in result))
