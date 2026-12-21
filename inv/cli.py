@@ -1,10 +1,11 @@
 import argparse, json, yaml, os, time, signal
 from pathlib import Path
+from inv.profiles import load, PROFILES
 from inv.capture import replay, write, serve
 from inv.nodes.store import db, latest
 from inv.visibility import possibly_occluded
 from inv.runtime import Runtime, stages, spec, envelope
-from inv.pipeline import process, lock, pending
+from inv.pipeline import process, lock, pending, session_runtime
 
 
 def show(data):
@@ -19,10 +20,15 @@ def main():
     )
     p.add_argument(
         "command",
-        choices="hardware start door replay history list name explain nodes catalog retry skip contracts invoke benchmark".split(),
+        choices="hardware start door replay history list name explain nodes catalog retry skip contracts invoke benchmark profiles".split(),
     )
     p.add_argument("args", nargs="*")
-    p.add_argument("--config", default="inventory.yaml")
+    p.add_argument(
+        "--profile", help="general, accuracy, fast or a standalone YAML path"
+    )
+    p.add_argument(
+        "--config", help="standalone YAML or overrides for the selected profile"
+    )
     for flag in (
         "simulate-door",
         "recently-removed",
@@ -36,7 +42,12 @@ def main():
     p.add_argument("--folder", default="gallery")
     p.add_argument("--limit", type=int)
     o = p.parse_args()
-    cfg = yaml.safe_load(Path(o.config).read_text())
+    if o.command == "profiles":
+        return show(PROFILES)
+    try:
+        cfg = load(o.profile, o.config)
+    except (ValueError, OSError, yaml.YAMLError) as exc:
+        p.error(str(exc))
     a = o.args
     k = o.command
     if "cameras" in cfg or not isinstance(cfg["camera"], str):
@@ -96,24 +107,25 @@ def main():
         (j / "done").touch()
     elif k in ("replay", "retry"):
         guard = lock(root)
-        if k == "replay":
-            if pending(root):
-                p.error("resolve earlier queued sessions first")
-            source = Path(a[0]).resolve()
-            if not source.is_file():
-                p.error("missing video")
-            j = replay(root, source, cfg)
-        else:
-            if not pending(root):
-                p.error("no pending job")
-            j = pending(root)[0]
-            if not (j / "closed").exists():
-                p.error("recording incomplete")
-        try:
-            process(cfg, root, j, True)
-        except Exception:
-            (j / "failed").touch()
-            raise
+        with session_runtime(cfg, root) as runtime:
+            if k == "replay":
+                if pending(root):
+                    p.error("resolve earlier queued sessions first")
+                source = Path(a[0]).resolve()
+                if not source.is_file():
+                    p.error("missing video")
+                j = replay(root, source, cfg)
+            else:
+                if not pending(root):
+                    p.error("no pending job")
+                j = pending(root)[0]
+                if not (j / "closed").exists():
+                    p.error("recording incomplete")
+            try:
+                process(cfg, root, j, True, runtime)
+            except Exception:
+                (j / "failed").touch()
+                raise
         x = latest(con)
         show({k: x.get(k) for k in ("session", "opening_status", "status", "changes")})
     elif k == "history":

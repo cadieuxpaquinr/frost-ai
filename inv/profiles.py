@@ -1,0 +1,65 @@
+"""Named presets and standalone local YAML files use the same configuration."""
+
+import math
+from pathlib import Path
+import yaml
+
+PROFILES = {
+    "general": "inventory.yaml",
+    "accuracy": "profiles/packaged.yaml",
+    "fast": "profiles/fast.yaml",
+}
+
+
+def merge(base, overrides):
+    result = dict(base)
+    for key, value in overrides.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            value = merge(result[key], value)
+        result[key] = value
+    return result
+
+
+def read(path):
+    data = yaml.safe_load(Path(path).read_text())
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} must contain a YAML mapping")
+    return data
+
+
+def load(profile=None, config=None):
+    custom = read(config) if config else {}
+    declared = custom.pop("profile", None)
+    if declared is not None and profile is not None:
+        raise ValueError("Choose a profile in YAML or with --profile, not both")
+    name = profile if profile is not None else declared
+    if name is None:
+        cfg = custom if config else read(PROFILES["general"])
+    else:
+        if not isinstance(name, str) or not name:
+            raise ValueError("Expected a profile name or YAML path")
+        cfg = merge(read(PROFILES.get(name, name)), custom)
+    for field in ("storage", "state", "source", "camera"):
+        if not isinstance(cfg.get(field), str) or not cfg[field]:
+            raise ValueError(f"Expected a nonempty {field} string")
+    c = cfg.get("settings")
+    if not isinstance(c, dict) or not isinstance(cfg.get("nodes", {}), dict):
+        raise ValueError("settings and nodes must be mappings")
+    if c.get("sampling", "fixed") not in ("adaptive", "fixed"):
+        raise ValueError("sampling must be adaptive or fixed")
+    for key in ("probe_hz", "sample_hz"):
+        value = c.get(key, 4)
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{key} must be a positive finite number")
+    for key in ("min_detail", "min_edge", "stable_delta"):
+        value = c.get(key, 0)
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"{key} must be a nonnegative finite number")
+    if not isinstance(c.get("preload", False), bool):
+        raise ValueError("preload must be boolean")
+    warm = c.get("keep_warm", [])
+    if not isinstance(warm, list) or any(
+        k not in ("detect", "ocr", "visual") for k in warm
+    ):
+        raise ValueError("keep_warm must be a list of detect, visual or ocr")
+    return cfg
