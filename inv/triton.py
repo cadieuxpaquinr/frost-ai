@@ -125,7 +125,10 @@ def check(cfg):
     if not c.is_server_ready():
         raise RuntimeError("Triton is not ready")
     result = {}
+    cpu_reader = cfg.get("cpu_reader")
     for key, name in cfg["models"].items():
+        if cpu_reader and key.startswith("ocr_"):
+            continue
         if not c.is_model_ready(name):
             raise RuntimeError(f"Triton model {name} is unavailable")
         check_layout(key, c.get_model_metadata(name))
@@ -138,7 +141,16 @@ def check(cfg):
             backend=model["backend"],
             instances=sum(g["count"] for g in groups),
         )
-    if not Path(cfg["characters"]).is_file():
+    if cpu_reader:
+        from inv.ocr_models import weights
+
+        for *_, path in weights(cpu_reader):
+            if not path.is_file():
+                raise FileNotFoundError(
+                    f"Missing {path}. Run python -m tools.assets --only ocr"
+                )
+        result["ocr"] = dict(name=cpu_reader, backend="cpu")
+    elif not Path(cfg["characters"]).is_file():
         raise FileNotFoundError(cfg["characters"])
     return dict(
         endpoint=cfg["endpoint"],

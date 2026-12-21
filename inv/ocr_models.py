@@ -26,3 +26,29 @@ def weights(name):
             v6,
             Path("weights/ocr") / f"{prefix}_{stage.lower()}_{size}.onnx",
         )
+
+
+def configure(c):
+    """Select the OCR path independently of the visual inference backend."""
+    import os
+
+    name = os.getenv("FROST_OCR_READER", c.get("reader", "server"))
+    if not isinstance(name, str) or name not in READERS:
+        raise ValueError(f"Unknown OCR reader {name}. Choose from {', '.join(READERS)}")
+    c["reader"] = name
+    if c.get("inference") != "triton":
+        return
+    backend = os.getenv(
+        "FROST_OCR_BACKEND",
+        c.get("ocr_backend", "triton" if name == "mobile" else "cpu"),
+    )
+    if backend not in ("cpu", "triton") or (backend == "triton" and name != "mobile"):
+        raise ValueError(
+            "Use cpu for local OCR or triton with the deployed mobile reader"
+        )
+    workers = c.get("ocr_workers", 2)
+    if "FROST_OCR_WORKERS" in os.environ:
+        workers = int(os.environ["FROST_OCR_WORKERS"])
+    if type(workers) is not int or workers < 1:
+        raise ValueError("ocr_workers must be a positive integer")
+    c.update(ocr_backend=backend, ocr_workers=workers)

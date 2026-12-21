@@ -68,6 +68,9 @@ def load(profile=None, config=None):
         raise ValueError("keep_warm must be a list of detect, visual or ocr")
     if c.get("inference", "local") not in ("local", "triton"):
         raise ValueError("inference must be local or triton")
+    from inv.ocr_models import configure
+
+    configure(c)
     if c.get("inference") == "triton":
         from inv.triton import settings, concurrency
 
@@ -80,9 +83,11 @@ def load(profile=None, config=None):
             raise ValueError(
                 "Triton profile requires local GPU stages and preloading disabled"
             )
-        if c.get("reader") != "mobile" or c.get("precision", "auto") != "auto":
-            raise ValueError("Triton uses mobile OCR and automatic precision")
+        if c.get("precision", "auto") != "auto":
+            raise ValueError("Triton uses automatic precision")
         c["triton"] = dict(settings(), **concurrency(c))
+        if c["ocr_backend"] == "cpu":
+            c["triton"]["cpu_reader"] = c["reader"]
         for field in ("source", "storage", "state", "camera"):
             cfg[field] = os.getenv("FROST_" + field.upper(), cfg[field])
         if os.getenv("FROST_GALLERY"):

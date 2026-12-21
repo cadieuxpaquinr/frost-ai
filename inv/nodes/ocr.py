@@ -6,6 +6,10 @@ import json
 
 @lru_cache(maxsize=1)
 def reader(name, device):
+    return build(name, device)
+
+
+def build(name, device):
     if device == "cuda":
         import torch  # noqa: F401 - preload CUDA libraries before ONNX Runtime.
     import onnxruntime as ort
@@ -58,6 +62,22 @@ def reader(name, device):
     return run
 
 
+@lru_cache(maxsize=1)
+def cpu_pool(name, workers, depth):
+    from threading import local
+    from inv.slots import Slots
+
+    state = local()
+    pool = Slots("ocr_cpu", workers, depth)
+
+    def read(image):
+        if not hasattr(state, "engine"):
+            state.engine = build(name, "cpu")
+        return state.engine(image)
+
+    return read, pool.map
+
+
 def run(d, c):
 
     out = [[] for _ in d["tracks"]]
@@ -75,7 +95,9 @@ def run(d, c):
     name = c.get("reader", "server")
     if name not in READERS:
         raise ValueError("unsupported OCR")
-    if c.get("triton"):
+    if c.get("triton") and c.get("ocr_backend") == "cpu":
+        model, dispatch = cpu_pool(name, c["ocr_workers"], c["triton"]["queue_depth"])
+    elif c.get("triton"):
         from inv.triton_ocr import reader as remote_reader
         from inv.slots import stage
 
