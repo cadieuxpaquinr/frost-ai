@@ -27,7 +27,55 @@ def wait_listen(receiver, url):
     raise RuntimeError("RTSP listener did not start. See capture.log")
 
 
-def receiver_command(url, job, local, segment_seconds=1):
+SCALE_INSET = "scale=288:288:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=fast_bilinear"
+
+
+def camera_output(path, duration=None, keyframes=False):
+    """Keep one tiny JPEG. Reuse decoded publisher frames where available."""
+    # Reordered RTSP timestamps can regress. Give only the JPEG encoder
+    # monotonic timestamps, leaving recorded packets untouched.
+    stream = (
+        ["-map", "0:v:0", "-vf", "setpts=N/TB," + SCALE_INSET]
+        if keyframes
+        else ["-map", "[thumb]"]
+    )
+    return [
+        *(["-t", str(duration)] if duration is not None else []),
+        *stream,
+        "-fps_mode",
+        "passthrough",
+        "-c:v",
+        "mjpeg",
+        "-threads",
+        "1",
+        "-q:v",
+        "6",
+        "-f",
+        "image2",
+        "-update",
+        "1",
+        "-atomic_writing",
+        "1",
+        str(path),
+    ]
+
+
+def preview_publisher(cmd, job, duration):
+    # Split after FFmpeg applies the input display matrix so that we only
+    # rotate each high-resolution phone frame once.
+    i = cmd.index("-map")
+    cmd[i : i + 2] = [
+        "-filter_complex_threads",
+        "4",
+        "-filter_complex",
+        f"[0:v:0]split=2[main][inset];[inset]fps=5,{SCALE_INSET}[thumb]",
+        "-map",
+        "[main]",
+    ]
+    cmd.extend(camera_output(job / "camera.jpg", duration))
+
+
+def receiver_command(url, job, local, segment_seconds=1, *, camera=False):
     options = (
         ["-rtsp_flags", "listen", "-listen_timeout", "30"]
         if local
@@ -38,6 +86,13 @@ def receiver_command(url, job, local, segment_seconds=1):
         "-v",
         "error",
         *options,
+        # Packet copy remains the recording path. Limit the preview decoder to
+        # keyframes when there is no local FFmpeg publisher with decoded video.
+        *(
+            ["-threads", "1", "-skip_frame", "nokey", "-filter_threads", "1"]
+            if camera
+            else []
+        ),
         "-rtsp_transport",
         "tcp",
         "-i",
@@ -57,6 +112,7 @@ def receiver_command(url, job, local, segment_seconds=1):
         "-reset_timestamps",
         "1",
         str(job / "%07d.mkv"),
+        *(camera_output(job / "camera.jpg", keyframes=True) if camera else []),
     ]
 
 
@@ -117,7 +173,9 @@ def cleanup(p):
         p.stdin.close()
 
 
-def record(job, source, capture=None, synthetic=False, *, start=0, duration=None):
+def record(
+    job, source, capture=None, synthetic=False, *, start=0, duration=None, camera=False
+):
     source = str(source)
     file = Path(source).is_file()
     local = not source.startswith("rtsp://")
@@ -142,7 +200,17 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
             DEBUG,
             f"RTSP receiver session={job.name} local={local} segment_seconds={c['segment_seconds']}",
         )
-        receiver = spawn(receiver_command(url, job, local, c["segment_seconds"]))
+        if camera:
+            stack.callback((job / "camera.jpg").unlink, missing_ok=True)
+        receiver = spawn(
+            receiver_command(
+                url,
+                job,
+                local,
+                c["segment_seconds"],
+                camera=camera and (not local or gst),
+            )
+        )
         if local:
             wait_listen(receiver, url)
             cmd = (
@@ -181,6 +249,8 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
                 )
                 producer.stdout.close()
             else:
+                if camera:
+                    preview_publisher(cmd, job, duration)
                 producer = spawn(cmd)
         else:
             producer = receiver

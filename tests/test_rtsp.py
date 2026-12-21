@@ -5,11 +5,17 @@ from inv.rtsp import cleanup, endpoint, receiver_command, wait_listen
 
 
 class Stream(unittest.TestCase):
+    def test_camera_keyframes_keep_all_recorded_packets(self):
+        self.check_push(camera=True)
+
     def test_push_with_reordered_h264_frames(self):
+        self.check_push(camera=False)
+
+    def check_push(self, camera):
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp)
             url = endpoint()
-            receiver = subprocess.Popen(receiver_command(url, job, True))
+            receiver = subprocess.Popen(receiver_command(url, job, True, camera=camera))
             try:
                 wait_listen(receiver, url)
                 subprocess.run(
@@ -23,6 +29,8 @@ class Stream(unittest.TestCase):
                     timeout=15,
                 )
                 self.assertEqual(receiver.wait(timeout=10), 0)
+                if camera:
+                    self.assertTrue((job/"camera.jpg").read_bytes().startswith(b"\xff\xd8"))
                 counts = [
                     int(subprocess.check_output([
                         "ffprobe", "-v", "error", "-count_packets",

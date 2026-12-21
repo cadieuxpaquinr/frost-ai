@@ -18,6 +18,7 @@ function zoom(src) {
   $("dialog img").src=src;
   $("dialog").showModal();
 }
+$("#inset").onclick=()=>zoom($("#inset img").src);
 $("#frame").onclick=e=>{
   if(!desk.hit(e)) zoom($("canvas").toDataURL());
 };
@@ -150,6 +151,11 @@ function render(s) {
       ...Object.entries(s.sources||{}).map(([key,name])=>new Option(name+" · "+key.slice(-5),key)));
     source.value=pick==="dev"||s.sources?.[pick]?pick:"auto";
     source.dataset.signature=signature;
+  }
+  if(s.camera!==previous?.camera){
+    $("#inset").hidden=!s.camera;
+    if(s.camera)$("#inset img").src="data:image/jpeg;base64,"+s.camera;
+    else $("#inset img").removeAttribute("src");
   }
   state=s;
   disabled();

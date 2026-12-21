@@ -28,7 +28,14 @@ def create(root, source, live=False, capture=None):
 def replay(root, source, cfg, start=0, duration=None, *, job=None):
     job = job or create(root, str(source), True, cfg.get("capture"))
     try:
-        record(job, str(source), cfg.get("capture"), start=start, duration=duration)
+        record(
+            job,
+            str(source),
+            cfg.get("capture"),
+            start=start,
+            duration=duration,
+            camera=bool(cfg.get("_monitor") or cfg.get("_dev_preview")),
+        )
     except BaseException:
         log(RELEASE, f"Capture failed session={job.name}. Check capture.log")
         (job / "failed").touch()
@@ -43,6 +50,11 @@ def play(root, source, cfg, runtime, start=0, duration=None):
     from inv import telemetry
 
     job = create(root, str(source), True, cfg.get("capture"))
+
+    if cfg.get("_dev_preview") and telemetry.folder:
+        link = telemetry.folder / "camera.jpg"
+        link.unlink(missing_ok=True)
+        link.symlink_to((job / "camera.jpg").resolve())
 
     def publish():
         replay(root, source, cfg, start, duration, job=job)
@@ -104,7 +116,13 @@ def serve(cfg, root):
                 active = (
                     job,
                     subprocess.Popen(
-                        [sys.executable, "-m", "inv.capture", str(job)],
+                        [
+                            sys.executable,
+                            "-m",
+                            "inv.capture",
+                            str(job),
+                            *(["--camera"] if cfg.get("_monitor") else []),
+                        ],
                         start_new_session=True,
                     ),
                 )
@@ -132,4 +150,4 @@ def serve(cfg, root):
 if __name__ == "__main__":
     job = Path(sys.argv[1])
     meta = json.loads((job / "job.json").read_text())
-    record(job, meta["source"], meta.get("capture"))
+    record(job, meta["source"], meta.get("capture"), camera="--camera" in sys.argv)

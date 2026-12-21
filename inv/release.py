@@ -178,7 +178,12 @@ class Server:
 
     def pull(self, job):
         try:
-            record(job, self.cfg["source"], self.capture)
+            record(
+                job,
+                self.cfg["source"],
+                self.capture,
+                camera=bool(self.cfg.get("_monitor")),
+            )
         except Exception:
             (job / "failed").touch()
             log(RELEASE, f"Camera failed session={job.name}")
@@ -195,7 +200,11 @@ class Server:
                 continue
             job = self.new()
             cmd = receiver_command(
-                url, job, True, self.capture.get("segment_seconds", 1)
+                url,
+                job,
+                True,
+                self.capture.get("segment_seconds", 1),
+                camera=bool(self.cfg.get("_monitor")),
             )
             cmd[cmd.index("-listen_timeout") + 1] = "-1"
             accepted = False
@@ -230,6 +239,7 @@ class Server:
                         (job / "failed").touch()
                 finally:
                     cleanup(proc)
+                    (job / "camera.jpg").unlink(missing_ok=True)
                     self.listener = None
                     with self.guard:
                         self.live = None
@@ -282,7 +292,12 @@ class Server:
 
                     def publish():
                         try:
-                            record(job, job / "source.video", self.capture)
+                            record(
+                                job,
+                                job / "source.video",
+                                self.capture,
+                                camera=bool(self.cfg.get("_monitor")),
+                            )
                         except Exception:
                             (job / "failed").touch()
                             raise
@@ -373,6 +388,7 @@ class Server:
                 raise RuntimeError("Server worker stopped")
         if self.restarting:
             from inv.admin import reexec
+
             reexec()
 
 

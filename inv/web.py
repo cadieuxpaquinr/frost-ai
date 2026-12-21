@@ -228,6 +228,7 @@ def handler(
             try:
                 while True:
                     status = dashboard.status(source)
+                    status["camera"] = stream.camera(dashboard.camera(status))
                     packet = stream.encode(status, dashboard.image)
                     if packet or time.monotonic() >= heartbeat:
                         self.wfile.write(packet or b": alive\n\n")

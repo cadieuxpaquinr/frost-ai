@@ -87,6 +87,7 @@ def run(folder):
     )
     seed = saved["seed"] if saved else dev.get("inventory")
     meta = snapshot(folder, cfg, seed, saved)
+    cfg["_dev_preview"] = True
     jobs = json.loads((folder / "jobs.json").read_text())
     total = sum(map(len, jobs))
     telemetry.emit(

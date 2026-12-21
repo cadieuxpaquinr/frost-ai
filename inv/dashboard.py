@@ -442,6 +442,13 @@ class Dashboard:
                         return timeline.trace.inspect(timeline.folder, image)
                     return timeline.trace.page(offset)
 
+    def camera(self, status):
+        if status.get("running") and status.get("phase") == "Recording":
+            run = status["run"]
+            timeline = self.live.get(run) or self.timeline
+            if timeline and timeline.folder.name == run:
+                return timeline.folder / "camera.jpg"
+
     def image(self, key):
         if re.fullmatch("[a-f0-9]{32}", key):
             for timeline in (self.timeline, *self.live.values()):
@@ -463,6 +470,22 @@ class Updates:
     def __init__(self):
         self.previous = {}
         self.run = None
+        self.camera_stamp = None
+        self.camera_data = None
+
+    def camera(self, path):
+        try:
+            if path:
+                stamp = path.stat().st_mtime_ns
+                if stamp != self.camera_stamp:
+                    raw = path.read_bytes()
+                    if raw.startswith(b"\xff\xd8") and len(raw) < 150000:
+                        self.camera_data = base64.b64encode(raw).decode("ascii")
+                        self.camera_stamp = stamp
+                return self.camera_data
+        except OSError:
+            pass
+        self.camera_data = self.camera_stamp = None
 
     def thumbnails(self, stages, read):
         # Carry small JPEGs in the same packet as their slot assignment. Limit
