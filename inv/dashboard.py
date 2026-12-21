@@ -138,6 +138,18 @@ class Dashboard:
         self.limit = max(0, int(os.getenv("FROST_DEV_QUEUE_PREVIEW", "4")))
         self.cap = int(os.getenv("FROST_DEV_UPLOAD_MB", "1024")) * 1024**2
         self.lock = threading.Lock()
+        self.idle = {}
+        try:
+            from inv.dev_run import stages
+            from inv.profiles import load
+
+            self.idle = {
+                k: Stage(n).status(0, 0, self.limit, False)
+                for k, n in stages(load("triton")["settings"]).items()
+            }
+        except (ImportError, ValueError, FileNotFoundError):
+            # The standalone web command also works without the model environment.
+            pass
         self.timeline = None
         self.proc = None
         self.gate = self.root / "runner.lock"
@@ -242,7 +254,7 @@ class Dashboard:
                 self.proc.poll()
             if not self.timeline:
                 return dict(
-                    phase="Ready", running=False, elapsed=0, stages={}, clips=[]
+                    phase="Ready", running=False, elapsed=0, stages=self.idle, clips=[]
                 )
             try:
                 fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)

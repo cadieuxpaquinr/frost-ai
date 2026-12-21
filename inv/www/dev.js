@@ -107,6 +107,12 @@ function disabled() {
 function render(s) {
   if (s.run!==state?.run) {
     $("#stages").replaceChildren();
+    currentImage=null;
+    $("#frame").disabled=true;
+    $("canvas").hidden=true;
+    $("#frame span").hidden=false;
+    $("#labels").replaceChildren();
+    $("#caption").textContent="Waiting for a frame";
     $("#history").selectedIndex=0;
     revision=null;
   }
@@ -125,6 +131,9 @@ function render(s) {
     revision=s.clips.length;
   }
   choosePreview();
+  for(const el of $("#stages").children) {
+    if (!(el.id.slice(6) in s.stages)) el.remove();
+  }
   for(const [key,stage] of Object.entries(s.stages)) {
     let row=$("#stage-"+key);
     if (!row) {
