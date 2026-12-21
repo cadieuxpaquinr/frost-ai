@@ -1,7 +1,6 @@
 """Minimal FROST HTTP connectivity check, independent of inventory workers."""
 
 import os
-import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PAGE = b"""<!doctype html>
@@ -26,10 +25,6 @@ p { color:#bdd6e3 }
 
 
 class Handler(BaseHTTPRequestHandler):
-    def setup(self):
-        self.request.settimeout(10)
-        super().setup()
-
     def do_HEAD(self):
         if self.path.partition("?")[0] != "/":
             self.send_error(404)
@@ -48,20 +43,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     host = os.getenv("FROST_WEB_HOST", "127.0.0.1")
     port = int(os.getenv("FROST_WEB_PORT", "8765"))
-    cert = os.getenv("FROST_WEB_CERT")
-    key = os.getenv("FROST_WEB_KEY")
-    if bool(cert) != bool(key):
-        raise ValueError("Set both FROST_WEB_CERT and FROST_WEB_KEY for HTTPS")
-    scheme = "https" if cert else "http"
     with ThreadingHTTPServer((host, port), Handler) as server:
-        if cert:
-            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            context.load_cert_chain(cert, key)
-            # Defer negotiation to request threads so idle clients cannot block accept.
-            server.socket = context.wrap_socket(
-                server.socket, server_side=True, do_handshake_on_connect=False
-            )
-        print(f"FROST listening on {scheme}://{host}:{server.server_port}/", flush=True)
+        print(f"FROST listening on http://{host}:{server.server_port}/", flush=True)
         server.serve_forever()
 
 

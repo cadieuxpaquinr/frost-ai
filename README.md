@@ -134,13 +134,3 @@ FROST is licensed under [GNU AGPL version 3 only](LICENSE). [Third-party terms](
 Run `python3 -m inv.web` from the project root to open a standalone Hello World page at http://127.0.0.1:8765/. It serves no inventory data or project files.
 
 For phone access on native Linux, set `FROST_WEB_HOST` to the computer's private LAN address and open that address on your phone using the same port. Set `FROST_WEB_PORT` to change the port. With WSL2 NAT, keep the loopback default and forward the Windows LAN address to Windows localhost on that port. Restrict inbound connections to your private subnet.
-
-For HTTPS, set both certificate paths before starting the server. Use a certificate whose subject alternative names include the address you open on the phone. For a local certificate authority, transfer only its public certificate to the phone over a trusted channel and trust it there. Keep private keys outside the project.
-
-```bash
-export FROST_WEB_CERT="$HOME/.local/share/frost/tls/server.pem"
-export FROST_WEB_KEY="$HOME/.local/share/frost/tls/server.key"
-python3 -m inv.web
-```
-
-The same port now accepts HTTPS only. Omit both variables to serve HTTP.
