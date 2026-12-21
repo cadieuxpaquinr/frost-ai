@@ -2,6 +2,19 @@
 
 Run `.venv/bin/python -m inv.web` from the project root. Open [Home](http://127.0.0.1:22330/) and tap **Inventory** to see confirmed units, including manually named containers. Tap the red × on a row and confirm **Remove** to remove that unit. Other units of the same product stay in inventory. The app refreshes automatically.
 
+## Photos and identification
+
+Tap an item's icon or name to see its best recent picture. FROST keeps a previous whole-item photo when a later sighting shows only part of the product. **Partial view** means there is no better photo. Tap a picture to zoom. **Find in my fridge** shows the last clear fridge frame with one box. A dashed box marks an estimated or last known position. Older inventories acquire photos as new sessions finish.
+
+Tap the pencil to change one unit.
+
+- **Find by code** accepts barcode digits. **Find by name** searches brands and product names, including French names without accents. Tap a result to assign its SKU and add it to recognition history. Search checks history, the local gallery and then the downloaded Canada catalog. It works offline.
+- **Custom** is for leftovers and other items you want to name yourself. Confirming **Remove SKU** clears that unit's product details. The unit stays SKU-free until you explicitly select a catalog result. Other units and historical SKU records are unaffected. All items without a SKU appear last.
+
+The gui retains selected product photos and one full fridge frame per storage. Set `settings.retain_photos` or `FROST_RETAIN_PHOTOS` to false to stop saving new gui photos. Existing evidence remains. Lower `settings.photo_overlap` or `FROST_PHOTO_OVERLAP` to classify more overlapping views as partial. Anyone with access to the inventory port can view these photos and edit identities.
+
+## Development dashboard
+
 Open the [development dashboard](http://127.0.0.1:22331/) to run videos through the Triton profile. Start Triton and set `development.gallery` to your FP16 index or export `FROST_GALLERY`. Development replays use fresh storage separate from the end-user inventory.
 
 - **Run full pipeline** replays IMG_0883.mov and IMG_0884.mov separately, then IMG_0885.mov through IMG_0887.mov as one linked inventory.
