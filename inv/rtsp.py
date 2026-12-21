@@ -26,7 +26,7 @@ def wait_listen(receiver, url):
     raise RuntimeError("RTSP listener did not start. See capture.log")
 
 
-def receiver_command(url, job, local):
+def receiver_command(url, job, local, segment_seconds=1):
     options = (
         ["-rtsp_flags", "listen", "-listen_timeout", "30"]
         if local
@@ -48,7 +48,7 @@ def receiver_command(url, job, local):
         "-f",
         "segment",
         "-segment_time",
-        "2",
+        str(segment_seconds),
         "-reset_timestamps",
         "1",
         str(job / "%07d.mkv"),
@@ -127,7 +127,9 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
             stack.callback(cleanup, p)
             return p
 
-        receiver = spawn(receiver_command(url, job, local))
+        receiver = spawn(
+            receiver_command(url, job, local, (capture or {}).get("segment_seconds", 1))
+        )
         if local:
             wait_listen(receiver, url)
             cmd = (

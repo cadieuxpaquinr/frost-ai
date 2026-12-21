@@ -45,6 +45,7 @@ def read(path):
 
 def recognition(c):
     for key, default in (
+        ("incremental", True),
         ("spatial_tracking", True),
         ("optical_flow", True),
         ("occlusion_tracking", True),
@@ -120,6 +121,13 @@ def load(profile=None, config=None):
         cfg[field] = os.getenv("FROST_" + field.upper(), cfg.get(field))
         if not isinstance(cfg[field], str) or not cfg[field]:
             raise ValueError(f"Expected a nonempty {field} string")
+    if "FROST_SEGMENT_SECONDS" in os.environ:
+        cfg.setdefault("capture", {})["segment_seconds"] = int(
+            os.environ["FROST_SEGMENT_SECONDS"]
+        )
+    interval = cfg.get("capture", {}).get("segment_seconds", 1)
+    if type(interval) is not int or not 1 <= interval <= 60:
+        raise ValueError("segment_seconds must be an integer between 1 and 60")
     service = cfg.pop("service", {})
     c = cfg.get("settings")
     if not isinstance(c, dict) or not isinstance(cfg.get("nodes", {}), dict):

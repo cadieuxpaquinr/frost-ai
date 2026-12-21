@@ -54,7 +54,17 @@ def settings(source, c):
     )
     if encoder not in allowed:
         raise ValueError(f"Invalid encoder. Choose from {allowed}")
-    return dict(backend=kind, width=w, height=h, fps=f, encoder=encoder)
+    interval = c.get("segment_seconds", 1)
+    if type(interval) is not int or not 1 <= interval <= 60:
+        raise ValueError("segment_seconds must be an integer between 1 and 60")
+    return dict(
+        backend=kind,
+        width=w,
+        height=h,
+        fps=f,
+        encoder=encoder,
+        segment_seconds=interval,
+    )
 
 
 def command(source, c, job, synthetic=False, *, url):

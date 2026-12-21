@@ -30,7 +30,7 @@ settings:
   arms: false
   partial_requires_motion: true
   hands: true
-  preview_seconds: 10
+  incremental: true
 x64_settings:
   reader: v6-small
   background_min_text: 6

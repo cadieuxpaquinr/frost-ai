@@ -18,6 +18,7 @@ user:
   #   width: 3840
   #   height: 2160
   #   fps: 60
+  #   segment_seconds: 1       # FROST_SEGMENT_SECONDS, keyframe aligned
   #   encoder: auto
 
 # Development GUI, isolated replays and local inference service
@@ -66,7 +67,7 @@ development:
 #   edge_check: true
 #   max_views: 5
 #   view_delta: 4
-#   preview_seconds: 10
+#   incremental: true          # FROST_INCREMENTAL, false waits for close
 #   preload: false
 #   keep_warm: [detect, visual, ocr]
 #   hands: true
