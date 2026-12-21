@@ -13,6 +13,12 @@ def affinity(x, y):
     overlap = iou(x["box"], y["box"])
     if same:
         return 2 + overlap - dist / 255
+    if x.get("sku") and not y.get("sku"):
+        hits = y.get("evidence", {}).get("barcode", [])
+        if (hits and set(hits) != {x["sku"]}) or dist > 30 or overlap < 0.55:
+            return -1
+        if x.get("state") in ("recently_removed", "pending_addition"):
+            return -1
     if dist > 60 or overlap < 0.35 and (dist > 15 or x["label"] != y["label"]):
         return -1
     return overlap + 1 - dist / 100
@@ -65,6 +71,8 @@ def run(d, c):
         x.update({k: v for k, v in y.items() if k != "id"})
         if old and not x["sku"]:
             x["sku"] = old
+            x["confidence"] = "medium"
+            x.setdefault("evidence", {})["carried_from_prior"] = True
         x["misses"] = 0
         state = "present" if x["sku"] else admit(y)
         if x["state"] != state:
@@ -78,6 +86,7 @@ def run(d, c):
         # Unresolved overlaps still protect against a spurious removal.
         if any(
             iou(x["box"], y["box"]) > 0.3
+            and (not x.get("sku") or affinity(x, y) >= 0 or y["count"] < 2)
             and not (
                 x.get("sku")
                 and y.get("sku")

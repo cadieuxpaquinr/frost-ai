@@ -53,3 +53,29 @@ class Inventory(unittest.TestCase):
             {x["sku"]: x["state"] for x in after},
             {"abc": "recently_removed", "other": "present"},
         )
+
+    def test_different_barcode_cannot_restore_removed_item(self):
+        first = step([], [item()])
+        lost = step(first, [])
+        unknown = dict(
+            item(),
+            sku=None,
+            category="unknown",
+            confidence="unknown",
+            evidence=dict(barcode=["other"]),
+        )
+        result = step(lost, [unknown])
+        self.assertFalse(any(x["state"] == "present" for x in result))
+
+    def test_pending_single_sighting_cannot_become_sku_from_unknown(self):
+        pending = step([], [dict(item(), count=1)])
+        unknown = dict(item(), sku=None, category="unknown", confidence="low")
+        self.assertFalse(any(x["state"] == "present" for x in step(pending, [unknown])))
+
+    def test_unrelated_unknown_cannot_borrow_identity(self):
+        first = step([], [item()])
+        replacement = dict(
+            item(), sku=None, sig=[51], category="unknown", confidence="low"
+        )
+        result = step(first, [replacement])
+        self.assertFalse(any(x["state"] == "present" for x in result))
