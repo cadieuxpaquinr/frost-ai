@@ -31,6 +31,8 @@ def read(path):
         data.setdefault("settings", {})["gallery"] = user.pop("gallery")
     data.update(user)
     development = data.pop("development", {})
+    if "log_level" in development:
+        data["log_level"] = development["log_level"]
     if "trace_dir" in development:
         data["trace_dir"] = development["trace_dir"]
     if "triton" in development:
@@ -118,6 +120,7 @@ def load(profile=None, config=None):
         if not isinstance(name, str) or not name:
             raise ValueError("Expected a profile name or YAML path")
         cfg = merge(read(PROFILES.get(name, name)), custom)
+    cfg.setdefault("log_level", "dev")
     for field in ("storage", "state", "source", "camera"):
         cfg[field] = os.getenv("FROST_" + field.upper(), cfg.get(field))
         if not isinstance(cfg[field], str) or not cfg[field]:

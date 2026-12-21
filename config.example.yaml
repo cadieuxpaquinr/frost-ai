@@ -23,6 +23,7 @@ user:
 
 # Development GUI, isolated replays and local inference service
 development:
+  log_level: dev              # debug, dev or release (FROST_LOG_LEVEL)
   web:
     enabled: true
     port: 22331

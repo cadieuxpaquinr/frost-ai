@@ -1,5 +1,6 @@
 import argparse, json, yaml, os, time, signal
 from pathlib import Path
+from inv.log import DEBUG, DEV, LEVELS, configure, log
 from inv.profiles import load, PROFILES
 from inv.capture import play, write, serve
 from inv.nodes.store import db, latest
@@ -38,6 +39,12 @@ def main():
         "pending",
     ):
         p.add_argument("--" + flag, action="store_true")
+    p.add_argument(
+        "--log-level",
+        type=str.lower,
+        choices=LEVELS,
+        help="Override FROST_LOG_LEVEL for this command",
+    )
     p.add_argument("--scenario")
     p.add_argument("--folder", default="gallery")
     p.add_argument("--limit", type=int)
@@ -62,6 +69,8 @@ def main():
         return show(PROFILES)
     try:
         cfg = load(o.profile, o.config)
+        level = configure(cfg["log_level"], o.log_level)
+        log(DEBUG, f"Command {o.command} log_level={level}")
     except (ValueError, OSError, yaml.YAMLError) as exc:
         p.error(str(exc))
     if cfg.get("trace_dir") and "FROST_TRACE_DIR" not in os.environ:
@@ -78,6 +87,12 @@ def main():
     from inv.backend import validate, execute
 
     validate(c)
+    log(
+        DEBUG,
+        f"Pipeline inference={c.get('inference', 'local')} sampling={c.get('sampling', 'fixed')} incremental={c['incremental']}",
+    )
+    if k in ("start", "benchmark", "replay", "retry", "catalog"):
+        log(DEV, f"Starting {k}")
     if c.get("triton") and (
         k in ("hardware", "start", "benchmark", "replay", "retry")
         or (k == "catalog" and a == ["index"])
@@ -127,6 +142,7 @@ def main():
         f = root / f"{time.time_ns()}.tmp"
         f.write_text(a[0])
         f.rename(f.with_suffix(".door"))
+        log(DEV, f"Queued door {a[0]}")
     elif k == "skip":
         guard = lock(root)
         jobs = pending(root)
