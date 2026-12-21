@@ -21,7 +21,7 @@ class Selection(unittest.TestCase):
         )
         self.assertTrue(out["clear"])
         self.assertEqual(
-            [e["time"] for e in out["events"] if e["kind"] == "partial"], [1, 2]
+            [e["time"] for e in out["events"] if e["kind"] == "partial"], [2]
         )
         activity.append(dict(time=5, kind="hands"))
         self.assertFalse(
@@ -30,3 +30,33 @@ class Selection(unittest.TestCase):
                 {"partial_requires_motion": True},
             )["clear"]
         )
+
+    def test_detail_can_rescue_still_label_but_not_blur_or_reach(self):
+        import cv2, numpy as np
+        from inv.nodes.quality import edge_detail
+
+        x = np.full((600, 400, 3), 240, np.uint8)
+        for y in range(50, 600, 60):
+            cv2.putText(
+                x, "PRODUCT", (10, y), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 4
+            )
+        for img, clear in [(x, True), (cv2.GaussianBlur(x, (19, 19), 4), False)]:
+            edge, acutance = edge_detail(img)
+            frames = [
+                dict(
+                    time=i,
+                    delta=0,
+                    blur=0.95,
+                    light=125,
+                    sharp=1,
+                    edge=edge,
+                    acutance=acutance,
+                )
+                for i in range(2)
+            ]
+            self.assertEqual(run(dict(frames=frames, activity=[]), {})["clear"], clear)
+            self.assertFalse(
+                run(dict(frames=frames, activity=[dict(time=1, kind="hands")]), {})[
+                    "clear"
+                ]
+            )

@@ -6,21 +6,27 @@ def run(d, c):
         # Grounded arm boxes alone can be persistent false hits on packaging.
         # Corroborate a partial reach with motion across an adjacent frame pair.
         times = set()
-        previous = None
         for frame in d["frames"]:
             if frame["delta"] > c.get("stable_delta", 0.025):
-                times.update((previous, frame["time"]))
-            previous = frame["time"]
+                times.add(frame["time"])
         events = [e for e in events if e["kind"] != "partial" or e["time"] in times]
     active = {e["time"] for e in events}
     for f in d["frames"]:
         moved = f["delta"] > c.get("stable_delta", 0.025)
         if moved:
             events.append(dict(time=f["time"], kind="motion"))
+        # A document blur model can reject crisp but closely framed labels.
+        # Two consecutive qualifying views are still required for a stable run.
+        edge_ok = (
+            c.get("edge_check", True)
+            and f.get("edge", 0) > 150
+            and f.get("acutance", 0) > 0.035
+            and f["blur"] < 0.99
+        )
         if (
             moved
             or f["time"] in active
-            or f["blur"] > c.get("blur_limit", 0.6)
+            or (f["blur"] > c.get("blur_limit", 0.6) and not edge_ok)
             or not 15 < f["light"] < 245
         ):
             if len(group) >= 2:
