@@ -4,6 +4,7 @@ import math
 import os
 import platform
 from inv import master
+from inv.recorders import segment_seconds
 
 PROFILES = {
     "general": "inventory.yaml",
@@ -125,9 +126,7 @@ def load(profile=None, config=None):
         cfg.setdefault("capture", {})["segment_seconds"] = int(
             os.environ["FROST_SEGMENT_SECONDS"]
         )
-    interval = cfg.get("capture", {}).get("segment_seconds", 1)
-    if type(interval) is not int or not 1 <= interval <= 60:
-        raise ValueError("segment_seconds must be an integer between 1 and 60")
+    segment_seconds(cfg.get("capture", {}))
     service = cfg.pop("service", {})
     c = cfg.get("settings")
     if not isinstance(c, dict) or not isinstance(cfg.get("nodes", {}), dict):

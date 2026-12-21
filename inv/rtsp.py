@@ -117,7 +117,10 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
         raise ValueError("Expected an RTSP URL, file, V4L2 device or CSI sensor")
     # A replay may reuse a CSI or NVENC camera config. Its publisher always
     # uses the file codec, independent of live sensor and encoder settings.
-    c = settings(source, {} if file else capture or {})
+    options = capture or {}
+    if file:
+        options = {"segment_seconds": options.get("segment_seconds", 1)}
+    c = settings(source, options)
     url = endpoint() if local else source
     gst = c["backend"] == "argus"
     with (job / "capture.log").open("w") as log, ExitStack() as stack:
@@ -127,9 +130,7 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
             stack.callback(cleanup, p)
             return p
 
-        receiver = spawn(
-            receiver_command(url, job, local, (capture or {}).get("segment_seconds", 1))
-        )
+        receiver = spawn(receiver_command(url, job, local, c["segment_seconds"]))
         if local:
             wait_listen(receiver, url)
             cmd = (
