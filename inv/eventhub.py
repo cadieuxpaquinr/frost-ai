@@ -3,13 +3,18 @@
 import threading
 import time
 from pathlib import Path
+
+import yaml
+
 from inv.dashboard import Updates
 from inv.notifications import Notifications
 
 
 class EventHub:
-    def __init__(self, dashboard):
+    def __init__(self, dashboard, console=None):
         self.dashboard = dashboard
+        self.console = console
+        self.server = None
         self.watch = Notifications()
         self.changed = threading.Condition()
         self.revision = 0
@@ -20,6 +25,34 @@ class EventHub:
         self.exited = set()
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
+        if console:
+            self.health = threading.Thread(target=self.check_health, daemon=True)
+            self.health.start()
+
+    def check_health(self):
+        # Triton has no readiness event stream. Never make the trace reader
+        # or a viewer wait on a network health check.
+        while not self.closed:
+            refresh = self.console.changed.is_set() or self.server is None
+            self.console.changed.clear()
+            try:
+                status = (
+                    self.console.status()
+                    if refresh
+                    else dict(self.server, triton=self.console.triton_status())
+                )
+            except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
+                from inv.log import RELEASE, log
+
+                log(RELEASE, f"Dashboard health check failed: {exc}")
+            else:
+                with self.changed:
+                    if status != self.server:
+                        self.server = status
+                        if self.snapshots:
+                            self.revision += 1
+                            self.changed.notify_all()
+            self.console.changed.wait(2)
 
     def close(self):
         with self.changed:
@@ -27,6 +60,9 @@ class EventHub:
             self.changed.notify_all()
         self.watch.notify()
         self.thread.join()
+        if self.console:
+            self.console.changed.set()
+            self.health.join()
         self.watch.close()
 
     def subscribe(self):
@@ -52,7 +88,7 @@ class EventHub:
                 del d.live[key]
             else:
                 pids.add(int(timeline.folder.parent.name.split("-")[1]))
-        for folder in list(paths):
+        for folder in paths.copy():
             if (
                 folder.name.startswith("session-")
                 or d.timeline
@@ -91,7 +127,7 @@ class EventHub:
                 if timeline:
                     s["trace_revision"] = str(timeline.offset)
                     if s["running"]:
-                        for name, row in s["stages"].items():
+                        for name in s["stages"]:
                             self.expiries[s["run"], name] = tuple(
                                 sorted(t + 1 for t in timeline.stages[name].recent)
                             )
@@ -123,6 +159,8 @@ class EventHub:
                 status["elapsed"] += age
                 if status["phase"] == "Draining":
                     status["post_close"] += age
+            if self.server:
+                status["server"] = self.server
             return self.revision, status
 
     def run(self):
@@ -138,6 +176,8 @@ class EventHub:
         deadline = None
         while not self.closed:
             if events:
+                if "config" in events and self.console:
+                    self.console.changed.set()
                 topology = bool(
                     events & {"sources", "overflow", "config"}
                     or any(isinstance(v, int) for v in events)

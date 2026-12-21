@@ -1,8 +1,9 @@
 import json
-from pathlib import Path
+import subprocess
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from inv import monitor, telemetry
@@ -29,10 +30,34 @@ class HubTests(unittest.TestCase):
                 return s
         self.fail("No matching notification")
 
+    def drain(self):
+        # File creation, writing and closing can arrive in separate batches.
+        while True:
+            self.rev, update = self.hub.wait(self.rev, "auto", 0.05)
+            if not update:
+                return
+
+    def test_worker_exit_without_final_event(self):
+        p = self.root / "worker"
+        p.mkdir()
+        with subprocess.Popen(["sleep", "30"]) as proc:
+            try:
+                self.dashboard.proc = proc
+                live = self.root / f"live-{proc.pid}-test" / "session-test"
+                live.mkdir(parents=True)
+                (live / "ready").touch()
+                self.until(lambda s: s.get("run") == "session-test")
+                proc.kill()
+                self.until(lambda s: not s["sources"])
+            finally:
+                proc.kill()
+
     def test_external(self):
-        cfg = dict(
-            _monitor=str(self.root), settings={"reader": "server"}, storage="test"
-        )
+        cfg = {
+            "_monitor": str(self.root),
+            "settings": {"reader": "server"},
+            "storage": "test",
+        }
         with monitor.publisher(cfg), monitor.session(cfg, self.root):
             self.until(lambda s: s["running"])
             telemetry.emit("queue", stage="hands", image=None, id="a")
@@ -41,8 +66,7 @@ class HubTests(unittest.TestCase):
             telemetry.emit("finish", stage="hands", id="a")
             self.until(lambda s: s["stages"]["hands"]["actual"] == 1)
             self.assertTrue(active["stages"]["hands"]["slots"][0]["busy"])
-            while self.hub.wait(self.rev, "auto", 0.05)[1] is not None:
-                self.rev, _ = self.hub.wait(self.rev, "auto")
+            self.drain()
             with patch.object(
                 self.dashboard, "replay_status", wraps=self.dashboard.replay_status
             ) as read:
@@ -64,13 +88,13 @@ class HubTests(unittest.TestCase):
         def init(n):
             return (
                 json.dumps(
-                    dict(
-                        event="init",
-                        total=n,
-                        reader="cpu",
-                        stages={},
-                        time=time.monotonic(),
-                    )
+                    {
+                        "event": "init",
+                        "total": n,
+                        "reader": "cpu",
+                        "stages": {},
+                        "time": time.monotonic(),
+                    }
                 )
                 + "\n"
             )
@@ -83,6 +107,7 @@ class HubTests(unittest.TestCase):
         second = self.until(lambda s: s.get("total") == 2)
         self.assertNotEqual(first["generation"], second["generation"])
         self.assertEqual(self.hub.wait(0, "dev")[1]["total"], 2)
+        self.drain()
         with patch.object(self.dashboard, "replay_status") as read:
             self.assertIsNone(self.hub.wait(self.rev, "dev", 0.15)[1])
             read.assert_not_called()

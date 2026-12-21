@@ -73,6 +73,7 @@ class Server:
         self.folder = root / "queue"
         self.folder.mkdir(exist_ok=True)
         self.stop = threading.Event()
+        self.status_changed = threading.Event()
         self.guard = threading.RLock()
         self.waiting = deque()
         self.active = None
@@ -218,9 +219,11 @@ class Server:
                         if not done and not self.listener and not accepted:
                             if listening(proc.pid, o.push_port):
                                 self.listener = proc
+                                self.status_changed.set()
                         if not accepted and any(job.glob("*.mkv")):
                             with self.guard:
                                 self.live = job
+                                self.status_changed.set()
                                 self.enqueue(job, "push")
                                 accepted = True
                         if done:
@@ -243,6 +246,7 @@ class Server:
                     self.listener = None
                     with self.guard:
                         self.live = None
+                    self.status_changed.set()
             if not accepted:
                 shutil.rmtree(job)
                 if not self.stop.is_set():

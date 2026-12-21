@@ -107,23 +107,29 @@ class Control:
         self.restart = restart
         self.guard = threading.Lock()
         self.updated = 0
+        self.status_lock = threading.Lock()
+        self.changed = getattr(service, "status_changed", None) or threading.Event()
         self.restarting = None
         self.error = None
         access_key()
 
-    def status(self):
+    def triton_status(self):
         from inv.triton import settings
 
-        if time.monotonic() - self.updated > 2:
-            self.online = ready(settings()["endpoint"])
-            self.updated = time.monotonic()
+        with self.status_lock:
+            if time.monotonic() - self.updated >= 2:
+                self.online = ready(settings()["endpoint"])
+                self.updated = time.monotonic()
+            return "Ready" if self.online else "Offline"
+
+    def status(self):
         state = self.service.status() if self.service else None
         return dict(
             console.profiles(),
             boot=BOOT,
             mode="Release" if state else "Web",
             frost="Online" if not state or state["ready"] else "Starting",
-            triton="Ready" if self.online else "Offline",
+            triton=self.triton_status(),
             restarting=self.restarting,
             error=self.error,
         )
@@ -169,6 +175,7 @@ class Control:
                 callback = self.restart
             self.restarting = target
             self.error = None
+            self.changed.set()
             threading.Timer(0.35, callback).start()
             return dict(boot=BOOT)
 
@@ -209,3 +216,4 @@ class Control:
         finally:
             self.updated = 0
             self.restarting = None
+            self.changed.set()

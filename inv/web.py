@@ -1,7 +1,6 @@
 """Independent Linux HTTP listeners for the inventory and development GUIs."""
 
 import json
-import time
 import zlib
 import yaml
 from inv import admin
@@ -135,6 +134,12 @@ def handler(
 ):
     console = admin.Control(dashboard, service, restart) if dev and dashboard else None
 
+    hub = None
+    if console:
+        from inv.eventhub import EventHub
+
+        hub = EventHub(dashboard, console)
+
     def products(con, mode, query):
         directory = Path(gallery or root / "index")
         mode_name = (
@@ -229,26 +234,26 @@ def handler(
             if self.command == "HEAD":
                 return
             stream = Updates()
-            heartbeat = 0
+            revision = 0
+            self.connection.settimeout(10)
             try:
                 while True:
-                    status = dashboard.status(source)
-                    status["camera"] = stream.camera(dashboard.camera(status))
-                    packet = stream.encode(
-                        status,
-                        dashboard.image,
-                        dashboard.trace_data if timeline else None,
-                    )
-                    if packet or time.monotonic() >= heartbeat:
-                        payload = packet or b": alive\n\n"
-                        if compressor:
-                            # Never hold slot changes until a compression block fills.
-                            payload = compressor.compress(payload) + compressor.flush(
-                                zlib.Z_SYNC_FLUSH
-                            )
-                        self.wfile.write(payload)
-                        heartbeat = time.monotonic() + 5
-                    time.sleep(0.025 if status["running"] else 0.55)
+                    revision, status = hub.wait(revision, source)
+                    if status is None:
+                        payload = b": alive\n\n"
+                    else:
+                        payload = stream.encode(
+                            status,
+                            dashboard.image,
+                            dashboard.trace_data if timeline else None,
+                        )
+                        if not payload:
+                            continue
+                    if compressor:
+                        payload = compressor.compress(payload) + compressor.flush(
+                            zlib.Z_SYNC_FLUSH
+                        )
+                    self.wfile.write(payload)
             except (ConnectionError, TimeoutError):
                 return
 
@@ -500,6 +505,7 @@ def handler(
             except sqlite3.Error:
                 self.send_error(503)
 
+    Handler.hub = hub
     return Handler
 
 
@@ -563,6 +569,8 @@ def serve_release(service, options):
                 )
             )
         for addr, port, request in handlers:
+            if request.hub:
+                stack.callback(request.hub.close)
             server = stack.enter_context(ThreadingHTTPServer((addr, port), request))
             Thread(target=server.serve_forever, daemon=True).start()
             stack.callback(server.shutdown)
@@ -608,6 +616,7 @@ def main():
                 )
             )
             if dashboard:
+                stack.callback(server.RequestHandlerClass.hub.close)
                 flag = stack.enter_context(
                     (dashboard.root / "dashboard.lock").open("a")
                 )

@@ -143,6 +143,10 @@ function tiles(parent,jobs,slots,previous) {
 }
 function disabled() {
   const locked=!!(starting||state?.running);
+  const servicesLocked=locked||uploading||!!server?.restarting;
+  for(const el of document.querySelectorAll(".service")){
+    if(el.disabled!==servicesLocked)el.disabled=servicesLocked;
+  }
   if($("#full").disabled!==locked)$("#full").disabled=locked;
   const noVideo=locked||!$("#videos").value;
   if($("#run").disabled!==noVideo)$("#run").disabled=noVideo;
@@ -155,9 +159,23 @@ function camera(bytes){
   if(bytes)button.firstChild.src="data:image/jpeg;base64,"+bytes;
   else button.firstChild.removeAttribute("src");
 }
+let clockTimer;
+function syncClock(s){
+  clearTimeout(clockTimer);
+  const start=performance.now();
+  function tick(){
+    const drift=s.running?(performance.now()-start)/1000:0;
+    const draining=s.phase==="Draining";
+    text($("#post"),((s.post_close||0)+(draining?drift:0)).toFixed(2)+"s");
+    const t=Math.floor(s.elapsed+drift);
+    text($("#elapsed"),[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,"0")).join(":"));
+    if(s.running)clockTimer=setTimeout(tick,draining?50:200);
+  }
+  tick();
+}
 function render(s,page) {
   const previous=state;
-  if (s.run!==state?.run) {
+  if (s.run!==state?.run || s.generation!==state?.generation) {
     desk.reset();
     $("#stages").replaceChildren();
     currentImage=null;
@@ -181,9 +199,8 @@ function render(s,page) {
   if(s.camera!==previous?.camera||s.camera&&$("#inset").disabled)camera(s.camera);
   state=s;
   disabled();
-  text($("#post"),(s.post_close||0).toFixed(2)+"s");
-  const t=Math.floor(s.elapsed);
-  text($("#elapsed"),[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,"0")).join(":"));
+  syncClock(s);
+  if(s.server && (s.server!==previous?.server || s.running!==previous?.running))showServer(s.server);
   text($("#phase"),s.phase);
   $("#phase").classList.toggle("running",s.running);
   text($("#current"),s.name ? s.index+" / "+s.total+" · "+s.name : "");
@@ -262,6 +279,7 @@ $("#file").onchange=async e=>{
 let stream,frameRequest;
 function follow(){
   stream?.close();
+  clearTimeout(clockTimer);
   cancelAnimationFrame(frameRequest);
   frameRequest=null;
   if(document.hidden)return;
@@ -301,6 +319,8 @@ function follow(){
     });
   };
   stream.onerror=()=>{
+    clearTimeout(clockTimer);
+    showServer(null);
     camera(null);
     text($("#phase"),"Reconnecting…");
   };
@@ -354,9 +374,8 @@ function lookupGraph(s) {
 }
 
 let server, pendingBoot, editing=false;
-async function refreshServer(){
-  try{
-    const data=await api("server");
+function showServer(data){
+  if(data){
     if(pendingBoot && pendingBoot!==data.boot) return location.reload();
     const profile=$("#profile");
     if(!editing && (server?.revision!==data.revision || String(server?.profiles)!==String(data.profiles))){
@@ -376,7 +395,7 @@ async function refreshServer(){
     if(data.error) message(data.error);
     else if(server?.restarting==="triton"&&!data.restarting) message("Triton is ready.");
     server=data;
-  }catch{
+  }else{
     text($("#frost small"),pendingBoot?"Restarting":"Offline");
     text($("#triton small"),"Unknown");
     document.querySelectorAll(".service").forEach(b=>b.classList.remove("online"));
@@ -402,8 +421,5 @@ for(const id of ["frost","triton"]) $("#"+id).onclick=async()=>{
     const result=await admin({action:"restart",target:id});
     if(frost) pendingBoot=result.boot;
     message("Restart requested.");
-    refreshServer();
   }catch(e){message(e.message);}
 };
-refreshServer();
-setInterval(()=>{if(!document.hidden) refreshServer();},2000);
