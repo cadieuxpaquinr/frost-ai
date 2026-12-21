@@ -20,7 +20,7 @@ def main():
     )
     p.add_argument(
         "command",
-        choices="hardware start door replay history list name explain nodes catalog retry skip contracts invoke benchmark profiles".split(),
+        choices="hardware start door replay history list scene name explain nodes catalog retry skip contracts invoke benchmark profiles".split(),
     )
     p.add_argument("args", nargs="*")
     p.add_argument(
@@ -158,7 +158,7 @@ def main():
     elif k == "name":
         with con:
             con.execute("insert or replace into names values(?,?)", (a[0], a[1]))
-    elif k in ("list", "explain"):
+    elif k in ("list", "scene", "explain"):
         x = latest(con, o.provisional, root)
         names = dict(con.execute("select id,name from names"))
         if k == "explain":
@@ -189,6 +189,32 @@ def main():
                 ),
             )
 
+        if k == "scene":
+            fields = (
+                "id",
+                "sku",
+                "state",
+                "camera",
+                "bbox",
+                "z",
+                "visibility",
+                "visible_fraction",
+                "occluded_by",
+                "last_seen_session",
+                "confidence",
+            )
+            return show(
+                dict(
+                    session=x.get("session"),
+                    status=x["status"],
+                    objects=[
+                        dict(name=display(v), **{f: v.get(f) for f in fields})
+                        for v in x["inventory"]
+                        if v["state"] != "removed"
+                    ],
+                )
+            )
+
         show(
             dict(
                 status=x["status"],
@@ -206,6 +232,7 @@ def main():
                         sku=v["sku"],
                         name=display(v),
                         confidence=v["confidence"],
+                        visibility=v.get("visibility"),
                     )
                     for v in x["inventory"]
                     if v["state"] == state
