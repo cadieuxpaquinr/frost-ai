@@ -2,6 +2,16 @@ def run(d, c):
     runs = []
     group = []
     events = d["activity"].copy()
+    if c.get("partial_requires_motion", False):
+        # Grounded arm boxes alone can be persistent false hits on packaging.
+        # Corroborate a partial reach with motion across an adjacent frame pair.
+        times = set()
+        previous = None
+        for frame in d["frames"]:
+            if frame["delta"] > c.get("stable_delta", 0.025):
+                times.update((previous, frame["time"]))
+            previous = frame["time"]
+        events = [e for e in events if e["kind"] != "partial" or e["time"] in times]
     active = {e["time"] for e in events}
     for f in d["frames"]:
         moved = f["delta"] > c.get("stable_delta", 0.025)

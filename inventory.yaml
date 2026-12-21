@@ -16,6 +16,7 @@ settings:
   segmentation: true
   pose: true
   arms: true
+  partial_requires_motion: true
   hands: true
   preview_seconds: 10
 nodes: {}
