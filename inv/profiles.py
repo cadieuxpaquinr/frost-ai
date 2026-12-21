@@ -71,6 +71,9 @@ def load(profile=None, config=None):
     if c.get("inference") == "triton":
         from inv.triton import settings, concurrency
 
+        if type(c.get("streaming", True)) is not bool:
+            raise ValueError("streaming must be boolean")
+
         if c.get("preload") or any(
             c.get(k, True) for k in ("arms", "pose", "segmentation", "magika")
         ):

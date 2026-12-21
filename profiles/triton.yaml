@@ -20,6 +20,9 @@ settings:
   background_similarity_floor: 0.4
   background_min_text: 2
   inference: triton
+  streaming: true
+  queue_depth: 8
+  slots: {detect: 2, visual: 8, ocr_det: 3, ocr_rec: 2}
   device: cpu
   precision: auto
   allow_cpu_fallback: false
