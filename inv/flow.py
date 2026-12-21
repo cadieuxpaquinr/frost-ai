@@ -47,30 +47,40 @@ class Lane:
         finally:
             self.queue.close()
 
-    def crops(self, context, segments):
+    def crops(self, context, segments, first=None):
         """Run an independent, ordered crop batch as soon as one frame is ready."""
 
         def work():
             r = self.runtime
             r.session, r.correlation, _ = context
             r.parent, frame = segments.result()
-            paths = [o["crop"] for o in frame["segments"]]
+            if first is None:
+                done = {}
+                paths = [o["crop"] for o in frame["segments"]]
+            else:
+                done = first.result()
+                paths = [
+                    v["crop"]
+                    for tr in frame["tracks"]
+                    for v in tr["views"]
+                    if v["crop"] not in done
+                ]
             if not paths:
-                return {}
+                return done
             args = {key: [] for key in stages[self.node][0].split()}
             response = r.call(self.node, crops=paths, **args)
             key = {"barcode": "codes", "visual": "vectors", "ocr": "texts"}[self.node]
-            return dict(zip(paths, response[key], strict=True))
+            return done | dict(zip(paths, response[key], strict=True))
 
         return self.queue.submit(work)
 
-    def rank(self, context, tracked, frames):
+    def rank(self, context, tracked, branches):
         def work():
             r = self.runtime
             r.session, r.correlation, _ = context
             r.parent, data = tracked.result()
-            hits = gather(frames, "barcode")
-            vectors = gather(frames, "visual")
+            hits = branches["barcode"].result()
+            vectors = branches["visual"].result()
             codes = [
                 sorted({code for v in tr["views"] for code in hits[v["crop"]]})
                 for tr in data["tracks"]
@@ -108,7 +118,7 @@ class Lane:
             elif dependencies:
                 r.parent, data = dependencies[0].result()
             if readings is not None:
-                texts = gather(readings, "ocr")
+                texts = readings.result()
                 data = dict(
                     data,
                     texts=[
@@ -141,10 +151,6 @@ class Lane:
         return self.queue.submit(work, monitor=monitor)
 
 
-def gather(frames, stage):
-    return {p: v for f in frames for p, v in f.branches[stage].result().items()}
-
-
 class Flow:
     downstream = ("barcode", "visual", "ocr", "fusion")
 
@@ -175,14 +181,14 @@ class Flow:
         for lane in [*self.detectors, *self.lanes.values()]:
             lane.close()
 
-    def crop(self, context, view, cache):
+    def crop(self, context, view, cache, early=True):
         key = (view["group"], view.get("path"))
         if cache is not None and key in cache:
             return cache[key]
         detected = next(self.detector).submit(context, initial={"views": [view]})
         segments = self.lanes["segment"].submit(context, [detected])
         frame = Frame(segments, {})
-        if self.parallel:
+        if self.parallel and early:
             for node in ("barcode", "visual", "ocr"):
                 if node != "ocr" or self.early_ocr:
                     frame.branches[node] = self.lanes[node].crops(context, segments)
@@ -193,19 +199,28 @@ class Flow:
     def submit_group(self, context, views, cache, ids):
         for node in ("visual", "fusion"):
             self.lanes[node].runtime.history = self.owner.history
-        frames = [self.crop(context, view, cache) for view in views]
+        frames = [
+            self.crop(context, view, cache, early=i == 0)
+            for i, view in enumerate(views)
+        ]
         previous = self.lanes["track"].submit(
             context, [f.segments for f in frames], ids=ids
         )
         if self.parallel:
-            previous = self.lanes["visual"].rank(context, previous, frames)
+            # Overlap work on the opening frame with detection of later views.
+            # Once tracks are ranked, enqueue only the additional selected crops.
+            branches = {
+                node: self.lanes[node].crops(context, previous, first)
+                for node, first in frames[0].branches.items()
+            }
+            previous = self.lanes["visual"].rank(context, previous, branches)
             if not self.early_ocr:
                 previous = self.lanes["ocr"].submit(context, [previous])
             return self.lanes["fusion"].submit(
                 context,
                 [previous],
                 preview=views[-1],
-                readings=frames if self.early_ocr else None,
+                readings=branches.get("ocr"),
             )
         for k in self.downstream:
             previous = self.lanes[k].submit(context, [previous], preview=views[-1])
