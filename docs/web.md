@@ -21,6 +21,12 @@ Open the [development dashboard](http://127.0.0.1:22331/) to follow active infer
 
 **Post-close** measures time spent draining the pipeline after recording ends. Dashboard replays accumulate this across clips. **P95** is the nearest-rank 95th percentile of completed request durations per stage, in milliseconds, excluding queue wait and failures.
 
+### Reading the sampler
+
+**Decoding** counts every frame returned by the segment decoder. One batch covers consecutive reads until the next candidate or segment boundary. Live rate, mean and P95 use batches. The slot keeps the last available decoded image while the next batch runs. Hover a completed batch on the timeline for its frame count.
+
+**Blur & light** checks candidates in adaptive mode. **Sampling** counts frames saved for downstream analysis and times color conversion and JPEG writing. Fixed mode skips the blur probe and includes OpenCV retrieval in decoding. Both rows use one synchronous slot. Total work sums measured intervals and excludes time waiting for segments, opening files, selection bookkeeping and the separate quality checks. The rows do not measure RTSP publishing or the entire sampler call.
+
 ### Desktop dashboard
 
 The main preview stays aligned with the analyzed image. During recording, the **Live** inset shows a newer camera view without boxes. Local FFmpeg publishers reuse decoded frames for the inset. Native RTSP and CSI previews follow source keyframes to limit decoding work, so a long keyframe interval can make the inset update less frequently. When the stream is unavailable, the inset stays in place and displays **no stream** on black. The inference pipeline still uses the RTSP recording.
