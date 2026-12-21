@@ -1,6 +1,8 @@
 """Independent Linux HTTP listeners for the inventory and development GUIs."""
 
 import json
+import yaml
+from inv import admin
 import fcntl
 import sqlite3
 import subprocess
@@ -119,7 +121,9 @@ DEV_ASSETS = {
 }
 
 
-def handler(root, dev, dashboard=None, service=None, control=False, gallery=None):
+def handler(root, dev, dashboard=None, service=None, control=False, gallery=None, restart=None):
+    console = admin.Control(dashboard, service, restart) if dev and dashboard else None
+
     def products(con, mode, query):
         directory = Path(gallery or root / "index")
         mode_name = (
@@ -230,6 +234,8 @@ def handler(root, dev, dashboard=None, service=None, control=False, gallery=None
             if not dev and path == "/api/inventory":
                 return self.query()
             if dev and dashboard:
+                if path == "/api/server":
+                    return self.respond(console.status())
                 if path == "/api/status":
                     source = parse_qs(urlsplit(self.path).query).get("source", ["auto"])[0]
                     return self.respond(dashboard.status(source))
@@ -244,6 +250,20 @@ def handler(root, dev, dashboard=None, service=None, control=False, gallery=None
         do_HEAD = do_GET
 
         def do_POST(self):
+            if console and self.path == "/api/admin":
+                if not admin.allowed(self):
+                    return self.respond({"error": "Developer key required"}, status=403)
+                try:
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if self.headers.get_content_type() != "application/json" or not 0 < size <= 262144:
+                        raise ValueError("Expected a JSON request")
+                    data = json.loads(self.rfile.read(size))
+                    if not isinstance(data, dict):
+                        raise ValueError("Invalid request")
+                    return self.respond(console.handle(data))
+                except (ValueError, OSError, TypeError, AttributeError, KeyError, yaml.YAMLError) as exc:
+                    return self.respond({"error": str(exc)}, status=400)
+
             if (
                 service
                 and not dev
@@ -308,7 +328,10 @@ def handler(root, dev, dashboard=None, service=None, control=False, gallery=None
                         or not isinstance(data["video"], (str, type(None)))
                     ):
                         return self.send_error(400)
-                    dashboard.start(data["video"])
+                    with console.guard:
+                        if console.restarting:
+                            raise ValueError("Restart in progress.")
+                        dashboard.start(data["video"])
                     return self.respond({"started": True}, status=202)
                 except BlockingIOError:
                     return self.respond(
@@ -445,6 +468,7 @@ def serve_release(service, options):
                         dev,
                         dashboard,
                         service,
+                        restart=service.request_restart,
                         gallery=service.cfg["settings"].get("gallery"),
                     ),
                 )
@@ -479,7 +503,7 @@ def main():
             server = stack.enter_context(
                 ThreadingHTTPServer(
                     (host, port),
-                    handler(root, dev, dashboard, gallery=options.get("FROST_GALLERY")),
+                    handler(root, dev, dashboard, gallery=options.get("FROST_GALLERY"), restart=lambda: servers[0].shutdown()),
                 )
             )
             if dashboard:
@@ -495,6 +519,8 @@ def main():
                 Thread(target=server.serve_forever, daemon=True).start()
                 stack.callback(server.shutdown)
             servers[0].serve_forever()
+    if servers:
+        admin.reexec()
 
 
 if __name__ == "__main__":

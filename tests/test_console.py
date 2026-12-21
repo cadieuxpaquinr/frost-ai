@@ -53,3 +53,20 @@ class SettingsTests(unittest.TestCase):
         self.edit(inventory=str(root / "inventory.sqlite"), target="user")
         self.assertEqual(master.document()["user"]["storage"], "custom")
         self.assertEqual(master.document()["user"]["state"], str(root.parent))
+
+    def test_admin_origin_and_busy_restart(self):
+        from inv.admin import Control, allowed, access_key
+        from unittest.mock import Mock
+
+        request = Mock(client_address=("10.0.0.1", 80), headers={"Host":"test", "Origin":"http://test"})
+        self.assertFalse(allowed(request))
+        request.headers["X-Frost-Key"] = access_key()
+        self.assertTrue(allowed(request))
+        request.headers["Origin"] = "http://wrong"
+        self.assertFalse(allowed(request))
+        dashboard = Mock()
+        dashboard.status.return_value = {"running": True}
+        control = Control(dashboard, None, Mock())
+        with self.assertRaises(ValueError):
+            control.handle(dict(action="restart", target="frost"))
+        control.restart.assert_not_called()

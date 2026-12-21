@@ -59,6 +59,7 @@ def main():
     )
     o = p.parse_args()
     if o.release:
+        import inv.admin  # snapshot exported logging level before configure()
         if o.command:
             p.error("--release is a standalone mode")
         o.command = "start"

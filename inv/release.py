@@ -338,6 +338,12 @@ class Server:
             self.threads.append(t)
             t.start()
 
+    restarting = False
+
+    def request_restart(self):
+        self.restarting = True
+        self.stop.set()
+
     def run(self, options):
         from inv.web import serve_release
 
@@ -365,6 +371,9 @@ class Server:
                     t.join()
             if self.crashed:
                 raise RuntimeError("Server worker stopped")
+        if self.restarting:
+            from inv.admin import reexec
+            reexec()
 
 
 def client(cfg, command, args):
