@@ -36,6 +36,7 @@ development:
     port: 22331
   videos: photos/custom
   queue_preview: 4
+  # inventory: state/fridge    # optional starting inventory copied into each replay group
   # state: state/development
   # trace_dir: state/traces     # CLI only, saves images and events until deleted
   # upload_mb: 1024

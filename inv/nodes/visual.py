@@ -135,7 +135,7 @@ def encode_crops(paths, c):
         encoded = stage(cfg, "visual").map(remote_encoder(cfg), images())
     else:
         enc = build(c.get("precision", "fp16"), c.get("device", "cuda"))
-        encoded = map(enc, images())
+        encoded = (telemetry.serial("visual", x, enc, x) for x in images())
     for full in encoded:
         yield 0.75 * full + 0.25 * next(encoded)
 

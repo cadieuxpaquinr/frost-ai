@@ -1,3 +1,4 @@
+from inv.telemetry import serial
 from functools import lru_cache
 import cv2
 from inv.ocr_models import READERS, weights
@@ -110,7 +111,8 @@ def run(d, c):
         dispatch = map
 
     def read(job):
-        return model(cv2.imread(job[1]))
+        image = cv2.imread(job[1])
+        return model(image) if c.get("triton") else serial("ocr", image, model, image)
 
     for (i, _), text in zip(jobs, dispatch(read, jobs), strict=True):
         out[i].append(text)

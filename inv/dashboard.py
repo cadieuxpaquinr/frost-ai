@@ -267,7 +267,7 @@ class Dashboard:
 
             self.idle = {
                 k: Stage(n).status(0, self.limit, False)
-                for k, n in stages(load("triton")["settings"]).items()
+                for k, n in stages(load()["settings"]).items()
             }
         except (ImportError, ValueError, FileNotFoundError):
             # The standalone web command also works without the model environment.

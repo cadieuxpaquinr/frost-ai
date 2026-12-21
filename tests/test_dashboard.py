@@ -9,6 +9,26 @@ from inv.dashboard import Dashboard, Timeline
 
 
 class DashboardTests(unittest.TestCase):
+    def test_seed_is_a_copy(self):
+        from inv.dev_run import copy_inventory, stages
+        from inv.nodes.store import db
+        from contextlib import closing
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            target = root / "copy"
+            target.mkdir()
+            with closing(db(root)) as con:
+                con.execute("insert into names values('x', 'test')")
+                con.commit()
+                copy_inventory(root, target)
+                with closing(db(target)) as other:
+                    self.assertEqual(other.execute("select name from names").fetchone(), ("test",))
+                    other.execute("delete from names")
+                    other.commit()
+                self.assertEqual(con.execute("select count(*) from names").fetchone(), (1,))
+        self.assertEqual(stages({})["ocr"], 1)
+
     def test_latency_and_drain_time(self):
         t = Timeline(Path("."))
         t.apply(dict(event="init", stages={"visual": 1}, time=0, total=2, reader="cpu"))

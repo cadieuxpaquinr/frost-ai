@@ -1,3 +1,4 @@
+from inv.telemetry import serial
 from functools import lru_cache
 import cv2 as cv, torch
 from torchvision.ops import nms
@@ -41,7 +42,7 @@ def run(d, c):
                 return_tensors="pt",
             ).to(c["device"])
             pred = p.post_process_grounded_object_detection(
-                m(**inp),
+                serial("detect", x, lambda: m(**inp)),
                 inp.input_ids,
                 threshold=c.get("threshold", 0.23),
                 target_sizes=[(v, u)],
