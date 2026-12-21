@@ -37,7 +37,11 @@ def read(path):
 
 
 def recognition(c):
-    for key, default in (("catalog_cache", True), ("always_ocr", False)):
+    for key, default in (
+        ("inventory_barcode_first", True),
+        ("catalog_cache", True),
+        ("always_ocr", False),
+    ):
         env = "FROST_" + key.upper()
         if env in os.environ:
             value = os.environ[env].strip().lower()

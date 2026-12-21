@@ -101,20 +101,36 @@ def run(d, c):
     if not d["tracks"] and not d["codes"]:
         return {"matches": []}
     mode = c.get("precision", "fp16")
-    codes, ref, meta = catalog(c)
     pairs = list(zip(d["tracks"], d["codes"], strict=True))
 
-    def known(hits):
-        return len(hits) == 1 and hits[0] in meta
+    prior = c.get("sku_history", {}) if c.get("inventory_barcode_first", True) else {}
+    bank = None
+    matches = []
+    todo = []
+    for i, (track, hits) in enumerate(pairs):
+        if len(hits) == 1:
+            code = hits[0]
+            info = prior.get(code)
+            if not info:
+                if bank is None:
+                    bank = catalog(c)
+                info = bank[2].get(code)
+            if info:
+                matches.append([dict(code=code, score=None, meta=info[:3])])
+                continue
+        matches.append(None)
+        todo.append((i, track))
+    if not todo:
+        return dict(matches=matches)
+    codes, ref, meta = bank or catalog(c)
 
     def images():
-        for tr, hits in pairs:
-            if not known(hits):
-                for view in tr["views"]:
-                    x = cv.imread(view["crop"])
-                    h, w = x.shape[:2]
-                    yield x
-                    yield x[h // 10 : h - h // 10, w // 10 : w - w // 10]
+        for _, tr in todo:
+            for view in tr["views"]:
+                x = cv.imread(view["crop"])
+                h, w = x.shape[:2]
+                yield x
+                yield x[h // 10 : h - h // 10, w // 10 : w - w // 10]
 
     def encoded():
         if c.get("triton"):
@@ -127,11 +143,7 @@ def run(d, c):
             yield from map(enc, images())
 
     embeddings = encoded()
-    matches = []
-    for tr, hits in pairs:
-        if known(hits):
-            matches.append([dict(code=hits[0], score=None, meta=meta[hits[0]][:3])])
-            continue
+    for i, tr in todo:
         vectors = [
             0.75 * next(embeddings) + 0.25 * next(embeddings) for _ in tr["views"]
         ]
@@ -144,5 +156,5 @@ def run(d, c):
             )
             if len(best) == c.get("catalog_top_k", 5):
                 break
-        matches.append(list(best.values()))
+        matches[i] = list(best.values())
     return dict(matches=matches)

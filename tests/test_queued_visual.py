@@ -62,3 +62,21 @@ class Visual(unittest.TestCase):
             path.unlink()
             with self.assertRaises(FileNotFoundError):
                 catalog(cfg)
+
+    def test_history_barcode_precedes_gallery(self):
+        cfg = dict(sku_history={"a": ["brand", "product", "100 g"]})
+        data = dict(tracks=[{}], codes=[["a"]])
+        with patch(
+            "inv.nodes.visual.catalog",
+            return_value=([], None, {"a": ["other"], "b": ["new"]}),
+        ) as load:
+            self.assertEqual(run(data, cfg)["matches"][0][0]["meta"][0], "brand")
+            load.assert_not_called()
+            self.assertEqual(
+                run(data, dict(cfg, inventory_barcode_first=False))["matches"][0][0][
+                    "meta"
+                ][0],
+                "other",
+            )
+            data["codes"] = [["b"]]
+            self.assertEqual(run(data, cfg)["matches"][0][0]["meta"][0], "new")

@@ -2,7 +2,7 @@ import time, traceback, shutil, json, fcntl
 from pathlib import Path
 from contextlib import contextmanager
 from inv.runtime import Runtime, stages
-from inv.nodes.store import latest, db
+from inv.nodes.store import latest, db, history
 
 
 def interaction_frames(node, frames, measured, cfg):
@@ -35,6 +35,7 @@ def analyze(cfg, root, job, files, final, runtime=None):
     r.begin(key)
     con = db(root)
     baseline = latest(con)
+    r.history = history(con)
     con.close()
     try:
         sampled = r.call("sample", files=files, folder=str(work))

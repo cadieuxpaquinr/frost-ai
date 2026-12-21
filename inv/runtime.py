@@ -99,6 +99,7 @@ class Runtime:
     def __init__(self, cfg, root, suffix=""):
         self.suffix = suffix
         self.flow = None
+        self.history = {}
         self.cfg = cfg
         self.root = Path(root)
         self.root.mkdir(exist_ok=True, parents=True)
@@ -196,6 +197,7 @@ class Runtime:
         return reply
 
     def begin(self, session):
+        self.history = {}
         self.session = session
         self.parent = ""
         self.correlation = uid()
@@ -218,6 +220,14 @@ class Runtime:
             config={**self.cfg.get("settings", {}), **n.get("settings", {})},
         )
         check(msg, k, "input")
+        # Supply only relevant history to replaceable workers, never a DB handle.
+        config = msg["config"]
+        if k == "visual" and config.get("inventory_barcode_first", True):
+            config["sku_history"] = {
+                hits[0]: self.history[hits[0]]
+                for hits in data["codes"]
+                if len(hits) == 1 and self.history.get(hits[0])
+            }
         gpu = (
             k
             in (
