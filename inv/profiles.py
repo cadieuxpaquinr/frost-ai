@@ -99,7 +99,7 @@ def recognition(c):
         raise ValueError("catalog_top_k must be an integer >= 2")
 
 
-def load(profile=None, config=None):
+def load(profile=None, config=None, *, release=False):
     if config is not None:
         custom = read(config)
         declared = custom.pop("profile", None)
@@ -110,7 +110,7 @@ def load(profile=None, config=None):
         name = profile if profile is not None else os.getenv("FROST_PROFILE")
         if name is not None and name not in PROFILES:
             # A temporary standalone profile owns its paths and settings.
-            return load(config=name)
+            return load(config=name, release=release)
         custom = read(None)
         declared = custom.pop("profile", None)
         name = name if name is not None else declared
@@ -120,7 +120,7 @@ def load(profile=None, config=None):
         if not isinstance(name, str) or not name:
             raise ValueError("Expected a profile name or YAML path")
         cfg = merge(read(PROFILES.get(name, name)), custom)
-    cfg.setdefault("log_level", "dev")
+    cfg.setdefault("log_level", "release" if release else "dev")
     for field in ("storage", "state", "source", "camera"):
         cfg[field] = os.getenv("FROST_" + field.upper(), cfg.get(field))
         if not isinstance(cfg[field], str) or not cfg[field]:

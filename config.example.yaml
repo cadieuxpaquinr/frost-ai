@@ -4,6 +4,13 @@ profile: general   # general, fast, Legacy_00, triton or a local YAML path
 
 # Everyday inventory, camera and end-user GUI
 user:
+  # server:
+  #   input: file                # file, pull or push
+  #   control: {host: 127.0.0.1, port: 22332}
+  #   push: {host: 127.0.0.1, port: 8554, path: /inventory}
+  #   queue_depth: 8
+  #   retries: 1
+  #   upload_mb: 1024
   storage: fridge
   state: state
   camera: front
@@ -23,7 +30,7 @@ user:
 
 # Development GUI, isolated replays and local inference service
 development:
-  log_level: dev              # debug, dev or release (FROST_LOG_LEVEL)
+  # log_level: dev              # debug, dev or release (FROST_LOG_LEVEL)
   web:
     enabled: true
     port: 22331

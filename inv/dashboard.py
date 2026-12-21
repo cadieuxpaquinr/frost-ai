@@ -1,5 +1,6 @@
 """Linux development runs and their read-only request timeline."""
 
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -25,6 +26,57 @@ def video_header(suffix, header):
     return header[4:] == b"ftyp" or (
         suffix == ".mov" and header[4:] in (b"moov", b"mdat", b"wide", b"free")
     )
+
+
+@contextmanager
+def validated_upload(uploads, cap, name, size, stream):
+    name = unquote(name)
+    if (
+        not re.fullmatch(r"[\w -][\w .()-]{0,145}", name)
+        or Path(name).suffix.lower() not in EXTENSIONS
+    ):
+        raise ValueError("Use a MOV, MP4, MKV or WebM filename.")
+    if not 0 < size <= cap:
+        raise ValueError(f"Upload limit is {cap // 1024**2} MB.")
+    target = uploads / name
+    header = stream.read(min(size, 8))
+    if not video_header(target.suffix.lower(), header):
+        raise ValueError("Video header does not match the selected file type.")
+    tmp = uploads / (uuid.uuid4().hex + ".part")
+    try:
+        with tmp.open("xb") as out:
+            size -= out.write(header)
+            while size:
+                data = stream.read(min(size, 1024 * 1024))
+                if not data:
+                    raise ValueError("Incomplete upload.")
+                size -= out.write(data)
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "mov,matroska,webm,mp4,m4a,3gp,3g2,mj2",
+                "-select_streams",
+                "V:0",  # exclude attached pictures and cover art
+                "-show_entries",
+                "stream=codec_type",
+                "-of",
+                "csv=p=0",
+                str(tmp),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=20,
+        )
+        if result.returncode or b"video" not in result.stdout:
+            raise ValueError("No readable video stream found.")
+        yield tmp, target
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 class Stage:
@@ -183,59 +235,17 @@ class Dashboard:
         }
 
     def upload(self, name, size, stream):
-        name = unquote(name)
-        if (
-            not re.fullmatch(r"[\w -][\w .()-]{0,145}", name)
-            or Path(name).suffix.lower() not in EXTENSIONS
+        with validated_upload(self.uploads, self.cap, name, size, stream) as (
+            tmp,
+            target,
         ):
-            raise ValueError("Use a MOV, MP4, MKV or WebM filename.")
-        if not 0 < size <= self.cap:
-            raise ValueError(f"Upload limit is {self.cap // 1024**2} MB.")
-        target = self.uploads / name
-        header = stream.read(min(size, 8))
-        if not video_header(target.suffix.lower(), header):
-            raise ValueError("Video header does not match the selected file type.")
-        tmp = self.uploads / (uuid.uuid4().hex + ".part")
-        try:
-            with tmp.open("xb") as out:
-                size -= out.write(header)
-                while size:
-                    data = stream.read(min(size, 1024 * 1024))
-                    if not data:
-                        raise ValueError("Incomplete upload.")
-                    size -= out.write(data)
-            result = subprocess.run(
-                [
-                    "ffprobe",
-                    "-v",
-                    "error",
-                    "-protocol_whitelist",
-                    "file",
-                    "-format_whitelist",
-                    "mov,matroska,webm,mp4,m4a,3gp,3g2,mj2",
-                    "-select_streams",
-                    "V:0",  # exclude attached pictures and cover art
-                    "-show_entries",
-                    "stream=codec_type",
-                    "-of",
-                    "csv=p=0",
-                    str(tmp),
-                ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=20,
-            )
-            if result.returncode or b"video" not in result.stdout:
-                raise ValueError("No readable video stream found.")
             with self.lock:
-                if name in self.videos():
+                if target.name in self.videos():
                     target = target.with_name(
                         target.stem + "-" + uuid.uuid4().hex[:6] + target.suffix
                     )
                 tmp.replace(target)
             return target.name
-        finally:
-            tmp.unlink(missing_ok=True)
 
     def start(self, video):
         if video is None:

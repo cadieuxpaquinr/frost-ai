@@ -89,8 +89,8 @@ def select(name, backup=True):
         return result
 
 
-def web_options():
-    data = document()
+def web_options(path=None):
+    data = document(path)
     user = data.get("user", {})
     dev = data.get("development", {})
     options = {}
