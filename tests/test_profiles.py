@@ -109,3 +109,39 @@ class Profiles(unittest.TestCase):
                     (c["reader"], c["ocr_backend"], c["background_min_text"]),
                     ("v6-tiny", "auto", 4),
                 )
+
+    def test_catalog_env_overrides(self):
+        from unittest.mock import patch
+
+        env = dict(
+            FROST_GALLERY="/tmp/custom",
+            FROST_CATALOG_CACHE="0",
+            FROST_CATALOG_TOP_K="7",
+            FROST_INVENTORY_BARCODE_FIRST="false",
+            FROST_HISTORY_BONUS="0",
+            FROST_ALWAYS_OCR="1",
+            FROST_OCR_GAP="0.2",
+        )
+        with patch.dict("os.environ", env):
+            for profile in ("general", "fast", "Legacy_00", "triton"):
+                settings = load(profile)["settings"]
+                self.assertFalse(settings["inventory_barcode_first"])
+                self.assertFalse(settings["catalog_cache"])
+                self.assertEqual(settings["history_bonus"], 0)
+                self.assertEqual(settings["gallery"], "/tmp/custom")
+                self.assertEqual(settings["catalog_top_k"], 7)
+                self.assertTrue(settings["always_ocr"])
+                self.assertEqual(settings["ocr_gap"], 0.2)
+        for key, value in (
+            ("HISTORY_BONUS", "nan"),
+            ("HISTORY_BONUS", "0.04"),
+            ("INVENTORY_BARCODE_FIRST", "maybe"),
+            ("CATALOG_CACHE", ""),
+            ("OCR_GAP", "-1"),
+            ("CATALOG_TOP_K", "1"),
+        ):
+            with (
+                patch.dict("os.environ", {"FROST_" + key: value}),
+                self.assertRaises(ValueError),
+            ):
+                load("fast")

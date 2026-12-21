@@ -50,6 +50,11 @@ def recognition(c):
             c[key] = value in ("true", "1")
         if type(c.setdefault(key, default)) is not bool:
             raise ValueError(f"{key} must be boolean")
+    if "FROST_OCR_GAP" in os.environ:
+        c["ocr_gap"] = float(os.environ["FROST_OCR_GAP"])
+    gap = c.get("ocr_gap", 0.08)
+    if type(gap) not in (int, float) or not math.isfinite(gap) or gap < 0:
+        raise ValueError("ocr_gap must be a finite nonnegative number")
     if "FROST_HISTORY_BONUS" in os.environ:
         c["history_bonus"] = float(os.environ["FROST_HISTORY_BONUS"])
     bonus = c.setdefault("history_bonus", 0.01)
@@ -132,6 +137,6 @@ def load(profile=None, config=None):
             c["triton"]["cpu_reader"] = c["reader"]
         for field in ("source", "storage", "state", "camera"):
             cfg[field] = os.getenv("FROST_" + field.upper(), cfg[field])
-        if os.getenv("FROST_GALLERY"):
-            c["gallery"] = os.environ["FROST_GALLERY"]
+    if os.getenv("FROST_GALLERY"):
+        c["gallery"] = os.environ["FROST_GALLERY"]
     return cfg

@@ -25,6 +25,8 @@ class TestFlow(TestCase):
         def call(r, node, **data):
             self.assertEqual(r.correlation, self.r.correlation)
             self.assertEqual(r.session, self.r.session)
+            if node in ("visual", "fusion"):
+                self.assertEqual(r.history, {r.session: None})
             if node != "detect":
                 self.assertEqual(
                     r.parent,
@@ -62,6 +64,8 @@ class TestFlow(TestCase):
         with patch.object(Runtime, "call", call):
             for session in ("first", "second"):
                 self.r.begin(session)
+                self.assertFalse(self.r.history)
+                self.r.history = {session: None}
                 result = self.r.recognize(
                     [dict(time=i, group=i // 2) for i in range(12)]
                 )
