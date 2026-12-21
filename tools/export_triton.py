@@ -63,9 +63,12 @@ def ocr(root):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("directory", type=Path)
-    root = p.parse_args().directory
+    p.add_argument("--include-ocr", action="store_true", help="Also stage PP-OCRv5 Mobile")
+    args = p.parse_args()
+    root = args.directory
     root.mkdir(parents=True, exist_ok=False)
-    ocr(root)
+    if args.include_ocr:
+        ocr(root)
     import torch
 
     torch.set_num_threads(4)
