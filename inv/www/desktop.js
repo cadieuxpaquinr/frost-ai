@@ -6,7 +6,7 @@ const desk=(()=>{
   const buttons=new Map();
   const chart=el("chart"),ctx=chart.getContext("2d");
   const panel=el("inspector"),graph=el("graph");
-  const names={probe:"Quality",hands:"Hands",arms:"Arms",pose:"Pose",detect:"DINO",barcode:"ZXing",
+  const names={decode:"Decode",sample:"Sample",probe:"Quality",hands:"Hands",arms:"Arms",pose:"Pose",detect:"DINO",barcode:"ZXing",
     visual:"Marqo",ocr_cpu:"OCR",ocr:"OCR",ocr_det:"Text det.",ocr_rec:"Text rec.",crop:"Crops"};
   const label=k=>names[k]||k;
   let trace, data, zoomLevel, center, focus, hitAreas, activeView, markers, index, details;
@@ -123,11 +123,12 @@ const desk=(()=>{
         buttons.set(k,b);
       };
       add(graph,"div","RTSP","join");
-      for(const k of keys.filter(k=>["probe","hands","arms","pose","detect"].includes(k))){
+      const front=["decode","probe","sample","hands","arms","pose","detect"];
+      for(const k of keys.filter(k=>front.includes(k))){
         arrow();node(graph,k);
       }
       arrow();add(graph,"div","Tracks","join");
-      const readers=keys.filter(k=>!["probe","hands","arms","pose","detect"].includes(k));
+      const readers=keys.filter(k=>!front.includes(k));
       const parallel=data.concurrent;
       const group=parallel?.length?add(graph,"div",null,"fork"):null;
       if(!parallel){
@@ -252,7 +253,7 @@ const desk=(()=>{
     chart.onpointermove=e=>{
       const row=Math.floor(e.offsetY/step);
       const found=requestAt(row,e.offsetX);
-      const msg=found?label(found.stage)+" #"+(found.slot+1)+" · "+((found.end??total)-found.start).toFixed(1)+" ms · wait "+(found.start-found.queued).toFixed(1)+" ms · "+(found.result||"active"):"Amber · door closed   /   Click a row for slots";
+      const msg=found?label(found.stage)+(found.frames?" · "+found.frames+" frames":" #"+(found.slot+1))+" · "+((found.end??total)-found.start).toFixed(1)+" ms · wait "+(found.start-found.queued).toFixed(1)+" ms · "+(found.result||"active"):"Amber · door closed   /   Click a row for slots";
       if(chart.title!==msg)el("timeReadout").textContent=chart.title=msg;
     };
     chart.onclick=e=>{

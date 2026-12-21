@@ -179,9 +179,9 @@ h2,.rates strong,.rates b{font-size:14px}
   .sceneInfo {max-height:56dvh;padding-inline:7px}
   li,li span {font-size:12px}
 }
-#stage-probe .queue {display:block;color:var(--ice);font-size:12px;font-variant-numeric:tabular-nums}
-#stage-probe .waiting {align-self:center}
-#stage-probe .slotsLabel {overflow:hidden;text-overflow:ellipsis}
+:is(#stage-probe,#stage-decode,#stage-sample) .queue {display:block;color:var(--ice);font-size:12px;font-variant-numeric:tabular-nums}
+:is(#stage-probe,#stage-decode,#stage-sample) .waiting {align-self:center}
+:is(#stage-probe,#stage-decode,#stage-sample) .slotsLabel {overflow:hidden;text-overflow:ellipsis}
 
 .rates {flex-wrap:wrap;justify-content:flex-end}
 .rates span {white-space:nowrap}

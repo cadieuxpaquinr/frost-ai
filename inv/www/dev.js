@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const labels = {ocr:"OCR",arms:"Arms",pose:"Pose",probe:"Blur & light",hands:"Hands", detect:"Grounding DINO", barcode:"ZXing",visual:"Marqo L",ocr_cpu:"OCR · CPU",crop:"OCR crops",ocr_det:"Text detection",ocr_rec:"Text recognition"};
+const labels = {decode:"Decoding",sample:"Sampling",ocr:"OCR",arms:"Arms",pose:"Pose",probe:"Blur & light",hands:"Hands", detect:"Grounding DINO", barcode:"ZXing",visual:"Marqo L",ocr_cpu:"OCR · CPU",crop:"OCR crops",ocr_det:"Text detection",ocr_rec:"Text recognition"};
 let state, currentImage, revision, starting=false, uploading=false;
 const thumbnails=new Map();
 const url=key=>thumbnails.get(key)||"/api/image/"+key;
@@ -230,6 +230,17 @@ function render(s,page) {
     text(find(".rates strong"),stage.actual);
     text(find(".rates b"),stage.mean.toFixed(2));
     text(find(".rates output"),stage.p95_ms==null?"–":stage.p95_ms+" ms");
+    if(key==="decode"||key==="sample"){
+      const decoding=key==="decode";
+      const unit=decoding?"batch":"frame";
+      row.title=decoding?"Decoder reads between sampled frames. Rates and P95 are per batch.":"Selected frames saved for analysis. Rates and P95 are per frame.";
+      text(find(".slotsLabel"),stage.frames+" "+(decoding?"decoded":"saved")+(decoding?" · "+stage.count+" batches":""));
+      text(find(".queueLabel"),"Total work");
+      text(find(".queue"),(stage.work_ms/1000).toFixed(2)+" s");
+      find(".rates").title="Live and mean "+(decoding?"batches":"frames")+" per second · P95 per "+unit;
+      tiles(find(".slots"),stage.slots,true,s.running && previous?.run===s.run && previous.stages[key]?.slots);
+      continue;
+    }
     if (key==="probe") {
       const slot=stage.slots[0];
       const verdict=slot?.busy ? "Checking" : ({pass:"Passed",blur:"Blur",light:"Exposure"})[slot?.verdict] || "Waiting";
