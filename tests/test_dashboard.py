@@ -84,6 +84,8 @@ class DashboardTests(unittest.TestCase):
             s.apply(dict(event="start", id=i, slot=0, time=i))
             s.apply(dict(event="finish", id=i, time=i + i / 1000))
         self.assertEqual(s.status(22, 1, False)["p95_ms"], 19)
+        self.assertEqual(s.status(22, 1, False)["latest_ms"], 20)
+        self.assertEqual(s.status(22, 1, False)["mean_ms"], 10.5)
         for when in (24, 40):
             t.apply(dict(event="phase", name="Draining", time=when))
             t.apply(dict(event="complete", time=when + 2))

@@ -229,12 +229,17 @@ function render(s,page) {
     const find=q=>row.querySelector(q);
     text(find(".rates strong"),stage.actual);
     text(find(".rates b"),stage.mean.toFixed(2));
-    text(find(".rates output"),stage.p95_ms==null?"–":stage.p95_ms+" ms");
+    for(const [name,ms] of [["latest",stage.latest_ms],["average",stage.mean_ms],["p95",stage.p95_ms]]){
+      const output=find("."+name);
+      text(output,ms==null?"–":String(+ms.toFixed(ms>=100?0:ms>=10?1:2)));
+      output.title=ms==null?"No completed requests":ms+" ms";
+    }
     if(key==="decode"||key==="sample"){
       const decoding=key==="decode";
       const unit=decoding?"batch":"frame";
       row.title=decoding?"Decoder reads between sampled frames. Rates and P95 are per batch.":"Selected frames saved for analysis. Rates and P95 are per frame.";
-      text(find(".slotsLabel"),stage.frames+" "+(decoding?"decoded":"saved")+(decoding?" · "+stage.count+" batches":""));
+      text(find(".slotsLabel"),stage.frames+" "+(decoding?"decoded":"saved"));
+      if(decoding)find(".slotsLabel").title=stage.count+" batches";
       text(find(".queueLabel"),"Total work");
       text(find(".queue"),(stage.work_ms/1000).toFixed(2)+" s");
       find(".rates").title="Live and mean "+(decoding?"batches":"frames")+" per second · P95 per "+unit;

@@ -96,6 +96,7 @@ class Stage:
         self.latencies = []
         self.frames = 0
         self.work_ms = 0.0
+        self.latest_ms = None
 
     def apply(self, e):
         key = e["id"]
@@ -127,8 +128,9 @@ class Stage:
             if e["event"] == "finish":
                 self.frames += e.get("frames", 1)
                 if start is not None:
-                    self.work_ms += (e["time"] - start) * 1000
-                    insort(self.latencies, (e["time"] - start) * 1000)
+                    self.latest_ms = (e["time"] - start) * 1000
+                    self.work_ms += self.latest_ms
+                    insort(self.latencies, self.latest_ms)
                 if "verdict" in e:
                     result = e["verdict"]
                     self.verdicts[result] = self.verdicts.get(result, 0) + 1
@@ -153,6 +155,10 @@ class Stage:
             count=self.count,
             frames=self.frames,
             work_ms=round(self.work_ms, 2),
+            latest_ms=round(self.latest_ms, 2) if self.latest_ms is not None else None,
+            mean_ms=round(self.work_ms / len(self.latencies), 2)
+            if self.latencies
+            else None,
             failures=self.failures,
             verdicts=self.verdicts.copy(),
         )

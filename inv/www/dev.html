@@ -53,7 +53,7 @@
 </section>
 <nav class="desktop panel topology" aria-label="Pipeline graph" id="graph"></nav>
 <section class="panel desktop" id="inspector" hidden></section>
-<div class="line heading"><h1><button id="pipelineTab" class="chosen">Pipeline</button><button id="inspectTab" class="desktop">Inspector</button></h1><select id="source" aria-label="Monitor inference"><option value="auto">Follow active inference</option></select><span>Rate / s · P95 ms</span></div>
+<div class="line heading"><h1><button id="pipelineTab" class="chosen">Pipeline</button><button id="inspectTab" class="desktop">Inspector</button></h1><select id="source" aria-label="Monitor inference"><option value="auto">Follow active inference</option></select><span>Throughput · Latency</span></div>
 <div id="stages"></div>
 <aside class="panel lookups" aria-labelledby="lookupTitle">
 <h2 id="lookupTitle">Database lookups</h2>
@@ -76,7 +76,11 @@
 </aside>
 <template id="stage">
 <section class="panel stage">
-<div class="line"><h2></h2><div class="rates">Live <strong></strong> Mean <b></b><span title="95th percentile from request start to finish">P95 <output>–</output></span></div></div>
+<div class="line"><h2></h2>
+<div class="rates"><span>r/s</span><span>Live <strong></strong></span><span>Mean <b></b></span></div>
+<div class="latency" title="Last completed request, mean and 95th percentile, excluding queue wait">
+<span>ms</span><span>Last <output class="latest"></output></span><span>Mean <output class="average"></output></span><span>P95 <output class="p95"></output></span>
+</div></div>
 <div class="strip">
 <div><small class="slotsLabel"></small><div class="tiles slots"></div></div>
 <div class="waiting"><small class="queueLabel"></small><div class="tiles queue"></div></div>

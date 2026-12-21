@@ -122,3 +122,28 @@
     .stage .slots button span {font-size:8px;padding:1px}
   }
 }
+
+.stage .rates,.stage .latency {display:flex;gap:6px;white-space:nowrap;align-items:baseline;font-size:11px;color:var(--muted)}
+.stage .latency output {font:600 11px monospace;color:var(--ice)}
+.stage :is(.rates,.latency)>span:first-child {width:18px;font-weight:600}
+.stage .rates b,.stage .rates strong {font-size:12px}
+.stage>.line {display:grid;justify-content:start;gap:3px}
+@media(min-width:960px) and (min-height:540px) and (min-aspect-ratio:4/3){
+  .stage {grid-template-columns:clamp(194px,15vw,234px) minmax(0,1fr);gap:6px}
+  .stage .rates,.stage .latency {gap:5px;font-size:10px}
+  .stage .strip {grid-template-columns:minmax(0,1fr) minmax(68px,29%)}
+  @container(max-height:56px) {
+    .stage>.line {line-height:1;gap:1px}
+    .stage h2 {font-size:12px}
+    .stage .rates strong,.stage .rates b,.stage .latency output {font-size:10px}
+  }
+}
+@media(min-width:1500px) and (min-aspect-ratio:4/3){
+  .stage .rates,.stage .latency,.stage .latency output {font-size:12px}
+}
+@media(min-width:960px) and (max-width:1100px) and (min-height:540px) and (min-aspect-ratio:4/3){
+  .stage {grid-template-columns:172px minmax(0,1fr)}
+  .stage .latency {gap:3px}
+  .stage .latency output {font-size:10px}
+  .stage .latency span:first-child {width:14px}
+}
