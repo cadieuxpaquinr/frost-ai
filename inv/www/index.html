@@ -80,13 +80,19 @@
 <p id="error" role="alert"></p>
 </main>
 <template id="row">
-<li><span class="picture" aria-hidden="true"><svg><use/></svg></span><div class="label"><strong></strong><small></small></div>
+<li><button class="inspect"><span class="picture" aria-hidden="true"><svg><use/></svg></span><span class="label"><strong></strong><small></small></span></button>
+<button class="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 12-12q1-1 2 0l3 3q1 1 0 2L9 20l-6 1zM14 5l5 5"/></svg></button>
 <button class="cross" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></li>
 </template>
 <dialog aria-labelledby="question" aria-describedby="details">
 <h2 id="question">Remove item?</h2>
 <p id="details"></p>
 <div class="actions"><button id="cancel" autofocus>Cancel</button><button id="remove">Remove</button></div>
+</dialog>
+<dialog id="panel" aria-labelledby="panel-title">
+<div class="heading"><h2 id="panel-title"></h2><button id="dismiss" aria-label="Close">×</button></div>
+<div id="content"></div>
+<p id="notice" role="alert"></p>
 </dialog>
 </body>
 </html>

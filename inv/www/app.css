@@ -61,3 +61,26 @@ body:has(dialog[open]) {overflow:hidden}
 #choose {width:100%;margin-top:16px;background:#075875;color:white}
 #progress {width:100%;margin-top:10px;accent-color:#07849a}
 #review {margin-top:16px;border-radius:14px;padding:16px;background:#fff1cc;color:#754300}
+
+li {gap:8px;padding-inline:clamp(8px,2vw,20px)}
+.inspect {display:flex;flex:1;min-width:0;align-items:center;text-align:left;background:none;gap:clamp(8px,2vw,18px);padding:0}
+.edit {display:grid;place-items:center;width:52px;flex:none;background:#e0f3fb;color:#00698a}
+.edit svg {width:28px}
+#panel {width:min(490px,94vw);padding:clamp(16px,4vw,26px);max-height:94dvh;overflow-wrap:anywhere}
+.heading {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#dismiss {font-size:28px;width:48px;min-height:48px;flex:none}
+#content button,#content input {width:100%;margin-top:12px;padding:12px}
+#content input {font:inherit;border:1px solid #b1c4d1;border-radius:12px;min-height:52px}
+#content .match {text-align:left}
+#content form {margin-bottom:14px}
+.primary {background:#075875;color:white}
+.danger {background:#cf2039;color:white}
+#notice {margin-bottom:0;color:#a61731}
+#notice:empty {display:none}
+.viewport {margin:14px 0;background:#edf3f6;border-radius:16px;max-height:52dvh;overflow:auto}
+#content .stage {display:block;position:relative;min-height:0;margin:0 auto;padding:0;cursor:zoom-in}
+#content .zoom {width:200%;max-width:none!important;cursor:zoom-out}
+.stage img {display:block;width:100%}
+.marker {position:absolute;border:3px solid #41ffbf;box-shadow:0 0 0 1px #002f38,0 0 0 150vmax #00132455}
+.marker.estimated {border:dashed 3px #ffc33c}
+@media(max-width:420px){.edit,.cross {width:44px;height:46px;min-height:46px}.picture {width:40px}li {gap:5px}}
