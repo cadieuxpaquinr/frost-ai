@@ -1,7 +1,7 @@
 import argparse, json, yaml, os, time, signal
 from pathlib import Path
 from inv.profiles import load, PROFILES
-from inv.capture import replay, write, serve
+from inv.capture import play, write, serve
 from inv.nodes.store import db, latest
 from inv.visibility import possibly_occluded
 from inv.runtime import Runtime, stages, spec, envelope
@@ -148,18 +148,18 @@ def main():
                 source = Path(a[0]).resolve()
                 if not source.is_file():
                     p.error("missing video")
-                j = replay(root, source, cfg)
+                play(root, source, cfg, runtime)
             else:
                 if not pending(root):
                     p.error("no pending job")
                 j = pending(root)[0]
                 if not (j / "closed").exists():
                     p.error("recording incomplete")
-            try:
-                process(cfg, root, j, True, runtime)
-            except Exception:
-                (j / "failed").touch()
-                raise
+                try:
+                    process(cfg, root, j, True, runtime)
+                except Exception:
+                    (j / "failed").touch()
+                    raise
         x = latest(con)
         show({k: x.get(k) for k in ("session", "opening_status", "status", "changes")})
     elif k == "history":

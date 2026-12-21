@@ -3,6 +3,9 @@ import cv2 as cv, numpy as np
 
 def run(d, c):
     prev = None
+    if d.get("previous"):
+        x = cv.imread(d["previous"])
+        prev = cv.resize(cv.cvtColor(x, cv.COLOR_BGR2GRAY), (200, 120))
     if d["frames"] and c.get("magika", True):
         from inv.nodes.blur import build
 

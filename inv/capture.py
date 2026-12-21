@@ -23,14 +23,39 @@ def create(root, source, live=False, capture=None):
     return job
 
 
-def replay(root, source, cfg, start=0, duration=None):
-    job = create(root, str(source), True, cfg.get("capture"))
+def replay(root, source, cfg, start=0, duration=None, *, job=None):
+    job = job or create(root, str(source), True, cfg.get("capture"))
     try:
         record(job, str(source), cfg.get("capture"), start=start, duration=duration)
     except BaseException:
         (job / "failed").touch()
         raise
     return job
+
+
+def play(root, source, cfg, runtime, start=0, duration=None):
+    """Publish a file while consuming it through the live analysis path."""
+    from concurrent.futures import ThreadPoolExecutor
+    from inv.pipeline import consume
+    from inv import telemetry
+
+    job = create(root, str(source), True, cfg.get("capture"))
+
+    def publish():
+        replay(root, source, cfg, start, duration, job=job)
+        closed = time.monotonic()
+        telemetry.emit("phase", name="Draining")
+        return closed
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        producer = pool.submit(publish)
+        try:
+            consume(cfg, root, job, runtime)
+        except BaseException:
+            (job / "failed").touch()
+            producer.result()
+            raise
+        return job, producer.result()
 
 
 def serve(cfg, root):

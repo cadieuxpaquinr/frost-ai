@@ -1,0 +1,95 @@
+"""Session-local evidence. Only completed RTSP segments are readable."""
+
+from itertools import groupby
+from inv.runtime import stages
+from inv import telemetry
+
+
+def enabled(cfg):
+    # A replacement sampler or temporal front end may need the entire clip.
+    return cfg["settings"].get("incremental", True) and not any(
+        "command" in cfg.get("nodes", {}).get(k, {})
+        for k in ("sample", "quality", "select", "hands", "arms", "pose")
+    )
+
+
+class Evidence:
+    def __init__(self):
+        self.cursor = 0
+        self.frames = []
+        self.activity = []
+        self.groups = {}
+        self.crops = {}
+
+    def advance(self, r, files, folder, final, incremental):
+        from inv.pipeline import interaction_frames
+
+        opts = dict(cursor=self.cursor, final=final) if incremental else {}
+        sampled = r.call(
+            "sample", files=files[self.cursor :], folder=str(folder), **opts
+        )
+        self.cursor = len(files)
+        frames = sampled["frames"][len(self.frames) :]
+        if frames:
+            previous = {}
+            if self.frames and "probe_delta" not in frames[0]:
+                previous["previous"] = self.frames[-1]["path"]
+            measured = r.call("quality", frames=frames, **previous)["frames"]
+            for k in ("hands", "arms", "pose"):
+                if r.cfg["settings"].get(k, True):
+                    selected = interaction_frames(k, frames, measured, r.cfg)
+                    if selected:
+                        self.activity.extend(r.call(k, frames=selected)["activity"])
+            self.frames.extend(measured)
+        if self.frames and sampled["frames"][-1].get("unclear_end"):
+            self.frames[-1]["unclear_end"] = True
+        selection = r.call("select", frames=self.frames, activity=self.activity)
+        return sampled, selection
+
+    def recognize(self, r, selection, final):
+        c = r.cfg["settings"]
+        groups = [
+            list(g) for _, g in groupby(selection["views"], key=lambda v: v["group"])
+        ]
+        keys = [tuple((v["group"], v["path"]) for v in g) for g in groups]
+        fresh = [v for key, g in zip(keys, groups) if key not in self.groups for v in g]
+        candidate = selection.get("candidate") if not final else None
+        if fresh and not self.groups:
+            telemetry.preview(fresh[0], [])
+        if c.get("triton") and c.get("streaming", True):
+            items = r.recognize(fresh, cache=self.crops, candidate=candidate)
+        elif fresh:
+            # Cache per-view crops when fixed sampling extends an open group.
+            missing = [v for v in fresh if (v["group"], v["path"]) not in self.crops]
+            if missing:
+                objects = r.call("detect", views=missing)
+                segments = r.call("segment", **objects)["segments"]
+                for v in missing:
+                    self.crops[v["group"], v["path"]] = []
+                for x in segments:
+                    self.crops[x["group"], x["path"]].append(x)
+            data = r.call(
+                "track",
+                segments=[x for v in fresh for x in self.crops[v["group"], v["path"]]],
+            )
+            for node in ("barcode", "visual", "ocr", "fusion"):
+                data.update(
+                    r.call(node, **{k: data[k] for k in stages[node][0].split()})
+                )
+            items = data["items"]
+        else:
+            items = []
+        # Empty results are evidence too. Never append a provisional version
+        # of a growing group to its replacement.
+        self.groups = {
+            key: self.groups[key]
+            if key in self.groups
+            else [x for x in items if x["group"] == key[0][0]]
+            for key in keys
+        }
+        active = {pair for key in keys for pair in key}
+        if candidate:
+            active.add((candidate["group"], candidate["path"]))
+        self.crops = {key: value for key, value in self.crops.items() if key in active}
+        results = [x for group in self.groups.values() for x in group]
+        return [dict(item, id=i) for i, item in enumerate(results)], bool(fresh)

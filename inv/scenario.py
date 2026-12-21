@@ -2,9 +2,9 @@
 
 from pathlib import Path
 import math, yaml, time, json
-from inv.capture import replay
+from inv.capture import play as replay
 from inv.evaluation import compare, expected_counts
-from inv.pipeline import process, lock, pending, session_runtime
+from inv.pipeline import lock, pending, session_runtime
 from inv.nodes.store import db, latest
 
 
@@ -45,17 +45,12 @@ def _run(cfg, root, cases, runtime):
     results = []
     for src, start, duration, expected in cases:
         t0 = time.monotonic()
-        job = replay(root, src, cfg, start, duration)
-        t = time.monotonic()
-        try:
-            process(cfg, root, job, True, runtime)
-        except Exception:
-            (job / "failed").touch()
-            raise
+        job, t = replay(root, src, cfg, runtime, start, duration)
         con = db(root)
         data = latest(con)
         con.close()
         row = compare(data, expected)
+        end = time.monotonic()
         row.update(
             probes=data.get("probe_count"),
             rejected=data.get("rejected_count"),
@@ -65,7 +60,8 @@ def _run(cfg, root, cases, runtime):
             source=src.name,
             capture_seconds=t - t0,
             recording=json.loads((job / "recording.json").read_text()),
-            seconds=time.monotonic() - t,
+            seconds=end - t,
+            total_seconds=end - t0,
         )
         results.append(row)
     return results

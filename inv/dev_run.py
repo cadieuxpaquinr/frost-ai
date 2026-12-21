@@ -6,8 +6,8 @@ from pathlib import Path
 import traceback
 
 from inv import master, telemetry
-from inv.capture import replay
-from inv.pipeline import lock, process, session_runtime
+from inv.capture import play
+from inv.pipeline import lock, session_runtime
 from inv.profiles import load
 from inv.triton import check
 
@@ -56,9 +56,7 @@ def run(folder):
                 telemetry.emit(
                     "clip", name=Path(source).name, index=index, scenario=i + 1
                 )
-                job = replay(root, source, cfg)
-                telemetry.emit("phase", name="Analyzing")
-                process(cfg, root, job, True, runtime)
+                job, _ = play(root, source, cfg, runtime)
                 telemetry.emit("complete", session=job.name)
 
 

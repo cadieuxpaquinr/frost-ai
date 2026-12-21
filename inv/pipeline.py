@@ -2,7 +2,8 @@ import time, traceback, shutil, json, fcntl
 from pathlib import Path
 from contextlib import contextmanager
 from inv import telemetry
-from inv.runtime import Runtime, stages
+from inv.runtime import Runtime
+from inv.stream import Evidence, enabled
 from inv.nodes.store import latest, db, history
 
 
@@ -27,46 +28,30 @@ def occupancy(items, clear):
     return "occupied" if items else "empty"
 
 
-def analyze(cfg, root, job, files, final, runtime=None):
+def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
     settings = cfg["settings"]
     key = job.name
     work = job / "frames"
     work.mkdir(exist_ok=True)
     r = runtime or Runtime(cfg, root / "nodes")
-    r.begin(key)
+    if evidence is None or not evidence.cursor:
+        r.begin(key)
     con = db(root)
     baseline = latest(con)
     r.history = history(con)
     con.close()
     try:
-        sampled = r.call("sample", files=files, folder=str(work))
-        frames = sampled["frames"]
-        measured = r.call("quality", frames=frames)["frames"]
-        activity = []
-        for k in ("hands", "arms", "pose"):
-            if settings.get(k, True):
-                selected = interaction_frames(k, frames, measured, cfg)
-                if selected:
-                    activity.extend(r.call(k, frames=selected)["activity"])
-        frames = measured
-        selection = r.call("select", frames=frames, activity=activity)
+        state = evidence or Evidence()
+        sampled, selection = state.advance(r, files, work, final, evidence is not None)
+        frames = state.frames
         views = selection["views"]
         events = selection["events"]
-        if views:
-            telemetry.preview(views[0], [])
-        if settings.get("triton") and settings.get("streaming", True):
-            data = dict(items=r.recognize(views))
-        else:
-            objects = r.call("detect", views=views)
-            tracks = r.call("track", **r.call("segment", **objects))
-            data = dict(tracks)
-            for node in ("barcode", "visual", "ocr", "fusion"):
-                data.update(
-                    r.call(node, **{k: data[k] for k in stages[node][0].split()})
-                )
+        recognized, changed = state.recognize(r, selection, final)
+        if not final and (not changed or (job / "closed").exists()):
+            return
         items = r.call(
             "consolidate",
-            items=data["items"],
+            items=recognized,
             views=views,
             inventory=baseline["inventory"],
         )["items"]
@@ -138,16 +123,17 @@ def analyze(cfg, root, job, files, final, runtime=None):
             observations=items,
         )
         r.call("store", snapshot=snapshot, session=key, final=final, root=str(root))
-        if views:
+        if views and final:
             telemetry.preview(views[-1], result["inventory"], final=True)
         return snapshot
     finally:
         if runtime is None:
             r.close()
-        shutil.rmtree(work, ignore_errors=True)
+        if final or evidence is None:
+            shutil.rmtree(work, ignore_errors=True)
 
 
-def process(cfg, root, job, final, runtime=None):
+def process(cfg, root, job, final, runtime=None, evidence=None):
     meta = json.loads((job / "job.json").read_text())
     con = db(root)
     done = con.execute(
@@ -169,7 +155,7 @@ def process(cfg, root, job, final, runtime=None):
     if not files and not done:
         raise RuntimeError("no usable recordings")
     if not done:
-        analyze(cfg, root, job, list(map(str, files)), final, runtime)
+        analyze(cfg, root, job, list(map(str, files)), final, runtime, evidence)
     if final:
         if meta["live"]:
             for f in files:
@@ -211,32 +197,35 @@ def queue(cfg, root, stop):
         _queue(cfg, root, stop, runtime)
 
 
+def consume(cfg, root, job, runtime=None):
+    """Follow a single producer, draining its last segment only after validation."""
+    state = Evidence() if enabled(cfg) else None
+    r = runtime or Runtime(cfg, root / "nodes")
+    try:
+        while not (job / "failed").exists():
+            if (job / "closed").exists():
+                process(cfg, root, job, True, r, state)
+                return
+            if state and len(list(job.glob("*.mkv"))) > state.cursor + 1:
+                process(cfg, root, job, False, r, state)
+            else:
+                time.sleep(0.05)
+        raise RuntimeError("RTSP capture failed")
+    finally:
+        if runtime is None:
+            r.close()
+        shutil.rmtree(job / "frames", ignore_errors=True)
+
+
 def _queue(cfg, root, stop, runtime):
-    seen = {}
     while not stop.is_set():
         jobs = pending(root)
-        if jobs:
+        if jobs and not (jobs[0] / "failed").exists():
             j = jobs[0]
-            n = len(list(j.glob("*.mkv")))
-            final = (j / "closed").exists()
-            if not (j / "failed").exists() and (
-                final
-                or n > 1
-                and seen.get(j) != (n)
-                and n
-                >= seen.get(j, -100)
-                + max(1, cfg["settings"].get("preview_seconds", 10) // 2)
-            ):
-                try:
-                    process(cfg, root, j, final, runtime)
-                    if final:
-                        seen.pop(j, None)
-                    else:
-                        seen[j] = n
-                except Exception:
-                    (j / "error.log").write_text(traceback.format_exc())
-                    if final:
-                        (j / "failed").touch()
-                    else:
-                        seen[j] = n
-        time.sleep(0.3)
+            try:
+                consume(cfg, root, j, runtime)
+            except Exception:
+                (j / "error.log").write_text(traceback.format_exc())
+                (j / "failed").touch()
+        else:
+            stop.wait(0.1)
