@@ -8,6 +8,16 @@ def run(d, c):
 
         prob = build(c["device"])
     for f in d["frames"]:
+        if "probe_light" in f and not c.get("magika", True):
+            f.update(
+                delta=f["probe_delta"],
+                sharp=f["probe_edge"],
+                blur=0.0,
+                edge=f["probe_edge"],
+                acutance=f["probe_detail"],
+                light=f["probe_light"],
+            )
+            continue
         x = cv.imread(f["path"])
         a = cv.resize(cv.cvtColor(x, cv.COLOR_BGR2GRAY), (200, 120))
         if c.get("magika", True):
@@ -16,7 +26,10 @@ def run(d, c):
             blur = 0.0
         edge, acutance = edge_detail(x)
         f.update(
-            delta=0 if prev is None else float(np.mean(cv.absdiff(a, prev))) / 255,
+            delta=f.get(
+                "probe_delta",
+                0 if prev is None else float(np.mean(cv.absdiff(a, prev))) / 255,
+            ),
             sharp=float(cv.Laplacian(a, cv.CV_64F).var()),
             blur=blur,
             edge=edge,

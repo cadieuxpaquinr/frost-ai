@@ -1,0 +1,83 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import av
+import cv2 as cv
+import numpy as np
+
+from inv.nodes.sample import run as sample
+from inv.nodes.quality import run as quality
+from inv.nodes.select import run as select
+
+
+class Adaptive(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.path = Path(self.dir.name)
+        self.sharp = np.random.default_rng(19).integers(
+            32, 224, (128, 160), dtype=np.uint8
+        )
+        self.blurred = cv.GaussianBlur(self.sharp, (21, 21), 5)
+        self.cfg = dict(sampling="adaptive", magika=False)
+
+    def process(self, images):
+        stream = [
+            (i / 12, av.VideoFrame.from_ndarray(x, format="gray"))
+            for i, x in enumerate(images)
+        ]
+        with patch("inv.nodes.adaptive.probes", return_value=stream):
+            report = sample(dict(files=["test"], folder=self.dir.name), self.cfg)
+        frames = quality(report, self.cfg)["frames"]
+        return report, select(dict(frames=frames, activity=[]), self.cfg)
+
+    def test_blurry_frames_never_written(self):
+        report, result = self.process([self.blurred] * 10)
+        self.assertEqual(report["rejected"], 10)
+        self.assertEqual(list(self.path.iterdir()), [])
+        self.assertFalse(result["clear"])
+
+    def test_motion_and_blurred_tail(self):
+        report, result = self.process(
+            [self.sharp] * 12
+            + [self.blurred] * 4
+            + [255 - self.sharp] * 12
+            + [self.blurred]
+        )
+        self.assertEqual(report["rejected"], 5)
+        self.assertEqual({v["group"] for v in result["views"]}, {0, 1})
+        self.assertFalse(result["clear"])
+        self.assertTrue(any(e["kind"] == "motion" for e in result["events"]))
+
+    def test_prefers_sharper_opening_frame(self):
+        mild = cv.GaussianBlur(self.sharp, (3, 3), 0.55)
+        self.cfg["stable_delta"] = 1
+        report, result = self.process([mild] + [self.sharp] * 24)
+        self.assertEqual(report["rejected"], 0)
+        self.assertEqual(result["views"][0]["time"], 1 / 12)
+        self.assertTrue(result["views"][0]["opening"])
+        self.assertTrue(result["clear"])
+
+    def test_segments_and_short_reach_between_4hz_samples(self):
+        files = []
+        for i in range(2):
+            file = str(self.path / f"{i}.avi")
+            writer = cv.VideoWriter(
+                file, cv.VideoWriter_fourcc(*"MJPG"), 60, (160, 128)
+            )
+            for j in range(60):
+                x = 255 - self.sharp if i == 0 and 34 <= j <= 39 else self.sharp
+                writer.write(cv.cvtColor(x, cv.COLOR_GRAY2BGR))
+            writer.release()
+            files.append(file)
+        report = sample(dict(files=files, folder=self.dir.name), self.cfg)
+        self.assertLess(len(report["frames"]), 10)
+        frames = quality(report, self.cfg)["frames"]
+        result = select(dict(frames=frames, activity=[]), self.cfg)
+        self.assertTrue(result["clear"])
+        self.assertTrue(any(e["kind"] == "motion" for e in result["events"]))
+        times = [v["time"] for v in frames]
+        self.assertEqual(times, sorted(set(times)))
+        self.assertGreater(times[-1], 1.7)

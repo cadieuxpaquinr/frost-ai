@@ -36,7 +36,8 @@ def analyze(cfg, root, job, files, final):
     baseline = latest(con)
     con.close()
     try:
-        frames = r.call("sample", files=files, folder=str(work))["frames"]
+        sampled = r.call("sample", files=files, folder=str(work))
+        frames = sampled["frames"]
         measured = r.call("quality", frames=frames)["frames"]
         activity = []
         for k in ("hands", "arms", "pose"):
@@ -63,7 +64,8 @@ def analyze(cfg, root, job, files, final):
         before = [x for x in items if x["group"] == 0]
         after = [x for x in items if x["group"] == last]
         clear = selection["clear"]
-        opening_status = occupancy(before, bool(views and views[0]["time"] == 0))
+        opening = bool(views and (views[0]["time"] == 0 or views[0].get("opening")))
+        opening_status = occupancy(before, opening)
         status = occupancy(after, clear)
         if (
             status == "empty"
@@ -71,7 +73,7 @@ def analyze(cfg, root, job, files, final):
             and not events
         ):
             status = "uncertain"
-        if not before or (views and views[0]["time"] > 0):
+        if not before or not opening:
             before = baseline["inventory"]
         evidence = root / "evidence" / key
         evidence.mkdir(exist_ok=True, parents=True)
@@ -98,6 +100,8 @@ def analyze(cfg, root, job, files, final):
             session=key,
             events=events,
             frame_count=len(frames),
+            probe_count=sampled.get("probes", len(frames)),
+            rejected_count=sampled.get("rejected", 0),
             views=[v["time"] for v in views],
             closing_group=last,
             observations=items,

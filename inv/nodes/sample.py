@@ -7,6 +7,10 @@ def run(data, cfg):
     offset = 0
     folder = Path(data["folder"])
     folder.mkdir(exist_ok=True, parents=True)
+    if cfg.get("sampling") == "adaptive":
+        from inv.nodes.adaptive import adaptive
+
+        return adaptive(data["files"], folder, cfg)
     for file in data["files"]:
         cap = cv.VideoCapture(file)
         fps = cap.get(cv.CAP_PROP_FPS) or 30

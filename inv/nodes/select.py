@@ -12,6 +12,12 @@ def run(d, c):
         events = [e for e in events if e["kind"] != "partial" or e["time"] in times]
     active = {e["time"] for e in events}
     for f in d["frames"]:
+        if f.get("gap_before"):
+            if len(group) >= 2:
+                runs.append(group)
+            group = []
+            if f.get("missed_motion") is not None:
+                events.append(dict(time=f["missed_motion"], kind="motion"))
         moved = f["delta"] > c.get("stable_delta", 0.025)
         if moved:
             events.append(dict(time=f["time"], kind="motion"))
@@ -48,4 +54,8 @@ def run(d, c):
                 picks.append(f)
         for f in sorted(picks, key=lambda f: f["time"]):
             views.append(dict(f, group=i))
-    return dict(views=views, events=events, clear=len(group) >= 2)
+    return dict(
+        views=views,
+        events=events,
+        clear=len(group) >= 2 and not group[-1].get("unclear_end"),
+    )
