@@ -1,5 +1,7 @@
 import io
 import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -49,6 +51,56 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(list(dashboard.uploads.iterdir()), [])
             with self.assertRaises(ValueError):
                 dashboard.start("../bad.mov")
+
+    def test_bad_header_stops_before_spooling(self):
+        with tempfile.TemporaryDirectory() as d:
+            dashboard = Dashboard(Path(d))
+            for name, prefix in [
+                ("fake.mov", b"not video"),
+                ("fake.mp4", b"\x1a\x45\xdf\xa3"),
+                ("fake.webm", b"\x00\x00\x00\x18ftyp"),
+                ("fake.mkv", b"%PDF-1.7"),
+            ]:
+                data = io.BytesIO(prefix + bytes(4096))
+                with self.assertRaisesRegex(ValueError, "header"):
+                    dashboard.upload(name, len(data.getvalue()), data)
+                self.assertEqual(data.tell(), 8)
+            self.assertFalse(list(dashboard.uploads.iterdir()))
+
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
+    )
+    def test_video_upload(self):
+        with tempfile.TemporaryDirectory() as d:
+            dashboard = Dashboard(Path(d))
+            for ext in ("MOV", "mp4", "mkv", "webm", "m4a"):
+                path = Path(d) / ("sample." + ext)
+                audio = ext == "m4a"
+                subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-v",
+                        "error",
+                        "-f",
+                        "lavfi",
+                        "-i",
+                        "anullsrc" if audio else "color=s=32x32",
+                        "-frames:a" if audio else "-frames:v",
+                        "1",
+                        "-c:a" if audio else "-c:v",
+                        "aac" if audio else ("libvpx" if ext == "webm" else "mpeg4"),
+                        str(path),
+                    ],
+                    check=True,
+                )
+                data = path.read_bytes()
+                if audio:
+                    with self.assertRaisesRegex(ValueError, "video stream"):
+                        dashboard.upload("audio.mp4", len(data), io.BytesIO(data))
+                else:
+                    name = dashboard.upload(path.name, len(data), io.BytesIO(data))
+                    self.assertEqual((dashboard.uploads / name).read_bytes(), data)
+            self.assertEqual(len(list(dashboard.uploads.iterdir())), 4)
 
     def test_partial_event(self):
         with tempfile.TemporaryDirectory() as d:

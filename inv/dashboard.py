@@ -16,6 +16,17 @@ from urllib.parse import unquote
 EXTENSIONS = {".mov", ".mp4", ".mkv", ".webm"}
 
 
+def video_header(suffix, header):
+    if len(header) != 8:
+        return False
+    if suffix in (".mkv", ".webm"):
+        return header.startswith(b"\x1a\x45\xdf\xa3")  # EBML
+    # Older QuickTime files can start with a movie or media atom instead of ftyp.
+    return header[4:] == b"ftyp" or (
+        suffix == ".mov" and header[4:] in (b"moov", b"mdat", b"wide", b"free")
+    )
+
+
 class Stage:
     def __init__(self, size, start=0):
         self.start = start
@@ -181,9 +192,13 @@ class Dashboard:
         if not 0 < size <= self.cap:
             raise ValueError(f"Upload limit is {self.cap // 1024**2} MB.")
         target = self.uploads / name
+        header = stream.read(min(size, 8))
+        if not video_header(target.suffix.lower(), header):
+            raise ValueError("Video header does not match the selected file type.")
         tmp = self.uploads / (uuid.uuid4().hex + ".part")
         try:
             with tmp.open("xb") as out:
+                size -= out.write(header)
                 while size:
                     data = stream.read(min(size, 1024 * 1024))
                     if not data:
@@ -197,9 +212,9 @@ class Dashboard:
                     "-protocol_whitelist",
                     "file",
                     "-format_whitelist",
-                    "mov,matroska,webm,avi,mp4,m4a,3gp,3g2,mj2",
+                    "mov,matroska,webm,mp4,m4a,3gp,3g2,mj2",
                     "-select_streams",
-                    "v:0",
+                    "V:0",  # exclude attached pictures and cover art
                     "-show_entries",
                     "stream=codec_type",
                     "-of",
