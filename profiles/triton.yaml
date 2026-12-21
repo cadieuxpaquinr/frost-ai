@@ -21,6 +21,7 @@ settings:
   background_min_text: 2
   inference: triton
   streaming: true
+  parallel_crops: true
   queue_depth: 8
   slots: {detect: 2, visual: 8, ocr_det: 3, ocr_rec: 2}
   device: cpu

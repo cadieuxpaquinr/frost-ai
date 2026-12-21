@@ -104,3 +104,40 @@ class TestFlow(TestCase):
             self.assertEqual(len(self.r.recognize(views, cache=cache)), 2)
             self.assertEqual(calls.count("detect"), 2)
             self.assertEqual(calls.count("fusion"), 1)
+
+    def test_each_frame_fans_out_before_group_finishes(self):
+        from threading import Barrier
+
+        self.r.cfg["settings"].update(parallel_crops=True, always_ocr=True)
+        simultaneous = Barrier(4, timeout=4)
+
+        def call(r, node, **data):
+            if node == "detect":
+                if data["views"][0]["crop"] == "second":
+                    simultaneous.wait()
+                return dict(objects=data["views"])
+            if node == "segment":
+                return dict(segments=data["objects"])
+            if node == "track":
+                return dict(tracks=[dict(views=list(reversed(data["segments"])))])
+            if "crops" in data:
+                path = data["crops"][0]
+                if path == "first":
+                    simultaneous.wait()
+                key = {"visual": "vectors", "barcode": "codes", "ocr": "texts"}[node]
+                return {key: [[path]]}
+            if node == "visual":
+                self.assertEqual(data["codes"], [["first", "second"]])
+                self.assertEqual(
+                    data["vectors"], {"first": ["first"], "second": ["second"]}
+                )
+                return dict(matches=[[{}, {}]])
+            self.assertEqual(node, "fusion")
+            self.assertEqual(data["texts"], [["second", "first"]])
+            return dict(items=data["tracks"])
+
+        with patch.object(Runtime, "call", call):
+            result = self.r.recognize(
+                [dict(group=0, crop=p) for p in ["first", "second"]]
+            )
+        self.assertEqual(len(result), 1)

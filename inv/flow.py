@@ -2,10 +2,35 @@
 
 from collections import deque
 from itertools import cycle, groupby, count
+from dataclasses import dataclass
 
 from inv import telemetry
 from inv.runtime import Runtime, stages
 from inv.slots import Slots
+
+
+@dataclass
+class Frame:
+    segments: object
+    branches: dict
+
+    def wait(self):
+        self.segments.result()
+        for future in self.branches.values():
+            future.result()
+
+
+def parallel(cfg):
+    c = cfg["settings"]
+    return bool(
+        c.get("triton")
+        and c.get("streaming", True)
+        and c.get("parallel_crops", False)
+        and not any(
+            "command" in cfg.get("nodes", {}).get(k, {})
+            for k in ("track", "barcode", "visual", "ocr", "fusion")
+        )
+    )
 
 
 class Lane:
@@ -22,7 +47,55 @@ class Lane:
         finally:
             self.queue.close()
 
-    def submit(self, context, dependencies=(), initial=None, ids=None, preview=None):
+    def crops(self, context, segments):
+        """Run an independent, ordered crop batch as soon as one frame is ready."""
+
+        def work():
+            r = self.runtime
+            r.session, r.correlation, _ = context
+            r.parent, frame = segments.result()
+            paths = [o["crop"] for o in frame["segments"]]
+            if not paths:
+                return {}
+            args = {key: [] for key in stages[self.node][0].split()}
+            response = r.call(self.node, crops=paths, **args)
+            key = {"barcode": "codes", "visual": "vectors", "ocr": "texts"}[self.node]
+            return dict(zip(paths, response[key], strict=True))
+
+        return self.queue.submit(work)
+
+    def rank(self, context, tracked, frames):
+        def work():
+            r = self.runtime
+            r.session, r.correlation, _ = context
+            r.parent, data = tracked.result()
+            hits = gather(frames, "barcode")
+            vectors = gather(frames, "visual")
+            codes = [
+                sorted({code for v in tr["views"] for code in hits[v["crop"]]})
+                for tr in data["tracks"]
+            ]
+            selected = {
+                v["crop"]: vectors[v["crop"]]
+                for tr in data["tracks"]
+                for v in tr["views"]
+            }
+            result = r.call(
+                "visual", tracks=data["tracks"], codes=codes, vectors=selected
+            )
+            return r.parent, dict(data, codes=codes, matches=result["matches"])
+
+        return self.queue.submit(work)
+
+    def submit(
+        self,
+        context,
+        dependencies=(),
+        initial=None,
+        ids=None,
+        preview=None,
+        readings=None,
+    ):
         def work():
             r = self.runtime
             r.session, r.correlation, r.parent = context
@@ -34,6 +107,19 @@ class Lane:
                     data["segments"].extend(frame["segments"])
             elif dependencies:
                 r.parent, data = dependencies[0].result()
+            if readings is not None:
+                texts = gather(readings, "ocr")
+                data = dict(
+                    data,
+                    texts=[
+                        [text for v in tr["views"] for text in texts[v["crop"]]]
+                        if len(matches) > 1
+                        else []
+                        for tr, matches in zip(
+                            data["tracks"], data["matches"], strict=True
+                        )
+                    ],
+                )
             payload = {k: data[k] for k in stages[self.node][0].split()}
             output = r.call(self.node, **payload)
             if self.node == "fusion" and preview:
@@ -55,6 +141,10 @@ class Lane:
         return self.queue.submit(work, monitor=monitor)
 
 
+def gather(frames, stage):
+    return {p: v for f in frames for p, v in f.branches[stage].result().items()}
+
+
 class Flow:
     downstream = ("barcode", "visual", "ocr", "fusion")
 
@@ -66,6 +156,16 @@ class Flow:
             Lane(owner, "detect", self.depth, f"-{i}")
             for i in range(cfg["slots"]["detect"])
         ]
+        self.detector = cycle(self.detectors)
+        self.parallel = parallel(owner.cfg)
+        self.early_ocr = (
+            self.parallel
+            and owner.cfg["settings"].get("always_ocr")
+            and owner.cfg.get("nodes", {})
+            .get("ocr", {})
+            .get("settings", {})
+            .get("always_ocr", True)
+        )
         self.lanes = {
             k: Lane(owner, k, self.depth)
             for k in ("segment", "track", *self.downstream)
@@ -75,46 +175,59 @@ class Flow:
         for lane in [*self.detectors, *self.lanes.values()]:
             lane.close()
 
-    def run(self, views, cache=None, candidate=None):
-        context = self.owner.session, self.owner.correlation, self.owner.parent
+    def crop(self, context, view, cache):
+        key = (view["group"], view.get("path"))
+        if cache is not None and key in cache:
+            return cache[key]
+        detected = next(self.detector).submit(context, initial={"views": [view]})
+        segments = self.lanes["segment"].submit(context, [detected])
+        frame = Frame(segments, {})
+        if self.parallel:
+            for node in ("barcode", "visual", "ocr"):
+                if node != "ocr" or self.early_ocr:
+                    frame.branches[node] = self.lanes[node].crops(context, segments)
+        if cache is not None:
+            cache[key] = frame
+        return frame
+
+    def submit_group(self, context, views, cache, ids):
         for node in ("visual", "fusion"):
             self.lanes[node].runtime.history = self.owner.history
-        detectors = cycle(self.detectors)
+        frames = [self.crop(context, view, cache) for view in views]
+        previous = self.lanes["track"].submit(
+            context, [f.segments for f in frames], ids=ids
+        )
+        if self.parallel:
+            previous = self.lanes["visual"].rank(context, previous, frames)
+            if not self.early_ocr:
+                previous = self.lanes["ocr"].submit(context, [previous])
+            return self.lanes["fusion"].submit(
+                context,
+                [previous],
+                preview=views[-1],
+                readings=frames if self.early_ocr else None,
+            )
+        for k in self.downstream:
+            previous = self.lanes[k].submit(context, [previous], preview=views[-1])
+        return previous
+
+    def run(self, views, cache=None, candidate=None):
+        context = self.owner.session, self.owner.correlation, self.owner.parent
         ids = count()
         pending = deque()
         items = []
-
-        def crop(view):
-            key = (view["group"], view.get("path"))
-            if cache is not None and key in cache:
-                return cache[key]
-            detected = next(detectors).submit(context, initial={"views": [view]})
-            result = self.lanes["segment"].submit(context, [detected])
-            if cache is not None:
-                cache[key] = result
-            return result
 
         def collect():
             self.owner.parent, result = pending.popleft().result()
             items.extend(result["items"])
 
-        # Tracks only link views in the same stable interval. Wait for that
-        # interval in timestamp order while detection advances into the next.
         for _, group in groupby(views, key=lambda v: v["group"]):
-            crops = []
-            for view in group:
-                crops.append(crop(view))
-            previous = self.lanes["track"].submit(context, crops, ids=ids)
-            for k in self.downstream:
-                previous = self.lanes[k].submit(context, [previous], preview=view)
-            pending.append(previous)
+            pending.append(self.submit_group(context, list(group), cache, ids))
             if len(pending) >= self.depth + 1:
                 collect()
-        # The first view is fixed before the stable interval ends. Only detect
-        # and crop it here. Recognition still requires independent confirmation.
-        early = crop(candidate) if candidate else None
+        early = self.crop(context, candidate, cache) if candidate else None
         while pending:
             collect()
         if early:
-            early.result()
+            early.wait()
         return items
