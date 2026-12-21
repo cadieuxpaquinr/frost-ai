@@ -1,6 +1,6 @@
 import argparse, json, yaml, os, time, signal
 from pathlib import Path
-from inv.capture import create, write, serve
+from inv.capture import replay, write, serve
 from inv.nodes.store import db, latest
 from inv.runtime import Runtime, stages, spec, envelope
 from inv.pipeline import process, lock, pending
@@ -101,8 +101,7 @@ def main():
             source = Path(a[0]).resolve()
             if not source.is_file():
                 p.error("missing video")
-            j = create(root, str(source))
-            (j / "closed").touch()
+            j = replay(root, source, cfg)
         else:
             if not pending(root):
                 p.error("no pending job")

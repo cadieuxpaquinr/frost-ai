@@ -2,7 +2,8 @@
 
 import subprocess, time, json, uuid, os, signal, sys
 from pathlib import Path
-from inv.recorders import settings, command, inspect_clip, plugin
+from inv.recorders import settings, plugin
+from inv.rtsp import record
 
 
 def write(path, data):
@@ -22,35 +23,14 @@ def create(root, source, live=False, capture=None):
     return job
 
 
-def record(job, source, capture=None, synthetic=False):
-    c = settings(source, capture or {})
-    gst = c["backend"] == "argus"
-    with (job / "capture.log").open("w") as log:
-        p = subprocess.Popen(
-            command(source, c, job, synthetic),
-            stdout=log,
-            stdin=subprocess.PIPE,
-            stderr=log,
-        )
-        try:
-            while (
-                p.poll() == None and not (job / "close").exists() and os.getppid() != 1
-            ):
-                time.sleep(0.1)
-            if p.poll() == None:
-                if gst:
-                    p.send_signal(signal.SIGINT)
-                else:
-                    p.stdin.write(b"q\n")
-                    p.stdin.flush()
-            if p.wait(timeout=12) or not (job / "close").exists():
-                raise RuntimeError("capture interrupted")
-            inspect_clip(job, c, gst or source.startswith("/dev/video"))
-            (job / "closed").touch()
-        finally:
-            if p.poll() == None:
-                p.kill()
-                p.wait()
+def replay(root, source, cfg, start=0, duration=None):
+    job = create(root, str(source), True, cfg.get("capture"))
+    try:
+        record(job, str(source), cfg.get("capture"), start=start, duration=duration)
+    except BaseException:
+        (job / "failed").touch()
+        raise
+    return job
 
 
 def serve(cfg, root):
@@ -62,7 +42,6 @@ def serve(cfg, root):
         for name in [
             "nvarguscamerasrc",
             "h264parse",
-            "splitmuxsink",
             "matroskamux",
             capture["encoder"],
         ] + (["nvvidconv"] if capture["encoder"] == "x264enc" else []):
@@ -90,6 +69,7 @@ def serve(cfg, root):
         for e in sorted(root.glob("*.door")):
             if e.read_text() == "open" and not active:
                 job = create(root, cfg["source"], True, capture)
+                (job / "managed").touch()
                 active = (
                     job,
                     subprocess.Popen(

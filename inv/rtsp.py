@@ -1,0 +1,174 @@
+"""One RTSP/TCP receiver per door session. Local producers publish on loopback."""
+
+import os, signal, socket, subprocess, time
+from contextlib import ExitStack
+from pathlib import Path
+from inv.recorders import command, settings, inspect_clip
+
+
+def endpoint():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return f"rtsp://127.0.0.1:{s.getsockname()[1]}/inventory"
+
+
+def wait_listen(receiver, url):
+    # Probing with a connection would consume FFmpeg's single RTSP session.
+    port = int(url.split(":")[-1].split("/")[0])
+    deadline = time.monotonic() + 10
+    while receiver.poll() is None and time.monotonic() < deadline:
+        if any(
+            row.split()[1] == f"0100007F:{port:04X}" and row.split()[3] == "0A"
+            for row in Path("/proc/net/tcp").read_text().splitlines()[1:]
+        ):
+            return
+        time.sleep(0.02)
+    raise RuntimeError("RTSP listener did not start. See capture.log")
+
+
+def receiver_command(url, job, local):
+    options = ["-rtsp_flags", "listen", "-listen_timeout", "30"] if local else []
+    return [
+        "ffmpeg",
+        "-v",
+        "error",
+        *options,
+        "-rtsp_transport",
+        "tcp",
+        "-i",
+        url,
+        "-map",
+        "0:v:0",
+        "-c:v",
+        "copy",
+        "-f",
+        "segment",
+        "-segment_time",
+        "2",
+        "-reset_timestamps",
+        "1",
+        str(job / "%07d.mkv"),
+    ]
+
+
+def file_publisher(source, url, start, duration):
+    # Decode before publishing so phone display matrices survive the RTP boundary.
+    clip = ["-t", str(duration)] if duration is not None else []
+    return [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-re",
+        "-ss",
+        str(start),
+        "-i",
+        source,
+        *clip,
+        "-map",
+        "0:v:0",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-tune",
+        "zerolatency",
+        "-pix_fmt",
+        "yuv420p",
+        "-crf",
+        "16",
+        "-force_key_frames",
+        "expr:gte(t,n_forced*1)",
+        "-f",
+        "rtsp",
+        "-rtsp_transport",
+        "tcp",
+        url,
+    ]
+
+
+def cleanup(p):
+    if p.poll() is None:
+        p.kill()
+    p.wait()
+    if p.stdin:
+        p.stdin.close()
+
+
+def record(job, source, capture=None, synthetic=False, *, start=0, duration=None):
+    source = str(source)
+    file = Path(source).is_file()
+    local = not source.startswith("rtsp://")
+    if local and not (file or source.startswith(("csi://", "/dev/video"))):
+        raise ValueError("Expected an RTSP URL, file, V4L2 device or CSI sensor")
+    c = settings(source, capture or {})
+    url = endpoint() if local else source
+    gst = c["backend"] == "argus"
+    with (job / "capture.log").open("w") as log, ExitStack() as stack:
+
+        def spawn(cmd, stdin=subprocess.PIPE, stdout=log):
+            p = subprocess.Popen(cmd, stdout=stdout, stdin=stdin, stderr=log)
+            stack.callback(cleanup, p)
+            return p
+
+        receiver = spawn(receiver_command(url, job, local))
+        if local:
+            wait_listen(receiver, url)
+            cmd = (
+                file_publisher(source, url, start, duration)
+                if file
+                else command(source, c, job, synthetic, url=url)
+            )
+            if gst:
+                producer = spawn(cmd, stdout=subprocess.PIPE)
+                bridge = spawn(
+                    [
+                        "ffmpeg",
+                        "-v",
+                        "error",
+                        "-f",
+                        "matroska",
+                        "-i",
+                        "pipe:0",
+                        "-map",
+                        "0:v:0",
+                        "-c",
+                        "copy",
+                        "-f",
+                        "rtsp",
+                        "-rtsp_transport",
+                        "tcp",
+                        url,
+                    ],
+                    stdin=producer.stdout,
+                )
+                producer.stdout.close()
+            else:
+                producer = spawn(cmd)
+        else:
+            producer = receiver
+        while producer.poll() is None and not (job / "close").exists():
+            if os.getppid() == 1 and (job / "managed").exists():
+                raise RuntimeError("capture service exited")
+            if local and receiver.poll() is not None:
+                break
+            time.sleep(0.05)
+        if producer.poll() is None and (job / "close").exists():
+            if gst:
+                producer.send_signal(signal.SIGINT)
+            else:
+                producer.stdin.write(b"q\n")
+                producer.stdin.flush()
+        if (
+            producer.wait(timeout=15)
+            or (gst and bridge.wait(timeout=15))
+            or receiver.wait(timeout=15)
+        ):
+            raise RuntimeError("RTSP recording failed. See capture.log")
+        if not (job / "close").exists():
+            if not file:
+                raise RuntimeError("camera disconnected before close")
+            (job / "close").touch()
+        if file:
+            c["encoder"] = "libx264"
+        inspect_clip(job, c, gst or source.startswith("/dev/video"))
+        (job / "closed").touch()

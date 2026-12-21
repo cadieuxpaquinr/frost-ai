@@ -55,7 +55,7 @@ class Platform(unittest.TestCase):
             ("rtsp://camera", "copy"),
         ]:
             cfg = settings(source, dict(encoder=encoder))
-            cmd = command(source, cfg, Path("test"))
+            cmd = command(source, cfg, Path("test"), url="rtsp://127.0.0.1:5000/test")
             self.assertIn(encoder, cmd)
             if source.startswith("csi"):
                 self.assertIn("sensor-id=" + source[-1], cmd)

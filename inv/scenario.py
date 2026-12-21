@@ -1,8 +1,8 @@
 """Offline timed door simulator. Keep supplied files intact."""
 
 from pathlib import Path
-import yaml, time, subprocess, tempfile
-from inv.capture import create
+import yaml, time, json
+from inv.capture import replay
 from inv.pipeline import process, lock, pending
 from inv.nodes.store import db, latest
 
@@ -14,33 +14,15 @@ def benchmark(cfg, root, path):
     scenario = yaml.safe_load(Path(path).read_text())
     results = []
     for s in scenario["sessions"]:
-        start = float(s["open"])
-        duration = float(s["close"]) - start
-        if start < 0 or duration <= 0:
+        start = float(s.get("open", 0))
+        duration = float(s["close"]) - start if "close" in s else None
+        if start < 0 or (duration is not None and duration <= 0):
             raise ValueError("invalid open/close interval")
         src = Path(s["source"]).resolve()
         if not src.is_file():
             raise FileNotFoundError(src)
-        job = create(root, str(src), True)
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-loglevel",
-                "error",
-                "-ss",
-                str(start),
-                "-i",
-                str(src),
-                "-t",
-                str(duration),
-                "-an",
-                "-c:v",
-                "ffv1",
-                str(job / "0000000.mkv"),
-            ],
-            check=True,
-        )
-        (job / "closed").touch()
+        t0 = time.monotonic()
+        job = replay(root, src, cfg, start, duration)
         t = time.monotonic()
         process(cfg, root, job, True)
         con = db(root)
@@ -52,6 +34,8 @@ def benchmark(cfg, root, path):
         row = dict(
             session=job.name,
             status=data["status"],
+            capture_seconds=t - t0,
+            recording=json.loads((job / "recording.json").read_text()),
             seconds=time.monotonic() - t,
             counts=actual,
         )

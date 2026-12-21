@@ -25,7 +25,7 @@ def report(c):
         "nvvidconv",
         "nvv4l2h264enc",
         "x264enc",
-        "splitmuxsink",
+        "matroskamux",
         "matroskamux",
         "h264parse",
     ]

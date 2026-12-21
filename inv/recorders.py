@@ -55,11 +55,11 @@ def settings(source, c):
     return dict(backend=kind, width=w, height=h, fps=f, encoder=encoder)
 
 
-def command(source, c, job, synthetic=False):
+def command(source, c, job, synthetic=False, *, url):
     w, h, f, enc = (c[k] for k in ("width", "height", "fps", "encoder"))
-    dest = str(job / "%07d.mkv")
+
     if c["backend"] == "argus":
-        gst = ["gst-launch-1.0", "-e"]
+        gst = ["gst-launch-1.0", "-e", "-q"]
         caps = f"width={w},height={h},framerate={f}/1"
         if synthetic:
             gst += [
@@ -99,10 +99,11 @@ def command(source, c, job, synthetic=False):
             "!",
             "h264parse",
             "!",
-            "splitmuxsink",
-            "muxer=matroskamux",
-            "max-size-time=2000000000",
-            "location=" + dest,
+            "matroskamux",
+            "streamable=true",
+            "!",
+            "fdsink",
+            "fd=1",
         ]
     opts = []
     if source.startswith("/dev/video"):
@@ -127,12 +128,10 @@ def command(source, c, job, synthetic=False):
         "0:v:0",
         *codec,
         "-f",
-        "segment",
-        "-segment_time",
-        "2",
-        "-reset_timestamps",
-        "1",
-        dest,
+        "rtsp",
+        "-rtsp_transport",
+        "tcp",
+        url,
     ]
 
 
@@ -160,7 +159,7 @@ def inspect_clip(job, c, check_mode):
     stream = result["streams"][0]
     duration = float(result["format"].get("duration", 0))
     fps = int(stream.get("nb_read_packets", 0)) / duration if duration else 0
-    measured = dict(stream, fps=fps, requested=c)
+    measured = dict(stream, transport="rtsp/tcp", fps=fps, requested=c)
     (job / "recording.json").write_text(json.dumps(measured, indent=2))
     if check_mode and (
         any(stream[k] != c[k] for k in ("width", "height"))
