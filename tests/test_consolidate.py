@@ -1,0 +1,35 @@
+import unittest
+from inv.nodes.consolidate import run
+
+
+def track(box, sku="a", group=0):
+    return dict(
+        group=group,
+        box=box,
+        sku=sku,
+        count=3,
+        confidence="high",
+        evidence={"candidates": [{"code": "a", "score": 0.4}]},
+    )
+
+
+class Consolidation(unittest.TestCase):
+    def test_nested_and_disjoint_units(self):
+        a = track([0, 0, 10, 10])
+        b = track([20, 0, 30, 10])
+        combined = track([0, 0, 30, 10])
+        self.assertEqual(run({"items": [combined, a, b]}, {})["items"], [a, b])
+
+    def test_occluded_requires_current_detection(self):
+        prior = track([0, 0, 10, 10])
+        partial = track([0, 0, 9, 10], None, 1)
+        front = track([6, 0, 16, 10], "b", 1)
+        self.assertEqual(run({"items": [prior, front]}, {})["items"], [prior, front])
+        self.assertIsNone(run({"items": [prior, partial]}, {})["items"][-1]["sku"])
+        result = run({"items": [prior, partial, front]}, {})["items"]
+        self.assertEqual(result[1]["sku"], "a")
+        self.assertIsNone(partial["sku"])
+        partial["evidence"]["barcode"] = ["unknown"]
+        self.assertIsNone(
+            run({"items": [prior, partial, front]}, {})["items"][1]["sku"]
+        )
