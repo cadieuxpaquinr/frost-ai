@@ -76,6 +76,8 @@ development:
 #   max_views: 5
 #   view_delta: 4
 #   incremental: true          # FROST_INCREMENTAL, false waits for close
+#   retain_photos: true        # FROST_RETAIN_PHOTOS, save gui pictures
+#   photo_overlap: 0.35        # FROST_PHOTO_OVERLAP, partial view threshold
 #   preload: false
 #   keep_warm: [detect, visual, ocr]
 #   hands: true

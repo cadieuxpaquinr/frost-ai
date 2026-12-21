@@ -118,11 +118,18 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
             for item in result["inventory"]
         ):
             snapshot["needs_review"] = True
+        if final:
+            from inv.photos import retain
+            retain(snapshot, baseline, views, evidence, cfg["camera"], settings, clear)
         r.call("store", snapshot=snapshot, session=key, final=final, root=str(root))
         log(
             DEV if final else DEBUG,
             f"Inventory {'final' if final else 'provisional'} session={key} status={status} views={len(views)} changes={len(result['changes'])}",
         )
+        if final and snapshot.get("scene", {}).get("session") == key:
+            previous = baseline.get("scene", {}).get("session")
+            if previous and previous != key and Path(previous).name == previous:
+                (evidence.parent / previous / "scene.jpg").unlink(missing_ok=True)
         if views and final:
             telemetry.preview(views[-1], result["inventory"], final=True)
         return snapshot

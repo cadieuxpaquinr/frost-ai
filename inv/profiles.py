@@ -49,6 +49,7 @@ def read(path):
 def recognition(c):
     for key, default in (
         ("incremental", True),
+        ("retain_photos", True),
         ("spatial_tracking", True),
         ("optical_flow", True),
         ("occlusion_tracking", True),
@@ -66,6 +67,7 @@ def recognition(c):
         if type(c.setdefault(key, default)) is not bool:
             raise ValueError(f"{key} must be boolean")
     for key, default, low, high in (
+        ("photo_overlap", 0.35, 0, 1),
         ("probe_hz", 12, 0.01, 240),
         ("occlusion_min", 0.8, 0.5, 1),
         ("occlusion_entry", 0.3, 0.1, 1),
