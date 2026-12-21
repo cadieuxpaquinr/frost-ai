@@ -119,7 +119,7 @@ def latest(con, preview=False, root=None):
     return snapshot
 
 
-def remove_unit(con, session, unit):
+def remove_unit(con, session, unit, revision=None):
     """Reject stale screens, duplicate taps, and unconfirmed units."""
     with con:
         con.execute("begin immediate")
@@ -127,7 +127,9 @@ def remove_unit(con, session, unit):
         if not session or snapshot.get("session") != session:
             return False
         if not any(
-            x.get("id") == unit and x["state"] in ("present", "unknown_present")
+            x.get("id") == unit
+            and (revision is None or x.get("revision", 0) == revision)
+            and x["state"] in ("present", "unknown_present")
             for x in snapshot["inventory"]
         ):
             return False

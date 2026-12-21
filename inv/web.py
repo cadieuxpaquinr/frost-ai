@@ -27,6 +27,7 @@ def inventory(con):
     data = latest(con)
     names = dict(con.execute("select id,name from names"))
     scene = data.get("scene") or {}
+    stamps = {}
     items = []
     for x in data["inventory"]:
         if x["state"] not in ("present", "unknown_present"):
@@ -52,6 +53,18 @@ def inventory(con):
                     ]
                     visible = True
                     break
+        seen = x.get("last_seen_session")
+        if seen and seen not in stamps:
+            row = con.execute(
+                "select stamp from sessions where id=?", (seen,)
+            ).fetchone()
+            stamps[seen] = row[0] if row else None
+        location = "visible" if visible else "unobserved"
+        if (
+            x.get("visibility") in ("occluded", "partially_occluded")
+            or x.get("evidence", {}).get("corroboration") == "visible_strip"
+        ):
+            location = "occluded"
         items.append(
             dict(
                 id=x["id"],
@@ -61,7 +74,8 @@ def inventory(con):
                 partial=photo.get("partial", False),
                 scene=scene.get("stamp"),
                 box=box,
-                location="visible" if visible else x.get("visibility"),
+                location=location,
+                last_seen=stamps.get(seen),
                 name=names.get(x["id"]) or name or x.get("category") or "Unknown item",
                 brand=brand or "",
                 quantity=quantity or "",
@@ -143,6 +157,7 @@ def handler(root, dev, dashboard=None, service=None, control=False, gallery=None
                     "/api/run",
                     "/api/upload",
                     "/api/remove",
+                    "/api/identify",
                 )
             ):
                 path = "<unknown>"
@@ -356,7 +371,10 @@ def handler(root, dev, dashboard=None, service=None, control=False, gallery=None
                                 {"error": "Inventory changed"}, status=409
                             )
                     elif payload and not remove_unit(
-                        con, payload["session"], payload["id"]
+                        con,
+                        payload["session"],
+                        payload["id"],
+                        payload.get("revision", 0),
                     ):
                         return self.respond({"error": "Inventory changed"}, status=409)
                     data = inventory(con)

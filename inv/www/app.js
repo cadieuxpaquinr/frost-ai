@@ -212,6 +212,7 @@ function details(item, key, fridge = false) {
     }
     element("small", caption);
   } else element("p", fridge ? "No fridge photo yet." : "No product photo yet.");
+  if (!fridge && item.last_seen) element("small", "Last seen · " + new Date(item.last_seen * 1000).toLocaleString());
   action(fridge ? "Back to product" : "Find in my fridge", () => details(item, key, !fridge), "primary");
 }
 

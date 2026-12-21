@@ -9,4 +9,4 @@ class Photos(unittest.TestCase):
         sharper = dict(v, detail=1000, time=2)
         self.assertGreater(good, candidate({}, sharper, [v["box"]]))
         self.assertGreater(good, candidate({}, dict(sharper, matched_cells=5), []))
-        self.assertGreater(good, candidate({}, dict(sharper, box=[0,1,50,80]), []))
+        self.assertGreater(good, candidate({}, dict(sharper, box=[0, 1, 50, 80]), []))
