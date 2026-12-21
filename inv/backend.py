@@ -1,7 +1,7 @@
 """Resolve model backends inside the worker that owns the device."""
 
 import platform
-import sys
+from inv.log import RELEASE, log
 from pathlib import Path
 
 JETSON = Path("/etc/nv_tegra_release")
@@ -80,10 +80,9 @@ def execute(name, c, fn):
             )
         ):
             raise
-    print(
+    log(
+        RELEASE,
         f"WARNING: {name} CUDA failed. Falling back to CPU FP32. {reason}",
-        file=sys.stderr,
-        flush=True,
     )
     import gc
 

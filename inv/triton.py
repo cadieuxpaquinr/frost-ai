@@ -6,6 +6,7 @@ import re
 from threading import local
 from pathlib import Path
 from urllib.parse import urlsplit
+from inv.log import DEBUG, log
 
 MODELS = dict(
     detect="frost_ground",
@@ -216,10 +217,12 @@ def infer(cfg, role, array):
         "x" if ocr else "INPUT__0", array.shape, np_to_triton_dtype(array.dtype)
     )
     inp.set_data_from_numpy(np.ascontiguousarray(array), binary_data=True)
+    log(DEBUG, f"Triton request model={name} shape={array.shape} dtype={array.dtype}")
     response = connect(cfg).infer(
         name, [inp], outputs=[InferRequestedOutput(key, binary_data=True)]
     )
     result = response.as_numpy(key)
     if result is None or not np.isfinite(result).all():
         raise ValueError(f"Missing or non-finite output from {name}")
+    log(DEBUG, f"Triton response model={name} shape={result.shape}")
     return result

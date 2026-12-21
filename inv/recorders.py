@@ -1,7 +1,8 @@
 """Camera command builders and recording diagnostics."""
 
-import json, subprocess, shutil, re, sys
+import json, subprocess, shutil, re
 from pathlib import Path
+from inv.log import RELEASE, log
 from inv.backend import ARM
 
 
@@ -182,7 +183,7 @@ def inspect_clip(job, c, check_mode):
         or abs(fps - c["fps"]) > c["fps"] * 0.05
     ):
         warning = f"WARNING: recorded camera mode differs from request {measured}"
-        print(warning, file=sys.stderr)
-        with (job / "capture.log").open("a") as log:
-            print(warning, file=log)
+        log(RELEASE, warning)
+        with (job / "capture.log").open("a") as output:
+            print(warning, file=output)
     return measured

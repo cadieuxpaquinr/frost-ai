@@ -2,6 +2,7 @@ import time, traceback, shutil, json, fcntl
 from pathlib import Path
 from contextlib import closing, contextmanager
 from inv import telemetry
+from inv.log import DEBUG, DEV, RELEASE, log
 from inv.runtime import Runtime
 from inv.stream import Evidence, enabled, batches, interaction_frames
 from inv.nodes.store import latest, db, history
@@ -108,6 +109,10 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
             observations=items,
         )
         r.call("store", snapshot=snapshot, session=key, final=final, root=str(root))
+        log(
+            DEV if final else DEBUG,
+            f"Inventory {'final' if final else 'provisional'} session={key} status={status} views={len(views)} changes={len(result['changes'])}",
+        )
         if views and final:
             telemetry.preview(views[-1], result["inventory"], final=True)
         return snapshot
@@ -185,6 +190,7 @@ def queue(cfg, root, stop):
 def consume(cfg, root, job, runtime=None):
     """Follow a single producer, draining its last segment only after validation."""
     state = Evidence() if enabled(cfg) else None
+    log(DEV, f"Processing session={job.name} incremental={state is not None}")
     r = runtime or Runtime(cfg, root / "nodes")
     try:
         if state is None or (job / "closed").exists():
@@ -215,6 +221,7 @@ def _queue(cfg, root, stop, runtime):
             try:
                 consume(cfg, root, j, runtime)
             except Exception:
+                log(RELEASE, f"Processing failed session={j.name}. Check error.log")
                 (j / "error.log").write_text(traceback.format_exc())
                 (j / "failed").touch()
         else:

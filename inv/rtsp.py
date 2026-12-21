@@ -3,6 +3,7 @@
 import os, signal, socket, subprocess, time
 from contextlib import ExitStack
 from pathlib import Path
+from inv.log import DEBUG, DEV, log
 from inv.recorders import command, settings, inspect_clip
 
 
@@ -123,13 +124,17 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
     c = settings(source, options)
     url = endpoint() if local else source
     gst = c["backend"] == "argus"
-    with (job / "capture.log").open("w") as log, ExitStack() as stack:
+    with (job / "capture.log").open("w") as output, ExitStack() as stack:
 
-        def spawn(cmd, stdin=subprocess.PIPE, stdout=log):
-            p = subprocess.Popen(cmd, stdout=stdout, stdin=stdin, stderr=log)
+        def spawn(cmd, stdin=subprocess.PIPE, stdout=output):
+            p = subprocess.Popen(cmd, stdout=stdout, stdin=stdin, stderr=output)
             stack.callback(cleanup, p)
             return p
 
+        log(
+            DEBUG,
+            f"RTSP receiver session={job.name} local={local} segment_seconds={c['segment_seconds']}",
+        )
         receiver = spawn(receiver_command(url, job, local, c["segment_seconds"]))
         if local:
             wait_listen(receiver, url)
@@ -190,3 +195,4 @@ def record(job, source, capture=None, synthetic=False, *, start=0, duration=None
             (job / "close").touch()
         inspect_clip(job, c, gst or source.startswith("/dev/video"))
         (job / "closed").touch()
+        log(DEV, f"Capture complete session={job.name}")

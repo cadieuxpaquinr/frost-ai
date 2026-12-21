@@ -2,6 +2,7 @@
 
 import subprocess, time, json, uuid, os, signal, sys
 from pathlib import Path
+from inv.log import DEV, RELEASE, log
 from inv.recorders import settings, plugin
 from inv.rtsp import record
 
@@ -16,6 +17,7 @@ def create(root, source, live=False, capture=None):
     key = f"{time.time_ns()}-{uuid.uuid4().hex[:8]}"
     job = root / "queue" / key
     job.mkdir(parents=True)
+    log(DEV, f"Capture starting session={key}")
     write(
         job / "job.json",
         dict(source=source, live=live, capture=capture, opened=time.time()),
@@ -28,6 +30,7 @@ def replay(root, source, cfg, start=0, duration=None, *, job=None):
     try:
         record(job, str(source), cfg.get("capture"), start=start, duration=duration)
     except BaseException:
+        log(RELEASE, f"Capture failed session={job.name}. Check capture.log")
         (job / "failed").touch()
         raise
     return job
@@ -84,6 +87,7 @@ def serve(cfg, root):
     thread = threading.Thread(target=queue, args=(cfg, root, stop))
     thread.start()
     active = None
+    log(DEV, "Waiting for door events")
     while thread.is_alive() and not shutdown.is_set():
         if active and active[1].poll() != None:
             job, p = active
@@ -104,6 +108,7 @@ def serve(cfg, root):
                 )
                 write(root / "active.json", job.name)
             elif e.read_text() == "close" and active:
+                log(DEV, f"Door closed session={active[0].name}")
                 (active[0] / "close").touch()
                 active[1].wait()
                 if active[1].returncode:
@@ -119,6 +124,7 @@ def serve(cfg, root):
             (active[0] / "failed").touch()
         (root / "active.json").unlink(missing_ok=True)
     thread.join()
+    log(DEV, "Capture service stopped")
 
 
 if __name__ == "__main__":

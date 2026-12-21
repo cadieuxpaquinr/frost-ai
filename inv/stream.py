@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from itertools import groupby
+from inv.log import DEBUG, log
 from inv.runtime import Runtime, stages
 from inv import telemetry
 
@@ -45,6 +46,10 @@ def batches(cfg, root, job):
             if not final:
                 files = files[:-1]
             if len(files) > cursor:
+                log(
+                    DEBUG,
+                    f"Sampling session={job.name} cursor={cursor} segments={len(files) - cursor} final={final}",
+                )
                 report = sampler.call(
                     "sample",
                     files=list(map(str, files[cursor:])),
@@ -111,6 +116,10 @@ class Evidence:
         keys = [tuple((v["group"], v["path"]) for v in g) for g in groups]
         fresh = [v for key, g in zip(keys, groups) if key not in self.groups for v in g]
         candidate = selection.get("candidate") if not final else None
+        log(
+            DEBUG,
+            f"Selection groups={len(groups)} new_views={len(fresh)} cached_groups={sum(key in self.groups for key in keys)}",
+        )
         if fresh and not self.groups:
             telemetry.preview(fresh[0], [])
         if c.get("triton") and c.get("streaming", True):

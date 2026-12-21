@@ -1,6 +1,6 @@
 """Supervisor and language-neutral REQ/REP wire protocol."""
 
-import time, json, sys, os, subprocess, tempfile, uuid, traceback
+import time, json, sys, os, subprocess, tempfile, uuid
 from pathlib import Path
 from functools import lru_cache
 import zmq, jsonschema
@@ -52,6 +52,7 @@ stages = {
 }
 
 
+from inv.log import DEBUG, DEV, RELEASE, log
 from inv.contracts import contract
 
 
@@ -125,6 +126,7 @@ class Runtime:
     def stop(self, k):
         if k in self.live:
             p, s = self.live.pop(k)
+            log(DEBUG, f"Stopping worker {k}{self.suffix} pid={p.pid}")
             s.close(0)
             if p.poll() is None:
                 p.terminate()
@@ -170,13 +172,14 @@ class Runtime:
         env = {**os.environ, "OMP_NUM_THREADS": "4", "HF_HUB_OFFLINE": "1"}
         if self.cfg.get("settings", {}).get("triton"):
             env["CUDA_VISIBLE_DEVICES"] = ""
-        with (self.root / (k + ".log")).open("a") as log:
+        with (self.root / (k + ".log")).open("a") as output:
             p = subprocess.Popen(
                 [*cmd, endpoint],
-                stdout=log,
-                stderr=log,
+                stdout=output,
+                stderr=output,
                 env=env,
             )
+        log(DEBUG, f"Started worker {k}{self.suffix} pid={p.pid}")
         s = self.context.socket(zmq.REQ)
         s.connect(endpoint)
         self.live[k] = (p, s)
@@ -259,6 +262,10 @@ class Runtime:
             try:
                 if k not in self.live:
                     self.start(k)
+                log(
+                    DEBUG,
+                    f"Request session={self.session} node={k}{self.suffix} id={msg['id']} attempt={attempt + 1}",
+                )
                 start = time.monotonic()
                 ans = self.request(k, msg)
                 check(ans, k, "output")
@@ -268,11 +275,15 @@ class Runtime:
                 ):
                     raise ValueError("unrelated response")
                 self.parent = ans["id"]
+                elapsed = time.monotonic() - start
+                log(
+                    DEBUG,
+                    f"Response id={msg['id']} backend={ans.get('backend')} elapsed_ms={elapsed * 1000:.2f}",
+                )
                 if ans.get("fallback"):
-                    print(
+                    log(
+                        RELEASE,
                         f"WARNING: {k} switched to CPU after CUDA failure: {ans['fallback']}",
-                        file=sys.stderr,
-                        flush=True,
                     )
                 with (self.root / "metrics.jsonl").open("a") as f:
                     print(
@@ -281,7 +292,7 @@ class Runtime:
                                 node=k,
                                 session=self.session,
                                 started=start,
-                                seconds=time.monotonic() - start,
+                                seconds=elapsed,
                                 attempt=attempt,
                                 backend=ans.get("backend"),
                                 fallback=ans.get("fallback"),
@@ -290,7 +301,11 @@ class Runtime:
                         file=f,
                     )
                 return ans["payload"]
-            except Exception:
+            except Exception as exc:
+                log(
+                    RELEASE if attempt else DEV,
+                    f"Worker {k}{self.suffix} {type(exc).__name__} session={self.session} {'failed' if attempt else 'retrying'}",
+                )
                 self.stop(k)
                 if attempt:
                     raise
