@@ -1,6 +1,6 @@
 # Native Triton on Linux x64
 
-FROST's `triton` profile uses the fast sampler and local CPU clients. One shared NVIDIA Triton server runs Grounding DINO and Marqo. On x64, PP-OCRv6 Small runs in two CPU workers by default. To install local OCR weights, run `.venv/bin/python -m tools.assets --only ocr`. Motion, hands, tracking, ZXing, image transforms, text decoding and inventory reconciliation stay in the clients. The HTTP client sends binary arrays. Triton manages the GPU weights and CUDA runtime.
+FROST's `triton` profile uses the fast sampler and local CPU clients. One shared NVIDIA Triton server runs Grounding DINO Tiny with FP16 autocast and Marqo L in FP16. On x64, PP-OCRv6 Small runs in two CPU workers by default. To install local OCR weights, run `.venv/bin/python -m tools.assets --only ocr`. Motion, hands, tracking, ZXing, image transforms, text decoding and inventory reconciliation stay in the clients. The HTTP client sends binary arrays. Triton manages the GPU weights and CUDA runtime.
 
 ## Use an existing installation
 
@@ -28,7 +28,7 @@ Use `./inventory start` for the live service. Restart the FROST process after ch
 | FROST_PROFILE | Set to `triton` to opt in |
 | FROST_TRITON_URL | `http://127.0.0.1:18000`. Loopback only |
 | FROST_TRITON_TIMEOUT | 30 seconds for connection and network operations |
-| FROST_TRITON_DETECT | `frost_ground` |
+| FROST_TRITON_DETECT | `frost_ground_fp16` by default, `frost_ground` for FP32 |
 | FROST_TRITON_VISUAL | `frost_marqo` |
 | FROST_TRITON_OCR_DET | `frost_ocr_det` |
 | FROST_TRITON_OCR_REC | `frost_ocr_rec` |
@@ -47,7 +47,7 @@ The x64 `triton` profile enables balanced client memory settings by default. Set
 - Adaptive sampling uses four decoder threads. Built-in workers on glibc default to a 2 MiB mmap threshold so large temporary allocations can be returned to the OS. An explicit `MALLOC_MMAP_THRESHOLD_` takes precedence. Custom node commands keep their own allocator settings.
 - Resolution, frame selection rules, model precision and inference slots stay unchanged. Measure wall time and compare final SKU quantities on the target device.
 
-The [WSL launcher](../deploy/start-frost.sh) links only `frost_ground` and `frost_marqo` from `~/nvidia/models` into `~/nvidia/run/frost-models`. It preserves the original model repository. The following values apply to the native Triton process only, independently of the FROST switch.
+The [WSL launcher](../deploy/start-frost.sh) links only the selected detector and `frost_marqo` from `~/nvidia/models` into `~/nvidia/run/frost-models-<detector>`. It preserves the original model repository. The following values apply to the native Triton process only, independently of the FROST switch.
 
 | Server setting | Default value |
 |---|---|
@@ -59,6 +59,29 @@ The [WSL launcher](../deploy/start-frost.sh) links only `frost_ground` and `fros
 The script expects the native x64 CUDA 13.2 layout under `~/nvidia/native` and uses the installation’s PID file, lock and log. Coordinate restarts with other clients. Once idle, use `~/nvidia/stop.sh`, then run `./deploy/start-frost.sh` in tmux. Use `~/nvidia/start.sh` after stopping the service to restore the full repository if other applications require it. The probe and GPU OCR models are unavailable on the minimal server. For other installations, configure the same two models, memory limits and loopback binding in your own launcher.
 
 For sizing, sample the process tree and server together using proportional set size (PSS). On a discrete GPU, measure device memory above the idle level without Triton at the same timestamps. Take the peak of the combined samples. On a unified-memory device measure actual system memory pressure directly to avoid counting shared pages twice.
+
+## Switch detector precision
+
+Both graphs accept FP32 images and return FP32 predictions. The default graph uses FP16 internally for eligible operations. Triton runs three warm-up requests before reporting readiness so the first inventory frame uses the optimized graph. Keep `settings.precision` on `auto` for Triton.
+
+If upgrading an FP32 installation, stage just the new detector on an idle GPU. Use a fresh export directory and keep the existing FP32 model for rollback.
+
+```bash
+.venv/bin/python -m tools.export_triton --ground-only state/dino-export
+cp -aT --no-clobber state/dino-export/frost_ground_fp16 ~/nvidia/models/frost_ground_fp16
+```
+
+The master file and the launcher default to `frost_ground_fp16`. To use FP32, put this setting under the existing `development` section of `config.yaml`.
+
+```yaml
+development:
+  triton:
+    detect: frost_ground
+```
+
+Alternatively, export `FROST_TRITON_DETECT=frost_ground` in both the launcher's and the client's environment. Remove the override to restore FP16. To generate the FP32 graph from scratch, pass `--ground-precision fp32` to the exporter.
+
+Run the launcher from the FROST checkout or symlink it there so it can read the project configuration with the project virtual environment. After coordinating with clients, restart minimal Triton in tmux and restart FROST. Confirm the detector name with `./inventory hardware --profile triton`. A server already hosting both models only needs a client restart.
 
 ## Model contracts
 
