@@ -1,5 +1,6 @@
 """Opt-in, per-run development events shared by independent Linux workers."""
 
+from contextlib import contextmanager
 import json
 import os
 import threading
@@ -10,12 +11,17 @@ from pathlib import Path
 folder = Path(os.environ["FROST_TRACE_DIR"]) if os.getenv("FROST_TRACE_DIR") else None
 
 
-def emit(event, **fields):
+def emit(event, *, timestamp=None, **fields):
     if not folder:
         return
     line = (
         json.dumps(
-            dict(event=event, time=time.monotonic(), **fields), separators=(",", ":")
+            dict(
+                event=event,
+                time=timestamp if timestamp is not None else time.monotonic(),
+                **fields,
+            ),
+            separators=(",", ":"),
         )
         + "\n"
     )
@@ -83,6 +89,43 @@ class Request:
 
     def cancel(self):
         emit("cancel", **self.fields)
+
+
+def thumbnail(frame):
+    """Avoid converting a full decoded frame just to monitor the sampler."""
+    if hasattr(frame, "planes"):
+        import numpy as np
+
+        if frame.format.name not in ("gray", "yuv420p", "yuvj420p", "nv12"):
+            return frame.reformat(width=144, height=144, format="gray").to_ndarray()
+        plane = frame.planes[0]
+        return np.frombuffer(
+            plane, np.uint8, count=frame.height * plane.line_size
+        ).reshape(frame.height, plane.line_size)[:, : frame.width]
+    return frame
+
+
+@contextmanager
+def decode_batch():
+    """Time consecutive decoder reads, excluding consumer work and thumbnail I/O."""
+    if not folder:
+        yield None
+        return
+    fields = dict(stage="decode", id=uuid.uuid4().hex)
+    emit("queue", image=None, **fields)
+    emit("start", slot=0, **fields)
+    batch = {"frames": 0, "last": None}
+    try:
+        yield batch
+        finished = time.monotonic()
+        key = image(thumbnail(batch["last"])) if batch["last"] is not None else None
+    except BaseException:
+        emit("failed", **fields)
+        raise
+    if batch["frames"]:
+        emit("finish", timestamp=finished, frames=batch["frames"], image=key, **fields)
+    else:
+        emit("cancel", **fields)  # EOF with no new frames
 
 
 def serial(stage, source, fn, *args):

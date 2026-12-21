@@ -103,7 +103,11 @@ class Trace:
             self.pending[key].update(slot=e["slot"], start=when)
         else:
             job = self.pending.pop(key, None)
-            if job and "start" in job:
+            if job and "start" in job and event != "cancel":
+                if e.get("image"):
+                    job["image"] = e["image"]
+                if "frames" in e:
+                    job["frames"] = e["frames"]
                 self.spans.append(dict(job, end=when, result=e.get("verdict", event)))
 
     def page(self, offset):

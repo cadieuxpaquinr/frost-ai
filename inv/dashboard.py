@@ -94,6 +94,8 @@ class Stage:
         self.verdicts = {}
         self.started = {}
         self.latencies = []
+        self.frames = 0
+        self.work_ms = 0.0
 
     def apply(self, e):
         key = e["id"]
@@ -101,18 +103,31 @@ class Stage:
             self.queue[key] = e["image"]
         elif e["event"] == "start":
             self.started[key] = e.get("time")
-            self.slots[e["slot"]] = dict(id=key, image=self.queue.pop(key), busy=True)
+            image = self.queue.pop(key)
+            # Keep the last decoded output visible until the next batch is ready.
+            previous = self.slots[e["slot"]]
+            if e.get("stage") == "decode" and previous:
+                image = previous["image"]
+            self.slots[e["slot"]] = dict(id=key, image=image, busy=True)
         elif e["event"] == "cancel":
             self.queue.pop(key, None)
+            self.started.pop(key, None)
+            for slot in self.slots:
+                if slot and slot["id"] == key:
+                    slot["busy"] = False
         else:
             for slot in self.slots:
                 if slot and slot["id"] == key:
                     slot["busy"] = False
+                    if e.get("image"):
+                        slot["image"] = e["image"]
                     if "verdict" in e:
                         slot["verdict"] = e["verdict"]
             start = self.started.pop(key, None)
             if e["event"] == "finish":
+                self.frames += e.get("frames", 1)
                 if start is not None:
+                    self.work_ms += (e["time"] - start) * 1000
                     insort(self.latencies, (e["time"] - start) * 1000)
                 if "verdict" in e:
                     result = e["verdict"]
@@ -136,6 +151,8 @@ class Stage:
             if self.latencies
             else None,
             count=self.count,
+            frames=self.frames,
+            work_ms=round(self.work_ms, 2),
             failures=self.failures,
             verdicts=self.verdicts.copy(),
         )

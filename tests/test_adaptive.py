@@ -41,7 +41,7 @@ class Adaptive(unittest.TestCase):
 
         cfg = load("triton")["settings"]
         rows = stages(cfg)
-        self.assertEqual(list(rows)[:2], ["probe", "hands"])
+        self.assertEqual(list(rows)[:4], ["decode", "probe", "sample", "hands"])
         self.assertNotIn("probe", stages(dict(cfg, sampling="fixed")))
         with patch.object(telemetry, "folder", self.path):
             telemetry.emit("init", stages=rows, total=1, reader="cpu")
@@ -55,6 +55,46 @@ class Adaptive(unittest.TestCase):
         self.assertFalse(slot["busy"])
         self.assertEqual(slot["verdict"], "light")
         self.assertTrue((self.path / (slot["image"] + ".jpg")).is_file())
+
+    def test_decode_and_sample_telemetry(self):
+        from inv import telemetry
+        from inv.dashboard import Timeline
+        from inv.dev_run import stages
+
+        source = self.path / "clip.avi"
+        writer = cv.VideoWriter(
+            str(source), cv.VideoWriter_fourcc(*"MJPG"), 30, (160, 128)
+        )
+        for _ in range(31):
+            writer.write(cv.cvtColor(self.sharp, cv.COLOR_GRAY2BGR))
+        writer.release()
+        for mode in ("fixed", "adaptive"):
+            cfg = dict(self.cfg, sampling=mode)
+            folder = self.path / mode
+            folder.mkdir()
+            data = dict(files=[str(source)], folder=str(folder))
+            expected = sample(data, cfg)
+            with patch.object(telemetry, "folder", folder):
+                telemetry.emit("init", stages=stages(cfg), total=1, reader="cpu")
+                self.assertEqual(sample(data, cfg), expected)
+            timeline = Timeline(folder)
+            rows = timeline.status(4, True)["stages"]
+            self.assertEqual(rows["decode"]["frames"], 31)
+            self.assertEqual(rows["sample"]["count"], len(expected["frames"]))
+            for stage in ("decode", "sample"):
+                row = rows[stage]
+                self.assertGreater(row["work_ms"], 0)
+                self.assertFalse(row["slots"][0]["busy"])
+                spans = [r for r in timeline.trace.spans if r["stage"] == stage]
+                self.assertEqual(len(spans), row["count"])
+                self.assertTrue(
+                    (folder / (row["slots"][0]["image"] + ".jpg")).is_file()
+                )
+                self.assertTrue(all(r["end"] >= r["start"] for r in spans))
+            spans = timeline.trace.spans
+            self.assertTrue(
+                all(a["end"] <= b["start"] for a, b in zip(spans, spans[1:]))
+            )
 
     def test_blurry_frames_never_written(self):
         report, result = self.process([self.blurred] * 10)

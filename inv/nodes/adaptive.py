@@ -24,19 +24,28 @@ def probes(files, hz, low_memory=False):
             first = None
             image = None
             last = -1
-            for index, image in enumerate(container.decode(stream)):
-                if index == 0:
-                    first = image.time
-                elapsed = (
-                    image.time - first
-                    if image.time is not None and first is not None
-                    else index * period
-                )
-                t = offset + elapsed
-                if t + period / 2 >= due:
-                    yield t, image
-                    last = t
-                    due = t + max(period, 1 / hz)
+            decoder = enumerate(container.decode(stream))
+            while True:
+                with telemetry.decode_batch() as batch:
+                    for index, image in decoder:
+                        if batch is not None:
+                            batch["frames"] += 1
+                            batch["last"] = image
+                        if index == 0:
+                            first = image.time
+                        elapsed = (
+                            image.time - first
+                            if image.time is not None and first is not None
+                            else index * period
+                        )
+                        t = offset + elapsed
+                        if t + period / 2 >= due:
+                            break
+                    else:
+                        break
+                yield t, image
+                last = t
+                due = t + max(period, 1 / hz)
             if image is None:
                 raise ValueError("No timed frames in " + str(file))
             offset = t + period
@@ -95,10 +104,16 @@ def steps(files, folder, cfg):
     def save(sample, opening=False):
         nonlocal gap, missing_motion
         t, frame, delta, edge, detail, light = sample
-        image = frame.to_ndarray(format="bgr24")
         path = Path(folder) / f"{len(frames):06}.jpg"
-        if not cv.imwrite(str(path), image, [cv.IMWRITE_JPEG_QUALITY, 96]):
-            raise IOError("frame write")
+        request = (
+            telemetry.Request("sample", telemetry.thumbnail(frame))
+            if telemetry.folder
+            else nullcontext()
+        )
+        with request:
+            image = frame.to_ndarray(format="bgr24")
+            if not cv.imwrite(str(path), image, [cv.IMWRITE_JPEG_QUALITY, 96]):
+                raise IOError("frame write")
         frames.append(
             dict(
                 path=str(path),
@@ -144,7 +159,9 @@ def steps(files, folder, cfg):
             if first is not None and not emitted and tail[-1][0] - begin >= 0.15:
                 save(first, opening=begin == 0)
                 emitted = True
-            yield dict(frames=frames, probes=count, rejected=rejected, timeline=timeline)
+            yield dict(
+                frames=frames, probes=count, rejected=rejected, timeline=timeline
+            )
             continue
         count += 1
         thumbnail = None

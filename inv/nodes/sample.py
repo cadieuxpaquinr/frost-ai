@@ -3,6 +3,8 @@ from functools import lru_cache
 import cv2 as cv
 from pathlib import Path
 
+from inv import telemetry
+
 
 def run(data, cfg):
     folder = Path(data["folder"])
@@ -54,24 +56,37 @@ def steps(files, folder, cfg):
         fps = cap.get(cv.CAP_PROP_FPS) or 30
         stride = max(1, round(fps / cfg.get("sample_hz", 4)))
         i = 0
-        while cap.grab():
-            if not i % stride:
-                ok, x = cap.retrieve()
-                if not ok:
-                    raise ValueError("decode error")
+        try:
+            while True:
+                with telemetry.decode_batch() as batch:
+                    while cap.grab():
+                        i += 1
+                        if batch is not None:
+                            batch["frames"] += 1
+                        if (i - 1) % stride == 0:
+                            ok, x = cap.retrieve()
+                            if not ok:
+                                raise ValueError("decode error")
+                            if batch is not None:
+                                batch["last"] = x
+                            break
+                    else:
+                        break
                 path = folder / f"{len(frames):06}.jpg"
-                if not cv.imwrite(str(path), x, [cv.IMWRITE_JPEG_QUALITY, 96]):
+                if not telemetry.serial(
+                    "sample", x, cv.imwrite, str(path), x, [cv.IMWRITE_JPEG_QUALITY, 96]
+                ):
                     raise IOError("frame write")
                 frames.append(
                     dict(
                         path=str(path),
-                        time=offset + i / fps,
+                        time=offset + (i - 1) / fps,
                         width=x.shape[1],
                         height=x.shape[0],
                     )
                 )
-            i += 1
-        cap.release()
+        finally:
+            cap.release()
         if not i:
             raise ValueError("no frames in " + file)
         offset += i / fps
