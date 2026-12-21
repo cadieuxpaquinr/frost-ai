@@ -212,7 +212,7 @@ def handler(
             if self.command != "HEAD":
                 self.wfile.write(body)
 
-        def updates(self, source):
+        def updates(self, source, timeline):
             from inv.dashboard import Updates
 
             self.close_connection = True
@@ -234,7 +234,11 @@ def handler(
                 while True:
                     status = dashboard.status(source)
                     status["camera"] = stream.camera(dashboard.camera(status))
-                    packet = stream.encode(status, dashboard.image)
+                    packet = stream.encode(
+                        status,
+                        dashboard.image,
+                        dashboard.trace_data if timeline else None,
+                    )
                     if packet or time.monotonic() >= heartbeat:
                         payload = packet or b": alive\n\n"
                         if compressor:
@@ -292,11 +296,10 @@ def handler(
                 if path == "/api/server":
                     return self.respond(console.status())
                 if path in ("/api/status", "/api/updates"):
-                    source = parse_qs(urlsplit(self.path).query).get(
-                        "source", ["auto"]
-                    )[0]
+                    args = parse_qs(urlsplit(self.path).query)
+                    source = args.get("source", ["auto"])[0]
                     if path == "/api/updates":
-                        return self.updates(source)
+                        return self.updates(source, args.get("timeline") == ["1"])
                     return self.respond(dashboard.status(source))
                 if path == "/api/trace":
                     args = parse_qs(urlsplit(self.path).query)

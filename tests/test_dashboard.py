@@ -109,6 +109,24 @@ class DashboardTests(unittest.TestCase):
         data.update(run="b")
         self.assertTrue(read()["reset"])
 
+    def test_incremental_timeline_flushes_on_close_and_restarts(self):
+        from inv.dashboard import Updates
+        from unittest.mock import Mock
+
+        stream = Updates()
+        read = Mock(return_value={"offset": 5})
+        status = dict(run="one", running=True)
+        self.assertIn(b'"timeline"', stream.encode(status, trace=read))
+        read.assert_called_once_with("one", 0)
+        self.assertIsNone(stream.encode(status, trace=read))
+        status.update(running=False)
+        self.assertIn(b'"timeline"', stream.encode(status, trace=read))
+        read.assert_called_with("one", 5)
+        self.assertIsNone(stream.encode(status, trace=read))
+        status.update(run="two")
+        self.assertIn(b'"timeline"', stream.encode(status, trace=read))
+        read.assert_called_with("two", 0)
+
     def test_slot_thumbnail_sent_once_across_queue_and_slots(self):
         from inv.dashboard import Updates
 

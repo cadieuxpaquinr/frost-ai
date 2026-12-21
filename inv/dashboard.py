@@ -469,6 +469,8 @@ class Updates:
 
     def __init__(self):
         self.previous = {}
+        self.offset = 0
+        self.next_trace = 0
         self.run = None
         self.camera_stamp = None
         self.camera_data = None
@@ -503,7 +505,7 @@ class Updates:
                     images[key] = base64.b64encode(raw).decode("ascii")
         return images
 
-    def encode(self, status, read=None):
+    def encode(self, status, read=None, trace=None):
         run = status.get("run")
         reset = not self.previous or self.run != run
         self.run = run
@@ -525,6 +527,23 @@ class Updates:
             images = self.thumbnails(status["stages"], read)
             if images:
                 changes.append('"images":' + json.dumps(images))
+        if trace and run:
+            if reset:
+                self.offset = 0
+                self.next_trace = 0
+            now = time.monotonic()
+            # A slower cadence for chart data leaves slot updates responsive.
+            # Always flush pending completions on the transition to idle.
+            if now >= self.next_trace or (
+                not status["running"] and self.previous.get("running") == "true"
+            ):
+                page = trace(run, self.offset)
+                if page is not None:
+                    self.offset = page["offset"]
+                    changes.append(
+                        '"timeline":' + json.dumps(page, separators=(",", ":"))
+                    )
+                    self.next_trace = now + 0.28 if status["running"] else float("inf")
         if reset:
             changes.append('"reset":true')
         self.previous = fields

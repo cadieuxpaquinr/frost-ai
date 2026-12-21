@@ -136,7 +136,7 @@ function camera(bytes){
   if(bytes)button.firstChild.src="data:image/jpeg;base64,"+bytes;
   else button.firstChild.removeAttribute("src");
 }
-function render(s) {
+function render(s,page) {
   const previous=state;
   if (s.run!==state?.run) {
     desk.reset();
@@ -177,7 +177,7 @@ function render(s) {
   }
   choosePreview();
   if(previous?.lookups!==s.lookups||previous?.phase!==s.phase)lookupGraph(s);
-  desk.update(s,previous);
+  desk.update(s,previous,page);
   for(const el of [...$("#stages").children]) {
     if (!(el.id.slice(6) in s.stages)) el.remove();
   }
@@ -247,12 +247,13 @@ function follow(){
   frameRequest=null;
   if(document.hidden)return;
   const source=$("#source").value||"auto";
-  let snapshot;
-  stream=new EventSource("/api/updates?source="+encodeURIComponent(source));
+  let snapshot,page;
+  stream=new EventSource("/api/updates?source="+encodeURIComponent(source)+"&timeline="+Number(desk.enabled()));
   stream.onmessage=event=>{
     const patch=JSON.parse(event.data);
     if(patch.reset){
       snapshot={stages:{}};
+      page=null;
       thumbnails.clear();
     }
     for(const [key,bytes] of Object.entries(patch.images||{})){
@@ -260,6 +261,13 @@ function follow(){
       if(thumbnails.size>256)thumbnails.delete(thumbnails.keys().next().value);
     }
     delete patch.images;
+    if(patch.timeline){
+      const next=patch.timeline;
+      // Preserve completed spans even when several packets share one paint.
+      if(page)next.spans=page.spans.concat(next.spans);
+      page=next;
+      delete patch.timeline;
+    }
     const stages={...snapshot.stages};
     for(const [key,value] of Object.entries(patch)){
       if(key.startsWith("stage."))stages[key.slice(6)]=value;
@@ -269,7 +277,8 @@ function follow(){
     // Coalesce a backlog into a single paint when the browser catches up.
     if(!frameRequest)frameRequest=requestAnimationFrame(()=>{
       frameRequest=null;
-      render({...snapshot});
+      render({...snapshot},page);
+      page=null;
     });
   };
   stream.onerror=()=>{

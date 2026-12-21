@@ -9,7 +9,7 @@ const desk=(()=>{
   const names={probe:"Quality",hands:"Hands",arms:"Arms",pose:"Pose",detect:"DINO",barcode:"ZXing",
     visual:"Marqo",ocr_cpu:"OCR",ocr:"OCR",ocr_det:"Text det.",ocr_rec:"Text rec.",crop:"Crops"};
   const label=k=>names[k]||k;
-  let trace, data, zoomLevel, center, focus, busy, hitAreas, activeView, markers, index, details;
+  let trace, data, zoomLevel, center, focus, hitAreas, activeView, markers, index, details;
   function reset(){
     trace={offset:0,blocks:[],pending:[],markers:[]};
     activeView=null;details=null;focus=null;index=0;zoomLevel=1;center=.5;hitAreas=[];
@@ -272,28 +272,26 @@ const desk=(()=>{
   el("fit").onclick=()=>scale(0);
   chart.onwheel=e=>{e.preventDefault();scale(e.deltaY<0?2:.5,Math.max(0,(e.offsetX-58)/(chart.clientWidth-58)));};
   new ResizeObserver(draw).observe(chart);
-  async function update(s,previous){
+  function update(s,previous,page){
     data=s;
     if(!enabled())return;
-    if(!previous||Object.keys(s.stages).some(k=>s.stages[k]!==previous.stages[k]))nodes(previous);
-    if(!s.run||busy||trace.done)return;
-    if(s.running&&performance.now()-trace.last<300)return;
-    trace.last=performance.now();
-    const current=trace;
-    busy=true;
-    try{
-      const page=await api("trace?run="+encodeURIComponent(s.run)+"&offset="+trace.offset);
-      if(current!==trace)return;
-      append(page.spans);
-      Object.assign(trace,{offset:page.offset,markers:page.markers,pending:page.pending,done:!s.running});
-      if(s.run.startsWith("session-")&&s.phase==="Draining")trace.markers.push({kind:"phase",at:(s.elapsed-s.post_close)*1000});
-      draw();
-    }catch{el("timeReadout").textContent="Trace unavailable";}
-    finally{busy=false;if(s!==data&&!data.running&&!trace.done)update(data);}
+    if(!previous||!buttons.size||Object.keys(s.stages).some(k=>s.stages[k]!==previous.stages[k]))nodes(previous);
+    if(!page){
+      if(!s.run&&previous?.run)draw();
+      return;
+    }
+    // Reconnection delivers a complete snapshot. Append only unseen spans.
+    const skip=trace.offset-(page.offset-page.spans.length);
+    append(skip>0?page.spans.slice(skip):page.spans);
+    trace.offset=page.offset;
+    trace.markers=page.markers;
+    trace.pending=page.pending;
+    if(s.run.startsWith("session-")&&s.phase==="Draining"){
+      trace.markers.push({kind:"phase",at:(s.elapsed-s.post_close)*1000});
+    }
+    draw();
   }
-  desktop.addEventListener("change",()=>{
-    if(enabled()&&data)update(data);
-  });
+  desktop.addEventListener("change",()=>follow());
   reset();
   return {reset,enabled,hit,view,select,update};
 })();
