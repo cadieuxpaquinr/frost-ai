@@ -51,7 +51,7 @@ Enter expected SKU numbers per recording, repeating a barcode for each visible u
 
 ### Server settings
 
-Administration requires a loopback binding, a loopback client and a localhost or loopback address in the browser. For profile changes, restarts and [Settings](http://127.0.0.1:22331/settings), enter the developer key once per browser tab. Read it on the server with `cat .local-profiles/admin.key`. Treat this key like shell access because node settings can include executable commands. Keep the console on a trusted network. HTTP sends the key unencrypted.
+Administration requires a loopback binding, a loopback client and a localhost or loopback address in the browser. For profile changes, restarts and [Settings](http://127.0.0.1:22331/settings), enter the developer key once per browser tab. Read it on the server with `cat .local-profiles/admin.key`. Keep the console local. Edit node commands, bind addresses, login policy, source URLs, filesystem paths and Triton endpoints on the host in `config.yaml`. The browser can still load an existing inventory through the dedicated picker. Use `./inventory profile NAME` locally to switch profiles that change host-only settings.
 
 - Search by YAML path or field name. **Reset** removes that field’s override. **Save changes** validates and replaces the master YAML. Saved edits reformat YAML and remove comments. FROST backs up modified masters before replacement. Environment and CLI overrides retain priority.
 - **New profile** saves the form, including pending changes, under `.local-profiles/`. Selecting a profile on the dashboard replaces the master using the same backup rules as `./inventory profile NAME`. A saved snapshot can also be selected with that command.

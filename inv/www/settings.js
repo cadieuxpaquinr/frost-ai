@@ -115,7 +115,7 @@ async function load(){
     }
     groups.get(title).append(field(key,value));
   }
-  $("#exports").textContent="Reset removes one override. Lists and objects use JSON. "+
+  $("#exports").textContent="Edit commands, paths, camera URLs and access policy locally in config.yaml. Reset removes one override. "+
     (config.exports.length?"Environment takes priority. "+config.exports.join(", "):"");
   update();filter();
 }

@@ -111,3 +111,30 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(
             (home / "calls").read_text().splitlines(), [str(stop), str(start)]
         )
+
+    def test_host_only_configuration(self):
+        original = master.MASTER.read_bytes()
+        for name, value in [
+            ("nodes", {"detect": {"command": ["fixture"]}}),
+            ("x64_settings", {}),
+            ("user.web.require_login", False),
+            ("user.web.host", "127.0.0.1"),
+            ("development.triton.url", "fixture"),
+            ("user.source", "fixture"),
+            ("development.videos", "fixture"),
+        ]:
+            with self.assertRaises(ValueError):
+                self.edit(changes={name: value})
+            self.assertNotIn(name, console.settings()["fields"])
+        folder = master.MASTER.parent / ".local-profiles"
+        folder.mkdir(exist_ok=True)
+        saved = folder / "local.yaml"
+        saved.write_bytes(original + b"\nnodes: {detect: {command: [fixture]}}\n")
+        with self.assertRaisesRegex(ValueError, "host-only"):
+            self.edit(select="local")
+        self.assertEqual(master.MASTER.read_bytes(), original)
+        master.select("local")
+        self.assertNotIn("nodes", console.settings()["values"])
+        self.assertNotIn("user.source", console.settings()["values"])
+        self.edit(changes={"settings.slots.detect": 4})
+        self.assertEqual(master.document()["nodes"]["detect"]["command"], ["fixture"])
