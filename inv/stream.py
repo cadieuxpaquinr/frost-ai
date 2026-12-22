@@ -234,6 +234,12 @@ class Continuous(Evidence):
         if candidate:
             active.add((candidate["group"], candidate["path"]))
             early = r.flow.crop(context, candidate, self.crops)
+            forecast = report.get("forecast")
+            if forecast and forecast["time"] > candidate["time"]:
+                view = r.call("quality", frames=[forecast])["frames"][0]
+                view["group"] = candidate["group"]
+                active.add((view["group"], view["path"]))
+                r.flow.crop(context, view, self.crops, early=False)
         self.groups = pending
         self.crops = {k: f for k, f in self.crops.items() if k in active}
         return Pending(

@@ -55,3 +55,31 @@ class GrowingSegmentTests(unittest.TestCase):
             else:
                 self.fail("No final report")
             self.assertEqual(report, expected)
+
+    def test_prediction_does_not_change_final_views(self):
+        import av
+        import numpy as np
+        from unittest.mock import patch
+        from inv.nodes.adaptive import sample_steps
+        from inv.nodes.decoder import Decoder
+        from inv.nodes.growing import Segments
+
+        rng = np.random.default_rng(13)
+        stream = [
+            (i / 12, av.VideoFrame.from_ndarray(
+                rng.integers(0, 256, (128, 160), dtype=np.uint8), format="gray"
+            ))
+            for i in range(44)
+        ]
+        with tempfile.TemporaryDirectory() as tmp, patch(
+            "inv.nodes.adaptive.probes", return_value=stream
+        ):
+            cfg = dict(stable_delta=1, parallel_crops=True)
+            a = list(sample_steps([], Path(tmp), cfg, Decoder()))[-1]
+            b = list(sample_steps(Segments(None), Path(tmp), cfg, Decoder()))
+            self.assertTrue(any(r.get("forecast") for r in b))
+            for result in (a, b[-1]):
+                for f in result["frames"]:
+                    f.pop("path")
+            self.assertTrue(b[-1].pop("complete"))
+            self.assertEqual(a, b[-1])

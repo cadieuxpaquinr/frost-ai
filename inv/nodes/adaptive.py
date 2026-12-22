@@ -189,10 +189,17 @@ def sample_steps(files, folder, cfg, backend, writers=None):
             if not cv.imwrite(str(path), image, [cv.IMWRITE_JPEG_QUALITY, 96]):
                 raise IOError("frame write")
 
-    def save(sample, opening=False):
+    speculative = None
+
+    def save(sample, opening=False, predict=False):
         nonlocal gap, missing_motion
         t, frame, delta, edge, detail, light = sample
         path = Path(folder) / f"{len(frames):06}.jpg"
+        if predict:
+            path = Path(folder) / f"candidate-{count}.jpg"
+        if not predict and speculative and speculative["time"] == t:
+            frames.append(speculative)
+            return
         if writers:
             drain(cfg["sample_slots"] - 1)
             pending.append(writers.submit(write, frame, path))
@@ -213,11 +220,13 @@ def sample_steps(files, folder, cfg, backend, writers=None):
                 missed_motion=missing_motion,
             )
         )
+        if predict:
+            return frames.pop()
         gap = False
         missing_motion = None
 
     def flush():
-        nonlocal first, middle, motion, emitted
+        nonlocal first, middle, motion, emitted, speculative
         if motion is not None:
             save(motion)
         if first is not None:
@@ -235,11 +244,18 @@ def sample_steps(files, folder, cfg, backend, writers=None):
                     save(middle)
                 save(end)
         tail.clear()
-        first = middle = motion = None
+        first = middle = motion = speculative = None
 
     following = getattr(files, "following", False)
     for t, image in probes(files, hz, cfg.get("low_memory", False), backend):
-        if image is None or (
+        # Prepare the current middle winner while the stable run continues.
+        # Never add a prediction to the selection until flush confirms it.
+        predict = (
+            following and cfg.get("parallel_crops") and emitted and middle is not None
+            and tail[-1][0] - middle[0] >= 0.32
+            and (not speculative or speculative["time"] != middle[0])
+        )
+        if image is None or predict or (
             following and first is not None and not emitted
             and tail[-1][0] - begin >= 0.15
         ):
@@ -247,8 +263,11 @@ def sample_steps(files, folder, cfg, backend, writers=None):
             if first is not None and not emitted and tail[-1][0] - begin >= 0.15:
                 save(first, opening=begin == 0)
                 emitted = True
+            if predict:
+                speculative = save(middle, predict=True)
             drain()
             yield dict(
+                **({"forecast": speculative} if speculative else {}),
                 **({"complete": False} if following else {}),
                 frames=frames,
                 probes=count,
