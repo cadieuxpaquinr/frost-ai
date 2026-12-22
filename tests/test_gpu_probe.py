@@ -35,7 +35,7 @@ class GpuProbeTests(unittest.TestCase):
             frame.width = 1080
             self.assertIsNone(prober.evaluate(frame, decoder))
             frame = surface()
-            frame.sw_format.name = "p010le"
+            frame.sw_format.name = "yuv444p"
             self.assertIsNone(prober.evaluate(frame, decoder))
             kernel.assert_not_called()
 
@@ -180,3 +180,60 @@ class GpuProbeTests(unittest.TestCase):
                             reference[-1],
                         )
                     self.assertEqual(frames, 4)
+
+    @unittest.skipUnless(
+        os.getenv("FROST_TEST_NVDEC") == "1", "requires CUDA and NVDEC"
+    )
+    def test_rotated_ten_bit_probe_matches_high_byte(self):
+        import subprocess
+        from contextlib import closing
+        import cv2 as cv
+
+        decoder = Decoder("nvdec")
+        decoder.rotation = 270
+        with tempfile.TemporaryDirectory() as d, closing(Prober()) as gpu:
+            source = str(Path(d) / "phone.mkv")
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=3840x2160:rate=60",
+                    "-frames:v",
+                    "2",
+                    "-pix_fmt",
+                    "yuv420p10le",
+                    "-c:v",
+                    "libx265",
+                    "-preset",
+                    "ultrafast",
+                    "-x265-params",
+                    "pools=2:log-level=error",
+                    source,
+                ],
+                check=True,
+            )
+            with av.open(source) as container:
+                frames = 0
+                for frame in decoder.hardware(container, container.streams.video[0]):
+                    frames += 1
+                    self.assertEqual(frame.sw_format.name, "p010le")
+                    a, small, edge, detail = gpu.evaluate(frame, decoder)
+                    plane = frame.reformat(format="p010le").planes[0]
+                    y = np.frombuffer(
+                        plane, np.uint8, count=frame.height * plane.line_size
+                    ).reshape(frame.height, plane.line_size)[:, 1 : frame.width * 2 : 2]
+                    np.testing.assert_array_equal(
+                        a, cv.resize(y, (640, 360), interpolation=cv.INTER_AREA)
+                    )
+                    np.testing.assert_array_equal(small, cv.resize(y, (120, 200)))
+                    motion = measure(
+                        frame, {}, scores=(a, small, edge, detail), angle=270
+                    )[0]
+                    np.testing.assert_array_equal(
+                        motion, cv.rotate(small, cv.ROTATE_90_CLOCKWISE)
+                    )
+                self.assertEqual(frames, 2)

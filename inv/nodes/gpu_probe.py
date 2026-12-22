@@ -114,10 +114,12 @@ class Quality:
             None,
         )
 
-    def read(self, frame):
+    def read(self, frame, portrait):
+        step = 2 if frame.sw_format.name == "p010le" else 1
+        motion_w = 120 if portrait else 200
         plane = frame.planes[0]
         if (frame.width, frame.height) != (self.width, self.height) or (
-            plane.line_size < self.width
+            plane.line_size < self.width * step
             or plane.buffer_size < plane.line_size * self.height
             or not plane.buffer_ptr
         ):
@@ -125,11 +127,13 @@ class Quality:
         with self.current():
             self.launch(
                 self.resize,
-                Ptr(plane.buffer_ptr),
+                Ptr(plane.buffer_ptr + step - 1),
                 c.c_int(plane.line_size),
                 c.c_int(self.width),
                 c.c_int(self.height),
                 c.c_int(self.scale),
+                c.c_int(step),
+                c.c_int(motion_w),
                 self.buffer,
             )
             self.launch(
@@ -146,7 +150,7 @@ class Quality:
                 c.c_size_t(self.host.nbytes),
             )
         a = self.host[: self.count].reshape(self.h, self.w)
-        small = self.host[self.count : self.size].reshape(120, 200).copy()
+        small = self.host[self.count : self.size].reshape(-1, motion_w).copy()
         stats = (
             self.host[self.size :]
             .view(np.int32)
@@ -174,7 +178,7 @@ class Prober:
         if (
             self.failed
             or frame.format.name != "cuda"
-            or frame.sw_format.name != "nv12"
+            or frame.sw_format.name not in ("nv12", "p010le")
             or (frame.width, frame.height) not in ((2160, 3840), (3840, 2160))
         ):
             return None
@@ -183,7 +187,7 @@ class Prober:
                 self.close()
                 self.kernel = Quality(frame, decoder.context)
                 log(DEV, "CUDA quality probes active on NVDEC surfaces")
-            return self.kernel.read(frame)
+            return self.kernel.read(frame, decoder.rotation % 180 != 0)
         except (OSError, RuntimeError, ImportError, AttributeError) as exc:
             self.failed = True
             log(RELEASE, f"WARNING: falling back to CPU quality checks: {exc}")

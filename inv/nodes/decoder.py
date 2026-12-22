@@ -9,6 +9,7 @@ from inv.log import DEV, RELEASE, log
 class Decoder:
     def __init__(self, mode="cpu"):
         self.mode = mode
+        self.rotation = 0
         self.context = self.signature = None
         self.backend = "cpu"
         self.fallback = None

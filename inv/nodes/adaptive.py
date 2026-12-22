@@ -69,7 +69,11 @@ def probes(files, hz, low_memory=False, backend=None):
                             image = prepare(image, backend, batch)
                             if batch is not None:
                                 batch["last"] = (
-                                    backend.scores[0] if backend.scores else image
+                                    upright(backend.scores[0], backend.rotation)
+                                    if backend.scores
+                                    else upright(
+                                        telemetry.thumbnail(image), backend.rotation
+                                    )
                                 )
                             break
                     else:
@@ -88,6 +92,7 @@ def probes(files, hz, low_memory=False, backend=None):
 def measure(frame, cfg, thumbnail=None, scores=None, started=None, angle=0):
     if scores is not None:
         a, small, edge, detail = scores
+        small = upright(small, angle)
     else:
         if frame.format.name in ("yuv420p", "yuvj420p", "nv12", "gray"):
             plane = frame.planes[0]
@@ -152,7 +157,7 @@ def steps(files, folder, cfg):
 
 def sample_steps(files, folder, cfg, backend, writers=None):
     limit = cfg.get("stable_delta", 0.025)
-    angle = rotation(folder)
+    angle = backend.rotation = rotation(folder)
     hz = cfg.get("probe_hz", 12)
     frames = []
     timeline = []
