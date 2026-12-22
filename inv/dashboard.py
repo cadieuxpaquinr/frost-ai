@@ -200,6 +200,10 @@ class Timeline:
                 bins[second // width][i] += value
         return dict(totals=self.counts, width=width, bins=bins)
 
+    def close_marker(self):
+        draining = self.folder / "draining"
+        return draining if draining.exists() else self.folder / "closed"
+
     def apply(self, e):
         kind = e["event"]
         if kind in ("clip", "phase", "complete") and self.start is not None:
@@ -448,7 +452,7 @@ class Dashboard:
             for key, timeline in sources.items():
                 try:
                     status = timeline.status(self.limit, True)
-                    closed = timeline.folder / "closed"
+                    closed = timeline.close_marker()
                     if closed.exists():
                         status.update(
                             phase="Draining",

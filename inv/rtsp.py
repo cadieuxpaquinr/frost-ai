@@ -244,8 +244,18 @@ def cleanup(p):
 
 
 def record(
-    job, source, capture=None, synthetic=False, *, start=0, duration=None, camera=False
+    job,
+    source,
+    capture=None,
+    synthetic=False,
+    *,
+    start=0,
+    duration=None,
+    camera=False,
+    opened=None,
+    on_close=None,
 ):
+    opened = time.monotonic() if opened is None else opened
     source = str(source)
     file = Path(source).is_file()
     local = not source.startswith("rtsp://")
@@ -256,6 +266,20 @@ def record(
     options = capture or {}
     media = describe(source, start, duration) if file else None
     direct = file and media["direct"]
+    deadline = opened + media["seconds"] if file and media["seconds"] else None
+    closed_at = None
+
+    def signal_close(when):
+        nonlocal closed_at
+        closed_at = when
+        # This is independent of the stop command and of the sealed recording.
+        marker = job / "draining"
+        marker.touch()
+        stamp = time.time() - (time.monotonic() - when)
+        os.utime(marker, (stamp, stamp))
+        if on_close:
+            on_close(when)
+
     if file:
         (job / "replay.json").write_text(json.dumps(media))
         options = {"segment_seconds": options.get("segment_seconds", 1)}
@@ -332,11 +356,21 @@ def record(
         else:
             producer = receiver
         while producer.poll() is None and not (job / "close").exists():
+            if (
+                deadline is not None
+                and closed_at is None
+                and time.monotonic() >= deadline
+            ):
+                signal_close(deadline)
             if os.getppid() == 1 and (job / "managed").exists():
                 raise RuntimeError("capture service exited")
             if local and receiver.poll() is not None:
                 break
             time.sleep(0.05)
+        if closed_at is None:
+            now = time.monotonic()
+            # Never delay shutdown on an untrusted or incorrect container duration.
+            signal_close(min(deadline, now) if deadline is not None else now)
         if producer.poll() is None and (job / "close").exists():
             if gst:
                 producer.send_signal(signal.SIGINT)
@@ -353,6 +387,21 @@ def record(
             if not file:
                 raise RuntimeError("camera disconnected before close")
             (job / "close").touch()
-        inspect_clip(job, c, gst or source.startswith("/dev/video"))
+        info = inspect_clip(job, c, gst or source.startswith("/dev/video"))
+        if file:
+            info.update(
+                replay=media,
+                capture_seconds=time.monotonic() - opened,
+                door_seconds=closed_at - opened,
+            )
+            (job / "recording.json").write_text(json.dumps(info, indent=2))
+            if (
+                direct
+                and media["frames"]
+                and int(media["frames"]) != int(info["nb_read_packets"])
+            ):
+                raise RuntimeError(
+                    "RTSP replay packet count differs from source frame count"
+                )
         (job / "closed").touch()
         log(DEV, f"Capture complete session={job.name}")

@@ -64,7 +64,8 @@ def session(cfg, job):
             )
             telemetry.emit("clip", name=cfg["storage"], scenario=1, index=1)
             (Path(tmp) / "camera.jpg").symlink_to((job / "camera.jpg").resolve())
-            (Path(tmp) / "closed").symlink_to((job / "closed").resolve())
+            for name in ("draining", "closed"):
+                (Path(tmp) / name).symlink_to((job / name).resolve())
             (Path(tmp) / "offset").write_text(str(offset))
             (Path(tmp) / "ready").touch()
             yield

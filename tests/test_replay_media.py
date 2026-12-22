@@ -103,3 +103,37 @@ class DirectReplay(TestCase):
                 self.assertEqual((first["width"], first["height"]), (180, 320))
                 actual = cv.imread(first["path"])
                 self.assertLess(cv.absdiff(actual, expected).mean(), 25)
+
+    def test_late_publisher_cannot_shift_close(self):
+        import time
+        from inv.rtsp import record
+
+        with TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            source = job / "clip.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=160x90:rate=30:duration=1",
+                    "-c:v",
+                    "libx264",
+                    str(source),
+                ],
+                check=True,
+            )
+            opened = time.monotonic() - 5
+            signals = []
+            record(job, source, opened=opened, on_close=signals.append)
+            self.assertEqual(signals, [opened + 1])
+            report = json.loads((job / "recording.json").read_text())
+            self.assertEqual(report["door_seconds"], 1)
+            self.assertGreater(report["capture_seconds"], 5)
+            self.assertEqual(int(report["nb_read_packets"]), 30)
+            self.assertLess(
+                (job / "draining").stat().st_mtime, (job / "closed").stat().st_mtime - 3
+            )

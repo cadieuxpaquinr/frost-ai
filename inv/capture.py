@@ -25,13 +25,17 @@ def create(root, source, live=False, capture=None):
     return job
 
 
-def replay(root, source, cfg, start=0, duration=None, *, job=None):
+def replay(
+    root, source, cfg, start=0, duration=None, *, job=None, opened=None, on_close=None
+):
     job = job or create(root, str(source), True, cfg.get("capture"))
     try:
         record(
             job,
             str(source),
             cfg.get("capture"),
+            opened=opened,
+            on_close=on_close,
             start=start,
             duration=duration,
             camera=bool(cfg.get("_monitor") or cfg.get("_dev_preview")),
@@ -49,6 +53,7 @@ def play(root, source, cfg, runtime, start=0, duration=None):
     from inv.pipeline import consume
     from inv import telemetry
 
+    opened = time.monotonic()
     job = create(root, str(source), True, cfg.get("capture"))
 
     if cfg.get("_dev_preview") and telemetry.folder:
@@ -57,10 +62,23 @@ def play(root, source, cfg, runtime, start=0, duration=None):
         link.symlink_to((job / "camera.jpg").resolve())
 
     def publish():
-        replay(root, source, cfg, start, duration, job=job)
-        closed = time.monotonic()
-        if not cfg.get("_monitor"):
-            telemetry.emit("phase", name="Draining")
+        def draining(when):
+            nonlocal closed
+            closed = when
+            if not cfg.get("_monitor"):
+                telemetry.emit("phase", name="Draining", timestamp=when)
+
+        closed = None
+        replay(
+            root,
+            source,
+            cfg,
+            start,
+            duration,
+            job=job,
+            opened=opened,
+            on_close=draining,
+        )
         return closed
 
     with ThreadPoolExecutor(max_workers=1) as pool:

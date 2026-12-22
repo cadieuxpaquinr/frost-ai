@@ -51,6 +51,7 @@ def _run(cfg, root, cases, runtime):
         con.close()
         row = compare(data, expected)
         end = time.monotonic()
+        recording = json.loads((job / "recording.json").read_text())
         row.update(
             probes=data.get("probe_count"),
             rejected=data.get("rejected_count"),
@@ -58,8 +59,9 @@ def _run(cfg, root, cases, runtime):
             selected=len(data.get("views", [])),
             session=job.name,
             source=src.name,
-            capture_seconds=closed - t0,
-            recording=json.loads((job / "recording.json").read_text()),
+            capture_seconds=recording.get("capture_seconds", closed - t0),
+            door_seconds=closed - t0,
+            recording=recording,
             seconds=end - closed,  # legacy report field
             post_close_seconds=end - closed,
             total_seconds=end - t0,

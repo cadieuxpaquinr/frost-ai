@@ -294,7 +294,7 @@ class Server:
                 if file and not (job / "closed").exists():
                     for path in job.glob("*.mkv"):
                         path.unlink()
-                    for flag in ("failed", "close"):
+                    for flag in ("failed", "close", "draining"):
                         (job / flag).unlink(missing_ok=True)
 
                     def publish():

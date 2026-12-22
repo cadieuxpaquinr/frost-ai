@@ -94,7 +94,7 @@ class EventHub:
                 or d.timeline
                 and folder == d.timeline.folder
             ):
-                for name in ("camera.jpg", "closed", "events.jsonl"):
+                for name in ("camera.jpg", "draining", "closed", "events.jsonl"):
                     link = folder / name
                     if link.is_symlink():
                         paths.add(link.resolve().parent)
@@ -122,7 +122,7 @@ class EventHub:
             for key, t in list(d.live.items()):
                 try:
                     status = t.status(d.limit, True)
-                    closed = t.folder / "closed"
+                    closed = t.close_marker()
                     if closed.exists():
                         status.update(
                             phase="Draining",
