@@ -41,6 +41,21 @@ class Profiles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "decoder"):
                 load("fast")
 
+    def test_sample_slots(self):
+        from inv.dev_run import stages
+
+        self.config.write_text("settings:\n  sample_slots: 2\n")
+        self.assertEqual(stages(load("fast", self.config)["settings"])["sample"], 2)
+        with patch.dict("os.environ", FROST_SAMPLE_SLOTS="4"):
+            self.assertEqual(stages(load("fast", self.config)["settings"])["sample"], 4)
+            self.assertEqual(stages(load("Legacy_00")["settings"])["sample"], 1)
+        with patch.dict("os.environ", FROST_SAMPLE_SLOTS="0"):
+            self.assertEqual(stages(load("fast", self.config)["settings"])["sample"], 1)
+        for value in ("5", "-1", "true", "1.5"):
+            with patch.dict("os.environ", FROST_SAMPLE_SLOTS=value):
+                with self.assertRaises(ValueError):
+                    load("fast")
+
     def test_balanced_triton(self):
         with patch("platform.machine", return_value="aarch64"):
             self.assertEqual(load("triton")["settings"]["decoder"], "cpu")
