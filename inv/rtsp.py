@@ -217,6 +217,8 @@ def file_publisher(
         # Leave encoder settings alone so replay uses the same H.264 slices.
         *(["-threads", "6", "-filter_threads", "4"] if low_memory else []),
         "-re",
+        "-readrate_initial_burst",
+        "0.001",
         "-ss",
         str(start),
         *LOCAL_INPUT,

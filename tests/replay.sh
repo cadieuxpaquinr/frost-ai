@@ -13,7 +13,9 @@ r=json.load(open(root+'/report.json'))
 assert len(r)==5 and all(not row['extra'] and not row['missing'] for row in r),r
 for row in r:
     assert row["seconds"] == row["post_close_seconds"] >= 0
-    assert abs(row["total_seconds"] - row["capture_seconds"] - row["post_close_seconds"]) < 1e-6
+    assert abs(row["total_seconds"] - row["door_seconds"] - row["post_close_seconds"]) < 1e-6
+    assert row["capture_seconds"] >= row["recording"]["door_seconds"]
+    assert abs(row["door_seconds"] - row["recording"]["replay"]["seconds"]) < 0.1
 assert all(row["recording"]["transport"]=="rtsp/tcp" for row in r)
 from pathlib import Path
 assert Path(root+"/source.mp4").is_file()
