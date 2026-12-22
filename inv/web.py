@@ -3,7 +3,7 @@
 import json
 import zlib
 import yaml
-from inv import admin
+from inv import admin, http_policy
 import fcntl
 import sqlite3
 import subprocess
@@ -155,6 +155,32 @@ def handler(
         disable_nagle_algorithm = True
         protocol_version = "HTTP/1.1" if dev else "HTTP/1.0"
 
+        def parse_request(self):
+            if not super().parse_request():
+                return False
+            try:
+                self.size = http_policy.content_length(self.headers, self.command)
+            except ValueError:
+                self.send_error(400)
+                return False
+            origin = self.headers.get("Origin")
+            if origin is not None and origin != "http://" + self.headers["Host"]:
+                self.send_error(403)
+                return False
+            if self.path.startswith("/api/") and self.headers.get("Sec-Fetch-Site") in (
+                "cross-site", "same-site"
+            ):
+                self.send_error(403)
+                return False
+            return True
+
+        def end_headers(self):
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            super().end_headers()
+
         def log_message(self, format, *args):
             # BaseHTTPRequestHandler may include raw request lines here.
             # log_request records the response without headers or query strings.
@@ -208,7 +234,6 @@ def handler(
                 if dev and mime == "image/jpeg"
                 else "no-store",
             )
-            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
@@ -337,15 +362,13 @@ def handler(
                 if not admin.allowed(self):
                     return self.respond({"error": "Developer key required"}, status=403)
                 try:
-                    size = int(self.headers.get("Content-Length", "0"))
+                    size = self.size
                     if (
                         self.headers.get_content_type() != "application/json"
                         or not 0 < size <= 262144
                     ):
                         raise ValueError("Expected a JSON request")
-                    data = json.loads(self.rfile.read(size))
-                    if not isinstance(data, dict):
-                        raise ValueError("Invalid request")
+                    data = http_policy.read_object(self.rfile, size, 262144)
                     return self.respond(console.handle(data))
                 except (
                     ValueError,
@@ -376,12 +399,14 @@ def handler(
                             return self.send_error(415)
                         data = service.upload(
                             self.headers.get("X-Frost-Filename", ""),
-                            int(self.headers.get("Content-Length", "0")),
+                            self.size,
                             self.rfile,
                         )
                     else:
                         if mime != "application/json":
                             return self.send_error(415)
+                        if self.size and http_policy.read_object(self.rfile, self.size, 2048):
+                            raise ValueError("Door requests accept an empty object")
                         data = service.door(self.path.split("/")[-1])
                     return self.respond(data, status=202)
                 except Conflict as exc:
@@ -398,7 +423,7 @@ def handler(
                 ):
                     return self.send_error(403)
                 try:
-                    size = int(self.headers.get("Content-Length", "0"))
+                    size = self.size
                     if self.path == "/api/upload":
                         if (
                             self.headers.get_content_type()
@@ -414,7 +439,7 @@ def handler(
                         or not 0 < size <= 2048
                     ):
                         return self.send_error(400)
-                    data = json.loads(self.rfile.read(size))
+                    data = http_policy.read_object(self.rfile, size, 2048)
                     if (
                         not isinstance(data, dict)
                         or "video" not in data
@@ -447,10 +472,12 @@ def handler(
             ):
                 return self.send_error(403)
             try:
-                size = int(self.headers.get("Content-Length", "0"))
+                size = self.size
                 if not 0 < size <= 2048:
                     raise ValueError
-                payload = json.loads(self.rfile.read(size))
+                payload = http_policy.read_object(self.rfile, size, 2048)
+                if type(payload.get("revision", 0)) is not int:
+                    raise ValueError
                 if not all(isinstance(payload[k], str) for k in ("session", "id")):
                     raise ValueError
             except (KeyError, ValueError, TypeError):
