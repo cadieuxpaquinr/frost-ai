@@ -258,6 +258,8 @@ def sample_steps(files, folder, cfg, backend, writers=None):
         tail.clear()
         first = middle = motion = speculative = None
 
+    # Sample short reaches independently of stable product views.
+    motion_window = cfg.get("motion_window", 0.2 if cfg.get("hands", True) else 0.45)
     following = getattr(files, "following", False)
     continuous = (Path(folder).parent / "replay.json").exists()
     checkpoint = 1
@@ -334,7 +336,7 @@ def sample_steps(files, folder, cfg, backend, writers=None):
             continue
         sample = t, image, delta, edge, detail, light
         if delta > limit:
-            if first is not None or (motion is not None and t - burst >= 0.45):
+            if first is not None or (motion is not None and t - burst >= motion_window):
                 flush()
             if motion is None:
                 burst = t

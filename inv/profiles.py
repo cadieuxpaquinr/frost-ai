@@ -74,6 +74,7 @@ def recognition(c):
     for key, default, low, high in (
         ("photo_overlap", 0.35, 0, 1),
         ("probe_hz", 12, 0.01, 240),
+        ("motion_window", 0.2 if c.get("hands", True) else 0.45, 0.01, 2),
         ("occlusion_min", 0.8, 0.5, 1),
         ("occlusion_entry", 0.3, 0.1, 1),
         ("reid_similarity", 0.94, 0.5, 1),

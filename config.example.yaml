@@ -76,6 +76,7 @@ development:
 #   sample_slots: 2             # FROST_SAMPLE_SLOTS, 0 inline or 1 to 4 writers. Default 2 on x64 Triton, 0 elsewhere.
 #   sample_hz: 4
 #   probe_hz: 12
+#   motion_window: 0.2          # FROST_MOTION_WINDOW, seconds per motion sample, 0.45 without hands
 #   min_edge: 80
 #   min_detail: 0.035
 #   stable_delta: 0.025
