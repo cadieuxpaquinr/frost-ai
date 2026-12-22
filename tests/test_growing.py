@@ -38,18 +38,39 @@ class GrowingSegmentTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            subprocess.run([
-                "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
-                "testsrc2=size=160x128:rate=30:duration=2", "-c:v", "libx264",
-                "-g", "30", "-f", "segment", "-segment_time", "1",
-                "-reset_timestamps", "1", str(root / "%07d.mkv"),
-            ], check=True)
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=160x128:rate=30:duration=2",
+                    "-c:v",
+                    "libx264",
+                    "-g",
+                    "30",
+                    "-f",
+                    "segment",
+                    "-segment_time",
+                    "1",
+                    "-reset_timestamps",
+                    "1",
+                    str(root / "%07d.mkv"),
+                ],
+                check=True,
+            )
             (root / "closed").touch()
             cfg = dict(sampling="adaptive", follow_segments=True, stable_delta=1)
-            data = dict(folder=str(root / "frames"), files=sorted(map(str, root.glob("*.mkv"))))
+            data = dict(
+                folder=str(root / "frames"), files=sorted(map(str, root.glob("*.mkv")))
+            )
             expected = run(data, cfg)
             for cursor in range(20):
-                report = run(dict(data, files=data["files"][:1], cursor=cursor, follow=True), cfg)
+                report = run(
+                    dict(data, files=data["files"][:1], cursor=cursor, follow=True), cfg
+                )
                 if report.pop("complete"):
                     break
             else:
@@ -66,13 +87,17 @@ class GrowingSegmentTests(unittest.TestCase):
 
         rng = np.random.default_rng(13)
         stream = [
-            (i / 12, av.VideoFrame.from_ndarray(
-                rng.integers(0, 256, (128, 160), dtype=np.uint8), format="gray"
-            ))
+            (
+                i / 12,
+                av.VideoFrame.from_ndarray(
+                    rng.integers(0, 256, (128, 160), dtype=np.uint8), format="gray"
+                ),
+            )
             for i in range(44)
         ]
-        with tempfile.TemporaryDirectory() as tmp, patch(
-            "inv.nodes.adaptive.probes", return_value=stream
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("inv.nodes.adaptive.probes", return_value=stream),
         ):
             cfg = dict(stable_delta=1, parallel_crops=True)
             a = list(sample_steps([], Path(tmp), cfg, Decoder()))[-1]

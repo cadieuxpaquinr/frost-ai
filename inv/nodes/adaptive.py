@@ -251,13 +251,22 @@ def sample_steps(files, folder, cfg, backend, writers=None):
         # Prepare the current middle winner while the stable run continues.
         # Never add a prediction to the selection until flush confirms it.
         predict = (
-            following and cfg.get("parallel_crops") and emitted and middle is not None
+            following
+            and cfg.get("parallel_crops")
+            and emitted
+            and middle is not None
             and tail[-1][0] - middle[0] >= 0.32
             and (not speculative or speculative["time"] != middle[0])
         )
-        if image is None or predict or (
-            following and first is not None and not emitted
-            and tail[-1][0] - begin >= 0.15
+        if (
+            image is None
+            or predict
+            or (
+                following
+                and first is not None
+                and not emitted
+                and tail[-1][0] - begin >= 0.15
+            )
         ):
             # Once the opening sharpness window has passed its winner is fixed.
             if first is not None and not emitted and tail[-1][0] - begin >= 0.15:

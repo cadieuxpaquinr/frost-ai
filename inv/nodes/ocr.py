@@ -99,7 +99,9 @@ def run(d, c):
     if name not in READERS:
         raise ValueError("unsupported OCR")
     if c.get("triton") and c.get("ocr_backend") == "cpu":
-        model, dispatch = cpu_pool(name, c["ocr_workers"], c["triton"]["queue_depth"], c.get("ocr_threads", 2))
+        model, dispatch = cpu_pool(
+            name, c["ocr_workers"], c["triton"]["queue_depth"], c.get("ocr_threads", 2)
+        )
     elif c.get("triton"):
         from inv.triton_ocr import reader as remote_reader
         from inv.slots import stage

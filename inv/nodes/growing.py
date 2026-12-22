@@ -59,7 +59,9 @@ def open_segment(file):
     if isinstance(file, Segment):
         with file.path.open("rb") as handle:
             options = {"probesize": "32768", "analyzeduration": "1"}
-            with av.open(Reader(handle, file), format="matroska", options=options) as source:
+            with av.open(
+                Reader(handle, file), format="matroska", options=options
+            ) as source:
                 yield source
     else:
         with av.open(file) as source:

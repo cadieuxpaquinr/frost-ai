@@ -109,7 +109,11 @@ def receiver_command(url, job, local, segment_seconds=1, *, camera=False, follow
         "segment",
         # Bound the wait for a complete Matroska cluster without changing
         # keyframes, encoded packets, or the segment time base.
-        *(["-segment_format_options", "cluster_time_limit=50:flush_packets=1"] if follow else []),
+        *(
+            ["-segment_format_options", "cluster_time_limit=50:flush_packets=1"]
+            if follow
+            else []
+        ),
         "-segment_time",
         str(segment_seconds),
         "-reset_timestamps",

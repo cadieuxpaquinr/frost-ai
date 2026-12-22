@@ -38,8 +38,15 @@ def batches(cfg, root, job):
     sampler.begin(job.name)
 
     settings = cfg["settings"]
-    follow = (settings.get("follow_segments") and settings.get("sampling") == "adaptive"
-              and cfg.get("nodes", {}).get("sample", {}).get("settings", {}).get("sampling", "adaptive") == "adaptive")
+    follow = (
+        settings.get("follow_segments")
+        and settings.get("sampling") == "adaptive"
+        and cfg.get("nodes", {})
+        .get("sample", {})
+        .get("settings", {})
+        .get("sampling", "adaptive")
+        == "adaptive"
+    )
     abort = job / "cancel-sampler"
     if follow:
         abort.unlink(missing_ok=True)
@@ -52,8 +59,11 @@ def batches(cfg, root, job):
             files = sorted(job.glob("*.mkv"))
             if follow and files:
                 report = sampler.call(
-                    "sample", files=[str(files[0])], folder=str(job / "frames"),
-                    cursor=cursor, follow=True,
+                    "sample",
+                    files=[str(files[0])],
+                    folder=str(job / "frames"),
+                    cursor=cursor,
+                    follow=True,
                 )
                 return cursor + 1, report.pop("complete"), report
             if not final:
@@ -121,7 +131,9 @@ class Evidence:
                         options = {}
                         if k == "hands" and sampled.get("complete") and enabled(r.cfg):
                             options["cache_last"] = True
-                        self.activity.extend(r.call(k, frames=selected, **options)["activity"])
+                        self.activity.extend(
+                            r.call(k, frames=selected, **options)["activity"]
+                        )
             self.frames.extend(measured)
         if self.frames and sampled["frames"][-1].get("unclear_end"):
             self.frames[-1]["unclear_end"] = True

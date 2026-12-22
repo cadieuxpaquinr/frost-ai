@@ -34,7 +34,9 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
         events = selection["events"]
         flow = settings.get("spatial_tracking") and settings.get("optical_flow", True)
         warm_motion = (
-            flow and settings.get("follow_segments") and evidence is not None
+            flow
+            and settings.get("follow_segments")
+            and evidence is not None
             and "command" not in cfg.get("nodes", {}).get("motion", {})
         )
         if warm_motion and final and getattr(r, "prior_groups", None):
@@ -42,8 +44,11 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
             # Prime the motion worker while recognition runs. Its cache checks
             # all source identities and boxes again for the authoritative call.
             r.call(
-                "motion", items=r.prior_groups, frames=sampled.get("timeline") or frames,
-                views=views, events=events,
+                "motion",
+                items=r.prior_groups,
+                frames=sampled.get("timeline") or frames,
+                views=views,
+                events=events,
             )
         if final and views and settings.get("follow_segments") and evidence is not None:
             telemetry.preview_image(views[-1])
