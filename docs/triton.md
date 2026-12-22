@@ -117,7 +117,7 @@ The benchmark and slot sweep follow the Triton profile. Use `--reader` only to i
 
 ## Concurrent inference
 
-The Triton profile keeps reading sealed RTSP segments as recognition runs. The sampler, quality checks, hand analysis and stable-view selection feed the detector queue. Each detector slot owns a CPU client. Tracking links detections in timestamp order across the views of a stable interval.
+The x64 Triton profile reads RTSP segments as FFmpeg writes them. Set `FROST_FOLLOW_SEGMENTS=false` to wait for sealed segments. The sampler, quality checks, hand analysis and stable-view selection feed the detector queue. Each detector slot owns a CPU client. Tracking links detections in timestamp order across the views of a stable interval.
 
 ZXing, Marqo and unconditional OCR have independent queues. With eager processing, all three can start on the first frame while DINO detects products in later views. Tracking decides which additional crops to process. By default, the three readers start together on the tracker's selected crops. This reduces duplicate work when several views look alike.
 
@@ -179,11 +179,12 @@ To free up GPU compute for detection and Marqo, use local CPU OCR.
 .venv/bin/python -m tools.assets --only ocr
 export FROST_OCR_READER=v6-tiny
 export FROST_OCR_BACKEND=cpu
-export FROST_OCR_WORKERS=2
+export FROST_OCR_WORKERS=4
+export FROST_OCR_THREADS=3
 ./inventory hardware --profile triton
 ```
 
-Equivalent YAML keys under `settings` are `reader`, `ocr_backend` and `ocr_workers`. Explicit environment values take priority. With no backend specified, `mobile` uses Triton and alternative readers use CPU. A failed Triton request propagates to the job queue. CPU OCR has one private engine per worker and uses the same bounded queue depth. Its worker count replaces both OCR request limits. Idle weights can stay resident on the server when using CPU OCR. On x64 the local general and fast presets also use CPU OCR by default.
+Equivalent YAML keys under `settings` are `reader`, `ocr_backend`, `ocr_workers` and `ocr_threads`. The x64 Triton profile defaults to four CPU OCR workers with three ONNX Runtime threads per worker. Reduce concurrency if the CPU is saturated or memory is limited. Explicit environment values take priority. With no backend specified, `mobile` uses Triton and alternative readers use CPU. A failed Triton request propagates to the job queue. CPU OCR has one private engine per worker and uses the same bounded queue depth. Its worker count replaces both OCR request limits. Idle weights can stay resident on the server when using CPU OCR. On x64 the local general and fast presets also use CPU OCR by default.
 
 ### Deploy PP-OCRv6 on the native server
 
