@@ -91,3 +91,32 @@ class GpuProbeTests(unittest.TestCase):
             self.assertEqual(download.call_count, len(result["frames"]))
             self.assertLess(download.call_count, len(clip))
             self.assertEqual(len(result["timeline"]), len(clip))
+
+    def test_gpu_timing_starts_after_decode_and_includes_kernel_work(self):
+        from inv import telemetry
+        from inv.dashboard import Timeline
+        from unittest.mock import Mock
+
+        decoder = Decoder("nvdec")
+        decoder.prober = Mock()
+        gray = np.ones((32, 32), dtype=np.uint8)
+        decoder.prober.evaluate.return_value = (gray, gray, 0, 0)
+        frame = surface()
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(telemetry, "folder", Path(d)),
+        ):
+            telemetry.emit(
+                "init", stages={"decode": 1, "probe": 1}, reader="cpu", total=1
+            )
+            with telemetry.decode_batch() as batch:
+                batch["frames"] = 1
+                prepare(frame, decoder, batch)
+                batch["last"] = gray
+            measure(frame, {}, scores=decoder.scores, started=decoder.probe_start)
+            timeline = Timeline(Path(d))
+            probe = timeline.status(2, True)["stages"]["probe"]
+            self.assertEqual(probe["slots"][0]["backend"], "cuda")
+            decode, check = timeline.trace.spans
+            self.assertEqual(decode["end"], check["start"])
+            self.assertGreater(check["end"], check["start"])

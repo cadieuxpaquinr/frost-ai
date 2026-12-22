@@ -31,6 +31,7 @@ def snapshot(folder, cfg, seed, previous=None):
         models=settings.get("triton", {}).get("models", {}),
         precision=settings.get("precision", "auto"),
         decoder=settings.get("decoder", "cpu"),
+        gpu_probes=settings.get("gpu_probes", False),
         seeded=bool(seed),
     )
     if previous:

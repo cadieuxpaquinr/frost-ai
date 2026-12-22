@@ -12,7 +12,7 @@ class Decoder:
         self.context = self.signature = None
         self.backend = "cpu"
         self.fallback = None
-        self.prober = self.scores = None
+        self.prober = self.scores = self.probe_start = None
 
     def hardware(self, source, stream):
         if not hasattr(HWAccel, "is_hw_owned"):

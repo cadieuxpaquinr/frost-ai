@@ -252,6 +252,7 @@ function render(s) {
     }
     if (key==="probe") {
       const slot=stage.slots[0];
+      text(find("h2"),slot?.backend?"Blur & light · "+slot.backend.toUpperCase():"Blur & light");
       const verdict=slot?.busy ? "Checking" : ({pass:"Passed",blur:"Blur",light:"Exposure"})[slot?.verdict] || "Waiting";
       text(find(".slotsLabel"),stage.count+" checked · "+verdict);
       text(find(".queueLabel"),"Rejected");

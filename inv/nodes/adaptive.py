@@ -3,6 +3,7 @@
 from collections import deque
 from contextlib import closing, nullcontext
 from pathlib import Path
+import time
 import av
 import cv2 as cv
 import numpy as np
@@ -17,8 +18,15 @@ def download(frame):
     return frame
 
 
-def prepare(frame, backend):
+def prepare(frame, backend, batch=None):
+    # The GPU creates the small preview in the same pass as the quality
+    # scores. End the decoder interval before that work, even though its
+    # thumbnail only becomes available once the kernels have completed.
+    started = time.monotonic() if telemetry.folder and backend.prober else None
     backend.scores = backend.prober.evaluate(frame, backend) if backend.prober else None
+    backend.probe_start = started if backend.scores is not None else None
+    if batch is not None and backend.probe_start is not None:
+        batch["finished"] = started
     return frame if backend.scores is not None else download(frame)
 
 
@@ -53,7 +61,7 @@ def probes(files, hz, low_memory=False, backend=None):
                         )
                         t = offset + elapsed
                         if t + period / 2 >= due:
-                            image = prepare(image, backend)
+                            image = prepare(image, backend, batch)
                             if batch is not None:
                                 batch["last"] = (
                                     backend.scores[0] if backend.scores else image
@@ -72,7 +80,7 @@ def probes(files, hz, low_memory=False, backend=None):
         yield t, prepare(image, backend)
 
 
-def measure(frame, cfg, thumbnail=None, scores=None):
+def measure(frame, cfg, thumbnail=None, scores=None, started=None):
     if scores is not None:
         a, small, edge, detail = scores
     else:
@@ -87,7 +95,9 @@ def measure(frame, cfg, thumbnail=None, scores=None):
     if thumbnail is not None:
         if not cv.imwrite(str(thumbnail), cv.resize(a, (216, 384))):
             raise IOError(thumbnail)
-    request = telemetry.Request("probe", a) if telemetry.folder else None
+    request = (
+        telemetry.Request("probe", a, started=started) if telemetry.folder else None
+    )
     with request or nullcontext():
         if scores is None:
             edge = float(cv.Laplacian(a, cv.CV_32F).var())
@@ -104,6 +114,7 @@ def measure(frame, cfg, thumbnail=None, scores=None):
             verdict = "blur"
         if request:
             request.fields["verdict"] = verdict
+            request.fields["backend"] = "cuda" if scores is not None else "cpu"
     return small, edge, detail, light, verdict
 
 
@@ -138,10 +149,15 @@ def sample_steps(files, folder, cfg, backend):
     def save(sample, opening=False):
         nonlocal gap, missing_motion
         t, frame, delta, edge, detail, light = sample
+        started = (
+            time.monotonic()
+            if telemetry.folder and frame.format.name == "cuda"
+            else None
+        )
         frame = download(frame)
         path = Path(folder) / f"{len(frames):06}.jpg"
         request = (
-            telemetry.Request("sample", telemetry.thumbnail(frame))
+            telemetry.Request("sample", telemetry.thumbnail(frame), started=started)
             if telemetry.folder
             else nullcontext()
         )
@@ -215,7 +231,7 @@ def sample_steps(files, folder, cfg, backend):
                 )
             )
         small, edge, detail, light, verdict = measure(
-            image, cfg, thumbnail, backend.scores
+            image, cfg, thumbnail, backend.scores, backend.probe_start
         )
         while len(history) > 1 and t - history[1][0] >= 0.24:
             history.popleft()

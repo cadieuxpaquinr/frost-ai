@@ -73,16 +73,17 @@ def image(source, size=144):
 
 
 class Request:
-    def __init__(self, stage, source, slot=0):
+    def __init__(self, stage, source, slot=0, *, started=None):
+        self.started = started
         self.slot = slot
         self.fields = dict(stage=stage, id=uuid.uuid4().hex)
-        emit("queue", image=image(source), **self.fields)
+        emit("queue", timestamp=started, image=image(source), **self.fields)
 
     def __enter__(self):
         slot = self.slot
         if slot is None:
             slot = int(threading.current_thread().name.rsplit("_", 1)[1])
-        emit("start", slot=slot, **self.fields)
+        emit("start", timestamp=self.started, slot=slot, **self.fields)
 
     def __exit__(self, exc, *_):
         emit("failed" if exc else "finish", **self.fields)
@@ -117,7 +118,7 @@ def decode_batch():
     batch = {"frames": 0, "last": None}
     try:
         yield batch
-        finished = time.monotonic()
+        finished = batch.get("finished") or time.monotonic()
         key = image(thumbnail(batch["last"])) if batch["last"] is not None else None
     except BaseException:
         emit("failed", **fields)
