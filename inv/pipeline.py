@@ -32,6 +32,19 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
         frames = state.frames
         views = selection["views"]
         events = selection["events"]
+        flow = settings.get("spatial_tracking") and settings.get("optical_flow", True)
+        warm_motion = (
+            flow and settings.get("follow_segments") and evidence is not None
+            and "command" not in cfg.get("nodes", {}).get("motion", {})
+        )
+        if warm_motion and final and getattr(r, "prior_groups", None):
+            # The last transition starts with the preceding stable group.
+            # Prime the motion worker while recognition runs. Its cache checks
+            # all source identities and boxes again for the authoritative call.
+            r.call(
+                "motion", items=r.prior_groups, frames=sampled.get("timeline") or frames,
+                views=views, events=events,
+            )
         recognized, changed = state.recognize(r, selection, final)
         if not final and (not changed or (job / "closed").exists()):
             return
@@ -41,7 +54,9 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
             views=views,
             inventory=baseline["inventory"],
         )["items"]
-        if settings.get("spatial_tracking") and settings.get("optical_flow", True):
+        if warm_motion and not final:
+            r.prior_groups = items
+        if flow:
             items = r.call(
                 "motion",
                 items=items,
