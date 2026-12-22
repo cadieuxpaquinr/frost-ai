@@ -3,7 +3,7 @@
 import ctypes as c
 from contextlib import contextmanager
 from functools import cache
-from pathlib import Path
+from importlib.resources import files
 
 import numpy as np
 
@@ -18,10 +18,8 @@ def check(fn, *args):
 
 @cache
 def compile_ptx():
-    from nvidia import cuda_nvrtc
-
-    lib = c.CDLL(str(Path(cuda_nvrtc.__file__).parent / "lib/libnvrtc.so.12"))
-    source = Path(__file__).with_name("probe.cu").read_bytes()
+    lib = c.CDLL(str(files("nvidia.cuda_nvrtc") / "lib" / "libnvrtc.so.12"))
+    source = (files("inv.nodes") / "probe.cu").read_bytes()
     program = Ptr()
     check(lib.nvrtcCreateProgram, c.byref(program), source, b"probe.cu", 0, None, None)
     try:
@@ -118,6 +116,12 @@ class Quality:
 
     def read(self, frame):
         plane = frame.planes[0]
+        if (frame.width, frame.height) != (self.width, self.height) or (
+            plane.line_size < self.width
+            or plane.buffer_size < plane.line_size * self.height
+            or not plane.buffer_ptr
+        ):
+            raise RuntimeError("NVDEC luma layout changed")
         with self.current():
             self.launch(
                 self.resize,
@@ -161,8 +165,8 @@ class Prober:
 
     def close(self):
         if self.kernel:
-            self.kernel.close()
-            self.kernel = None
+            kernel, self.kernel = self.kernel, None
+            kernel.close()
 
     def evaluate(self, frame, decoder):
         from inv.log import log, DEV, RELEASE
