@@ -163,7 +163,7 @@ def handler(
     control=False,
     gallery=None,
     restart=None,
-    require_login=False,
+    require_login=True,
 ):
     role = "control" if control else "dev-web" if dev else "web"
     console = admin.Control(dashboard, service, restart) if dev and dashboard else None
@@ -212,14 +212,15 @@ def handler(
             ):
                 self.send_error(403)
                 return False
-            if require_login or not all(
+            self.direct_loopback = all(
                 access.local(value)
                 for value in (
                     host,
                     self.client_address[0],
                     self.server.server_address[0],
                 )
-            ):
+            )
+            if require_login or not self.direct_loopback:
                 try:
                     expected = access.basic(access.key(role))
                 except (OSError, ValueError):
@@ -429,6 +430,14 @@ def handler(
             # Validation can reject a body before consuming it.
             self.close_connection = True
             if console and self.path == "/api/admin":
+                if not self.direct_loopback:
+                    return self.respond(
+                        {
+                            "error": "Administration requires a loopback listener and local connection.",
+                            "local_only": True,
+                        },
+                        status=403,
+                    )
                 if not admin.allowed(self):
                     return self.respond({"error": "Developer key required"}, status=403)
                 try:

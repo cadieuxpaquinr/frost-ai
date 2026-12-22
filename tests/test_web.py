@@ -42,7 +42,7 @@ class Web(unittest.TestCase):
             con.close()
             for dev in [True, False]:
                 with ThreadingHTTPServer(
-                    ("127.0.0.1", 0), handler(Path(t), dev)
+                    ("127.0.0.1", 0), handler(Path(t), dev, require_login=False)
                 ) as server:
                     Thread(target=server.serve_forever, daemon=True).start()
                     try:

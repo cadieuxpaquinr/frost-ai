@@ -39,7 +39,6 @@ class ListenerAccess(TestCase):
                 dev,
                 service=self.service,
                 control=control,
-                require_login=True,
             )
             with ThreadingHTTPServer(("127.0.0.1", 0), request) as server:
                 Thread(target=server.serve_forever, daemon=True).start()
@@ -80,3 +79,34 @@ class ListenerAccess(TestCase):
             with patch.object(server, "finish_request"):
                 server.process_request_thread(request, ("127.0.0.1", 2))
             self.assertTrue(server.connections.acquire(False))
+
+    def test_local_admin_only(self):
+        from inv.dashboard import Dashboard
+
+        self.assertTrue(access.require_local({}))
+        self.assertFalse(access.require_local({"FROST_WEB_REQUIRE_LOGIN": "false"}))
+        request = handler(self.root, True, Dashboard(self.root / "dev", {}))
+        self.addCleanup(request.hub.close)
+        with ThreadingHTTPServer(("127.0.0.1", 0), request) as server:
+            Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                for host, expected in [("192.0.2.1", 403), ("127.0.0.1", 200)]:
+                    authority = f"{host}:{server.server_port}"
+                    conn = HTTPConnection(*server.server_address, timeout=5)
+                    conn.request(
+                        "POST",
+                        "/api/admin",
+                        b'{"action":"settings"}',
+                        {
+                            "Authorization": access.basic(access.key("dev-web")),
+                            "Host": authority,
+                            "Origin": "http://" + authority,
+                            "X-Frost-Key": access.key("admin"),
+                            "Content-Type": "application/json",
+                        },
+                    )
+                    res = conn.getresponse()
+                    self.assertEqual(res.status, expected, res.read())
+                    conn.close()
+            finally:
+                server.shutdown()

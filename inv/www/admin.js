@@ -33,14 +33,14 @@ async function admin(data,retry=true){
   const response=await fetch("/api/admin",{method:"POST",headers:{
     "Content-Type":"application/json","X-Frost-Key":sessionStorage.getItem("access")||""
   },body:JSON.stringify(data)});
-  if(response.status===403 && retry){
-    const key=await ask("Developer key","Use the key in .local-profiles/admin.key on the FROST host. Only use this HTTP console on a trusted network.","Unlock","password");
+  const result=await response.json();
+  if(response.status===403 && retry && !result.local_only){
+    const key=await ask("Developer key","Use the key in .local-profiles/admin.key on the FROST host. Use this console only on the FROST host.","Unlock","password");
     if(key){
       sessionStorage.setItem("access",key);
       return admin(data,false);
     }
   }
-  const result=await response.json();
   if(!response.ok) throw new Error(result.error);
   return result;
 }

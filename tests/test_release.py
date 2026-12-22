@@ -137,6 +137,8 @@ class ReleaseTests(TestCase):
         from contextlib import ExitStack
         from http.client import HTTPConnection
         from inv.web import serve_release
+        from inv import access, master
+        self.enterContext(patch.object(master, "MASTER", self.root / "config.yaml"))
         from inv.release import client
 
         with ExitStack() as ports:
@@ -157,7 +159,9 @@ class ReleaseTests(TestCase):
         def request(port, path, method="GET", headers=None):
             conn = HTTPConnection("127.0.0.1", port, timeout=4)
             try:
-                conn.request(method, path, headers=headers or {})
+                role = {control: "control", user: "web", dev: "dev-web"}[port]
+                auth = {"Authorization": access.basic(access.key(role))}
+                conn.request(method, path, headers={**auth, **(headers or {})})
                 res = conn.getresponse()
                 res.read()
                 return res.status

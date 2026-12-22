@@ -51,7 +51,7 @@ Enter expected SKU numbers per recording, repeating a barcode for each visible u
 
 ### Server settings
 
-For profile changes, restarts and [Settings](http://127.0.0.1:22331/settings), enter the developer key once per browser tab. Read it on the server with `cat .local-profiles/admin.key`. Treat this key like shell access because node settings can include executable commands. Keep the console on a trusted network. HTTP sends the key unencrypted.
+Administration requires a loopback binding, a loopback client and a localhost or loopback address in the browser. For profile changes, restarts and [Settings](http://127.0.0.1:22331/settings), enter the developer key once per browser tab. Read it on the server with `cat .local-profiles/admin.key`. Treat this key like shell access because node settings can include executable commands. Keep the console on a trusted network. HTTP sends the key unencrypted.
 
 - Search by YAML path or field name. **Reset** removes that field’s override. **Save changes** validates and replaces the master YAML. Saved edits reformat YAML and remove comments. FROST backs up modified masters before replacement. Environment and CLI overrides retain priority.
 - **New profile** saves the form, including pending changes, under `.local-profiles/`. Selecting a profile on the dashboard replaces the master using the same backup rules as `./inventory profile NAME`. A saved snapshot can also be selected with that command.
@@ -83,7 +83,7 @@ Each inference row shows every configured slot and a limited preview of waiting 
 | `FROST_DEV_STATE` | state/development | Development uploads, snapshots, event logs and images |
 | `FROST_WEB_INVENTORY` | unset | Standalone GUI database folder |
 | `FROST_WEB_GALLERY` | unset | Standalone GUI product index |
-| `FROST_WEB_REQUIRE_LOGIN` | false | Require the listener password even for local access to both GUIs and the control API |
+| `FROST_WEB_REQUIRE_LOGIN` | true | Require the listener password even for local access to both GUIs and the control API |
 | `FROST_WEB_HOST` | 127.0.0.1 | Bind address for both listeners |
 | `FROST_STATE` | state | State directory |
 | `FROST_STORAGE` | fridge | Storage ID under that directory |
@@ -104,6 +104,6 @@ On native Linux, bind `FROST_WEB_HOST` to the host’s private LAN address. Use 
 
 Developer settings and restarts still require the separate `.local-profiles/admin.key`. Treat this additional key like shell access. Keep all key files private to the service account with mode `0600`. To rotate a password, stop the service, remove that key file and restart. Existing browser credentials expire when the password changes.
 
-Direct loopback requests skip the listener password only when the binding, client address and requested host are all local. Only use this exception on a single-user machine. **Before using WSL2 port forwarding or a local proxy**, set `user.web.require_login: true` in the master config or export `FROST_WEB_REQUIRE_LOGIN=true` for the server and CLI. A forwarding process can make external traffic appear local. Restart FROST and use the same port on both ends. Limit the Windows firewall rule to trusted devices. Only forward ports you actually use. Recheck this setting after switching profiles.
+With `user.web.require_login: false`, direct loopback requests skip the listener password only when the binding, client address and requested host are all local. Only use this exception on a single-user machine. **Before using WSL2 port forwarding or a local proxy**, set `user.web.require_login: true` in the master config or export `FROST_WEB_REQUIRE_LOGIN=true` for the server and CLI. A forwarding process can make external traffic appear local. Restart FROST and use the same port on both ends. Limit the Windows firewall rule to trusted devices. Only forward ports you actually use. Recheck this setting after switching profiles.
 
 Each listener permits 48 simultaneous connections. The dev GUI accepts up to 16 concurrent event streams and one video upload at a time. A per-file upload cap does not bound total disk usage. Review the development uploads and run directories periodically. Remove old runs only after they have stopped.

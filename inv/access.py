@@ -65,7 +65,7 @@ def authority(value, port):
 
 
 def require_local(options):
-    value = options.get("FROST_WEB_REQUIRE_LOGIN", "false").lower()
+    value = options.get("FROST_WEB_REQUIRE_LOGIN", "true").lower()
     if value not in ("true", "1", "false", "0"):
         raise ValueError("FROST_WEB_REQUIRE_LOGIN must be a boolean")
     return value in ("1", "true")
