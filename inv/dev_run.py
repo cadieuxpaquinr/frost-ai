@@ -19,7 +19,9 @@ def stages(c):
     result = {
         "decode": 1,
         **({"probe": 1} if c.get("sampling") == "adaptive" else {}),
-        "sample": 1,
+        "sample": (c.get("sample_slots") or 1)
+        if c.get("sampling") == "adaptive"
+        else 1,
         "hands": 1,
         "detect": slots["detect"],
         "barcode": 1,

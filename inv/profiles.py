@@ -88,6 +88,13 @@ def recognition(c):
             raise ValueError(f"{key} must be between {low} and {high}")
         if key == "confirmation_sessions" and type(value) is not int:
             raise ValueError("confirmation_sessions must be an integer")
+    if "FROST_SAMPLE_SLOTS" in os.environ:
+        c["sample_slots"] = int(os.environ["FROST_SAMPLE_SLOTS"])
+    if (
+        type(c.setdefault("sample_slots", 0)) is not int
+        or not 0 <= c["sample_slots"] <= 4
+    ):
+        raise ValueError("sample_slots must be an integer from 0 to 4")
     if "FROST_OCR_GAP" in os.environ:
         c["ocr_gap"] = float(os.environ["FROST_OCR_GAP"])
     gap = c.get("ocr_gap", 0.08)

@@ -1,7 +1,8 @@
 """Probe native luma before color conversion, JPEG writes or model inference."""
 
 from collections import deque
-from contextlib import closing, nullcontext
+from contextlib import ExitStack, closing, nullcontext
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import time
 import av
@@ -128,11 +129,21 @@ def steps(files, folder, cfg):
         from inv.nodes.gpu_probe import Prober
 
         backend.prober = Prober()
-    with closing(backend.prober) if backend.prober else nullcontext():
-        yield from sample_steps(files, folder, cfg, backend)
+    with ExitStack() as stack:
+        if backend.prober:
+            stack.enter_context(closing(backend.prober))
+        workers = cfg.get("sample_slots", 0)
+        writers = (
+            stack.enter_context(
+                ThreadPoolExecutor(workers, thread_name_prefix="sample")
+            )
+            if workers
+            else None
+        )
+        yield from sample_steps(files, folder, cfg, backend, writers)
 
 
-def sample_steps(files, folder, cfg, backend):
+def sample_steps(files, folder, cfg, backend, writers=None):
     limit = cfg.get("stable_delta", 0.025)
     hz = cfg.get("probe_hz", 12)
     frames = []
@@ -146,18 +157,26 @@ def sample_steps(files, folder, cfg, backend):
     missing_motion = None
     cv.setNumThreads(2)
 
-    def save(sample, opening=False):
-        nonlocal gap, missing_motion
-        t, frame, delta, edge, detail, light = sample
+    pending = deque()
+
+    def drain(limit=0):
+        while len(pending) > limit:
+            pending.popleft().result()
+
+    def write(frame, path):
         started = (
             time.monotonic()
             if telemetry.folder and frame.format.name == "cuda"
             else None
         )
         frame = download(frame)
-        path = Path(folder) / f"{len(frames):06}.jpg"
         request = (
-            telemetry.Request("sample", telemetry.thumbnail(frame), started=started)
+            telemetry.Request(
+                "sample",
+                telemetry.thumbnail(frame),
+                slot=None if writers else 0,
+                started=started,
+            )
             if telemetry.folder
             else nullcontext()
         )
@@ -168,6 +187,16 @@ def sample_steps(files, folder, cfg, backend):
             image = frame.to_ndarray(format="bgr24")
             if not cv.imwrite(str(path), image, [cv.IMWRITE_JPEG_QUALITY, 96]):
                 raise IOError("frame write")
+
+    def save(sample, opening=False):
+        nonlocal gap, missing_motion
+        t, frame, delta, edge, detail, light = sample
+        path = Path(folder) / f"{len(frames):06}.jpg"
+        if writers:
+            drain(cfg["sample_slots"] - 1)
+            pending.append(writers.submit(write, frame, path))
+        else:
+            write(frame, path)
         frames.append(
             dict(
                 path=str(path),
@@ -213,6 +242,7 @@ def sample_steps(files, folder, cfg, backend):
             if first is not None and not emitted and tail[-1][0] - begin >= 0.15:
                 save(first, opening=begin == 0)
                 emitted = True
+            drain()
             yield dict(
                 frames=frames,
                 probes=count,
@@ -269,6 +299,7 @@ def sample_steps(files, folder, cfg, backend):
             if prior[0] - first[0] >= 0.49 and (not middle or prior[4] > middle[4]):
                 middle = prior
     flush()
+    drain()
     if frames and gap:
         frames[-1]["unclear_end"] = True
     yield dict(

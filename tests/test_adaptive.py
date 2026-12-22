@@ -211,3 +211,40 @@ class Adaptive(unittest.TestCase):
                 previous = copy.deepcopy(report["frames"])
                 self.assertTrue(previous)
             self.assertEqual(report, expected)
+
+    def test_parallel_saves_preserve_order_and_finish_before_return(self):
+        import threading
+        from inv import telemetry
+        from inv.dashboard import Timeline
+        from inv.dev_run import stages
+
+        self.cfg.update(sample_slots=2, stable_delta=1)
+        barrier = threading.Barrier(2, timeout=5)
+        saved = cv.imwrite
+
+        def write(name, *args):
+            if Path(name).name in ("000000.jpg", "000001.jpg"):
+                barrier.wait()
+            return saved(name, *args)
+
+        with (
+            patch.object(telemetry, "folder", self.path),
+            patch("inv.nodes.adaptive.cv.imwrite", side_effect=write),
+        ):
+            telemetry.emit("init", stages=stages(self.cfg), total=1, reader="cpu")
+            report, _ = self.process([self.sharp] * 13)
+        frames = report["frames"]
+        self.assertGreaterEqual(len(frames), 2)
+        self.assertTrue(all(Path(f["path"]).is_file() for f in frames))
+        times = [f["time"] for f in frames]
+        self.assertEqual(times, sorted(times))
+        status = Timeline(self.path).status(2, True)["stages"]["sample"]
+        self.assertEqual(len(status["slots"]), 2)
+        self.assertTrue(all(s and not s["busy"] for s in status["slots"]))
+        self.assertEqual(status["count"], len(frames))
+
+    def test_background_write_errors_propagate(self):
+        self.cfg.update(sample_slots=1)
+        with patch("inv.nodes.adaptive.cv.imwrite", return_value=False):
+            with self.assertRaisesRegex(IOError, "frame write"):
+                self.process([self.sharp] * 5)
