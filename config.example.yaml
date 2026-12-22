@@ -71,7 +71,7 @@ development:
 #   sampling: fixed             # adaptive or fixed
 #   decoder: auto               # FROST_DECODER, auto on x64 Triton, cpu elsewhere. nvdec requires GPU.
 #   gpu_probes: true           # FROST_GPU_PROBES, 4K NVDEC quality checks on x64 Triton
-#   follow_segments: false     # FROST_FOLLOW_SEGMENTS, read live Matroska clusters with adaptive sampling
+#   follow_segments: true      # FROST_FOLLOW_SEGMENTS, read live Matroska clusters with adaptive sampling
 #   sample_slots: 2             # FROST_SAMPLE_SLOTS, 0 inline or 1 to 4 writers. Default 2 on x64 Triton, 0 elsewhere.
 #   sample_hz: 4
 #   probe_hz: 12
@@ -114,8 +114,8 @@ development:
 #   catalog_top_k: 5
 #   reader: v6-small            # FROST_OCR_READER
 #   ocr_backend: cpu
-#   ocr_workers: 2
-#   ocr_threads: 2             # FROST_OCR_THREADS, CPU threads per local Triton OCR worker
+#   ocr_workers: 4
+#   ocr_threads: 3             # FROST_OCR_THREADS, CPU threads per local Triton OCR worker
 #   always_ocr: false
 #   ocr_gap: 0.08
 #   background_similarity_floor: 0.4

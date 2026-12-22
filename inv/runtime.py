@@ -209,7 +209,9 @@ class Runtime:
             env.setdefault("MALLOC_MMAP_THRESHOLD_", "2097152")
         if self.cfg.get("settings", {}).get("parallel_crops") and "command" not in n:
             # Concurrent tools each process only one frame or a few crops.
-            env.setdefault("OPENCV_FOR_THREADS_NUM", "2")
+            # Geometry checks run after recognition and can use the freed cores.
+            geometry = k == "consolidate" and self.cfg["settings"].get("follow_segments")
+            env.setdefault("OPENCV_FOR_THREADS_NUM", "5" if geometry else "2")
             env.setdefault("OPENBLAS_NUM_THREADS", "1")
         settings = self.cfg.get("settings", {})
         gpu_decode = (

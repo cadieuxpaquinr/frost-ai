@@ -138,7 +138,9 @@ class Profiles(unittest.TestCase):
                     )
                     if name == "triton":
                         self.assertEqual(c["triton"]["cpu_reader"], "v6-small")
-                        self.assertEqual(c["ocr_workers"], 2)
+                        self.assertEqual(c["ocr_workers"], 4)
+                        self.assertEqual(c["ocr_threads"], 3)
+                        self.assertTrue(c["follow_segments"])
 
     def test_x64_overrides(self):
         import os
