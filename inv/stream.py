@@ -118,7 +118,10 @@ class Evidence:
                 if r.cfg["settings"].get(k, True):
                     selected = interaction_frames(k, frames, measured, r.cfg)
                     if selected:
-                        self.activity.extend(r.call(k, frames=selected)["activity"])
+                        options = {}
+                        if k == "hands" and sampled.get("complete") and enabled(r.cfg):
+                            options["cache_last"] = True
+                        self.activity.extend(r.call(k, frames=selected, **options)["activity"])
             self.frames.extend(measured)
         if self.frames and sampled["frames"][-1].get("unclear_end"):
             self.frames[-1]["unclear_end"] = True

@@ -5,6 +5,7 @@ from pathlib import Path
 from inv.nodes.track import iou
 import cv2
 import numpy as np
+from inv import frame_cache
 
 
 def coverage(inner, outer):
@@ -214,7 +215,7 @@ def verify_visible_strip(old, blockers, frames):
     for frame in frames:
         if not 0 <= l < r <= frame["width"] or not 0 <= t < b <= frame["height"]:
             return
-        img = cv2.imread(frame["path"])
+        img = frame_cache.read(frame["path"], frame["width"], frame["height"])
         if img is None:
             return
         crop = img[t:b, l:r]

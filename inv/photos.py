@@ -29,6 +29,7 @@ def aspect(view):
 
 def retain(snapshot, baseline, views, folder, camera, settings, clear):
     import cv2
+    from inv import frame_cache
 
     old = baseline.get("scene")
     if old:
@@ -91,7 +92,8 @@ def retain(snapshot, baseline, views, folder, camera, settings, clear):
     # Decode each selected full-resolution scene once, keeping only one
     # scene in memory even when different products prefer different views.
     for path, products in selected.items():
-        image = cv2.imread(path)
+        first = products[0][1]
+        image = frame_cache.read(path, first["width"], first["height"])
         if image is None:
             continue
         for item, v, whole, score in products:

@@ -6,6 +6,10 @@ def scan(d, c, kind, model):
     res = []
     for f in d["frames"]:
         x = cv.imread(f["path"])
+        if d.get("cache_last") and f is d["frames"][-1]:
+            from inv.frame_cache import cache
+
+            cache(f["path"], x)
         s = min(1, 960 / max(x.shape[:2]))
         scaled = cv.resize(x, None, fx=s, fy=s)
         for p in serial("arms" if kind == "partial" else kind, scaled, model, scaled):

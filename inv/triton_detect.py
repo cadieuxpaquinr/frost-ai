@@ -2,6 +2,7 @@
 
 import cv2 as cv
 import numpy as np
+from inv import frame_cache
 from PIL import Image
 
 from inv.triton import infer
@@ -50,7 +51,7 @@ def run(d, c):
     objects = []
     threshold = c["threshold"]
     for frame in d["views"]:
-        x = cv.imread(frame["path"])
+        x = frame_cache.read(frame["path"], frame["width"], frame["height"])
         h, w = x.shape[:2]
         data, (rw, rh) = preprocess(x)
         pred = infer(c["triton"], "detect", data)

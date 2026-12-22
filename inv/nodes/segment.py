@@ -1,5 +1,6 @@
 import cv2 as cv, numpy as np, itertools
 from pathlib import Path
+from inv import frame_cache
 
 
 def run(d, c):
@@ -14,7 +15,7 @@ def run(d, c):
         model = Sam2Model.from_pretrained("weights/sam").to(c["device"]).eval()
     for path, group in itertools.groupby(d["objects"], lambda x: x["path"]):
         group = list(group)
-        x = cv.imread(path)
+        x = frame_cache.read(group[0]["path"], group[0]["width"], group[0]["height"])
         h, w = x.shape[:2]
         if use:
             inputs = proc(
