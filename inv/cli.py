@@ -351,4 +351,7 @@ def main():
 
 
 if __name__ == "__main__":
+    from inv.privileges import harden
+
+    harden()
     main()

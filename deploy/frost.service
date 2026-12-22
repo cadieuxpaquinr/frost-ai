@@ -11,6 +11,9 @@ RestartSec=5
 KillMode=mixed
 TimeoutStopSec=180
 UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
 
 [Install]
 WantedBy=default.target

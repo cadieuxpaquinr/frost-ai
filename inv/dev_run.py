@@ -124,6 +124,9 @@ def run(folder):
 
 
 if __name__ == "__main__":
+    from inv.privileges import harden
+
+    harden()
     try:
         run(telemetry.folder)
     except Exception as exc:

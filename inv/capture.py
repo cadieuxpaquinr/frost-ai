@@ -148,6 +148,9 @@ def serve(cfg, root):
 
 
 if __name__ == "__main__":
+    from inv.privileges import harden
+
+    harden()
     job = Path(sys.argv[1])
     meta = json.loads((job / "job.json").read_text())
     record(job, meta["source"], meta.get("capture"), camera="--camera" in sys.argv)
