@@ -4,6 +4,9 @@ from inv.runtime import check, spec, uid
 
 
 def preload(name, settings):
+    if name in ("consolidate", "motion", "spatial", "reconcile", "store"):
+        importlib.import_module("inv.nodes." + name)
+        return
     if name == "hands":
         from inv.nodes.hands import build
 

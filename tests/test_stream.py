@@ -138,3 +138,17 @@ class StreamTests(TestCase):
                 commit.assert_not_called()
             finally:
                 runtime.close()
+
+    def test_prepare_writer_respects_disabled_and_external_nodes(self):
+        from inv.pipeline import prepare_writer
+
+        writer = Mock()
+        writer.cfg = {
+            "settings": {"spatial_tracking": True, "optical_flow": False},
+            "nodes": {"store": {"command": ["external"]}},
+        }
+        prepare_writer(writer)
+        self.assertEqual(
+            [call.args[0] for call in writer.start.call_args_list],
+            ["consolidate", "reconcile", "spatial"],
+        )

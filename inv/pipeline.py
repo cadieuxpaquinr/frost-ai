@@ -211,6 +211,20 @@ def queue(cfg, root, stop):
         _queue(cfg, root, stop, runtime)
 
 
+def prepare_writer(writer):
+    """Start built-in CPU nodes on the thread that owns their sockets."""
+    settings = writer.cfg["settings"]
+    nodes = ["consolidate", "reconcile", "store"]
+    if settings.get("spatial_tracking"):
+        nodes.append("spatial")
+        if settings.get("optical_flow", True):
+            nodes.append("motion")
+    for name in nodes:
+        spec = writer.cfg.get("nodes", {}).get(name, {})
+        if "command" not in spec and not spec.get("gpu"):
+            writer.start(name, prepare=True)
+
+
 def continuous(cfg, root, job, r, stream):
     """One producer, one ordered commit lane. Never share worker sockets."""
     from collections import deque
@@ -242,6 +256,8 @@ def continuous(cfg, root, job, r, stream):
                 r.flow.prepare()
         with Slots("publish", 1, depth) as queue:
             try:
+                if cfg["settings"].get("parallel_crops"):
+                    pending.append(queue.submit(prepare_writer, writer))
                 for final, report in stream:
                     while pending and (
                         pending[0].done() or len(pending) >= queue.capacity
