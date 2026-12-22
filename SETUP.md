@@ -148,7 +148,7 @@ Run the web server in a separate terminal and leave it running.
 - Open [Inventory](http://127.0.0.1:22330/) to review confirmed items. Removing an item here changes your inventory.
 - Open [Dashboard](http://127.0.0.1:22331/) for isolated video tests. Replays require [Triton](docs/triton.md) and an FP16 index. Set `development.gallery` to that index, or set `development.web.enabled` to `false` if you only want Inventory.
 
-Both apps default to localhost over HTTP. The dev GUI requires the key in `.local-profiles/admin.key` for server settings and restarts. See [phone access and web settings](docs/web.md) before exposing either port. Keep `state/` private. It contains inventory history, selected images and any dashboard uploads.
+Both apps default to localhost over HTTP. Network access requires a separate password per listener. Set `FROST_WEB_REQUIRE_LOGIN=true` before forwarding any ports. The dev GUI requires the key in `.local-profiles/admin.key` for server settings and restarts. See [phone access and web settings](docs/web.md) before exposing either port. Keep `state/` private. It contains inventory history, selected images and any dashboard uploads.
 
 ## 9. Run a persistent server
 

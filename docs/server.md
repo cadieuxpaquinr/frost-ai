@@ -54,7 +54,7 @@ ffmpeg -re -i recording.mp4 -an -c:v libx264 -tune zerolatency \
 
 ## Access and recovery
 
-HTTP and RTSP have no authentication or encryption. Keep listeners on loopback or a trusted, restricted network. The [web settings](web.md) control ports 22330 and 22331 independently. The control API remains available with both apps disabled.
+Remote HTTP requests use a separate password per listener. See [phone access and credentials](web.md#phone-access-and-credentials) before enabling network access. For protected control API requests use HTTP Basic username `frost` and the password in `.local-profiles/control.key`. The local CLI reads that file automatically when using the same config. For curl, add `--user frost` and enter the password when prompted. Send door events only to the control listener. HTTP is unencrypted. The RTSP push listener has no authentication or encryption. Keep it on loopback or isolate it from untrusted networks. The [web settings](web.md) control ports 22330 and 22331 independently. The control API remains available with both apps disabled.
 
 | Control request | Result |
 |---|---|

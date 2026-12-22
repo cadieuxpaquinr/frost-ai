@@ -83,10 +83,27 @@ Each inference row shows every configured slot and a limited preview of waiting 
 | `FROST_DEV_STATE` | state/development | Development uploads, snapshots, event logs and images |
 | `FROST_WEB_INVENTORY` | unset | Standalone GUI database folder |
 | `FROST_WEB_GALLERY` | unset | Standalone GUI product index |
+| `FROST_WEB_REQUIRE_LOGIN` | false | Require the listener password even for local access to both GUIs and the control API |
 | `FROST_WEB_HOST` | 127.0.0.1 | Bind address for both listeners |
 | `FROST_STATE` | state | State directory |
 | `FROST_STORAGE` | fridge | Storage ID under that directory |
 
 Set either switch to `false` to disable that listener. Restart the web process after changing settings. Match the state directory and storage ID to your pipeline. Set the listeners under `user.web` and `development.web` in `config.yaml`. The table lists the corresponding temporary overrides.
 
-For phone access on native Linux, set `FROST_WEB_HOST` to the computer’s private LAN address. With WSL2 NAT, keep the loopback default and forward each enabled port from the Windows LAN address to Windows localhost. Update forwarding and firewall rules if the ports or LAN address change. **Use only on a trusted network.** Administration requires the developer key. Viewing the dashboard and running replays remain open to clients on the network. Anyone with access to the inventory port can view and remove items. Anyone with access to the development port can upload recordings, view images and run GPU jobs. Uploaded videos and development run directories remain on disk until you remove them.
+## Phone access and credentials
+
+Keep FROST on a private, restricted network. The built-in HTTP server sends passwords, developer keys, images and inventory in cleartext. Do not expose it to the internet. Use an encrypted tunnel for access across untrusted networks. RTSP publishers need separate network restrictions.
+
+On native Linux, bind `FROST_WEB_HOST` to the host’s private LAN address. Use the IP address and the same port as the listener. FROST accepts IPv4 addresses, localhost and the machine hostname. Use the browser username `frost` and the password from the corresponding file below. The first protected request creates that file on the server. Each password is shared by everyone authorized for that listener.
+
+| Listener | Password file | Access |
+|---|---|---|
+| Inventory GUI | `.local-profiles/web.key` | Inventory, photos, item edits and release file uploads |
+| Dev GUI | `.local-profiles/dev-web.key` | Live views, dashboard, uploads and replays |
+| Control API | `.local-profiles/control.key` | Service state, inventory, submissions and door events |
+
+Developer settings and restarts still require the separate `.local-profiles/admin.key`. Treat this additional key like shell access. Keep all key files private to the service account with mode `0600`. To rotate a password, stop the service, remove that key file and restart. Existing browser credentials expire when the password changes.
+
+Direct loopback requests skip the listener password only when the binding, client address and requested host are all local. Only use this exception on a single-user machine. **Before using WSL2 port forwarding or a local proxy**, set `user.web.require_login: true` in the master config or export `FROST_WEB_REQUIRE_LOGIN=true` for the server and CLI. A forwarding process can make external traffic appear local. Restart FROST and use the same port on both ends. Limit the Windows firewall rule to trusted devices. Only forward ports you actually use. Recheck this setting after switching profiles.
+
+Each listener permits 48 simultaneous connections. The dev GUI accepts up to 16 concurrent event streams and one video upload at a time. A per-file upload cap does not bound total disk usage. Review the development uploads and run directories periodically. Remove old runs only after they have stopped.
