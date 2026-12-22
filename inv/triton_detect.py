@@ -26,7 +26,7 @@ PROMPT = "bottle. jar. can. carton. packaged food."
 
 
 def preprocess(x):
-    image = Image.fromarray(x[:, :, ::-1])
+    image = Image.fromarray(cv.cvtColor(x, cv.COLOR_BGR2RGB))
     scale = min(750 / image.width, 1333 / image.height)
     size = tuple(max(1, round(n * scale)) for n in image.size)
     size = tuple(
