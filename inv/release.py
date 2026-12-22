@@ -205,6 +205,7 @@ class Server:
                 job,
                 True,
                 self.capture.get("segment_seconds", 1),
+                follow=self.capture.get("follow_segments", False),
                 camera=bool(self.cfg.get("_monitor")),
             )
             cmd[cmd.index("-listen_timeout") + 1] = "-1"
@@ -235,6 +236,8 @@ class Server:
                                 proc.wait(timeout=10)
                             break
                     if accepted:
+                        if proc.poll() != 0:
+                            raise RuntimeError("RTSP receiver failed")
                         inspect_clip(job, self.capture, False)
                         (job / "closed").touch()
                 except Exception:

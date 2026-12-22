@@ -203,3 +203,28 @@ class ReleaseTests(TestCase):
             other.process(other.waiting.popleft(), None)
             run.assert_not_called()
         self.assertEqual(other.last["state"], "complete")
+
+    def test_live_capture_preserves_segment_policy(self):
+        cfg = dict(self.cfg, source="rtsp://localhost/test",
+                   server={"input": "pull"}, capture={"follow_segments": True})
+        server = Server(cfg, self.root)
+        self.assertTrue(server.capture["follow_segments"])
+
+    def test_failed_push_receiver_never_seals_partial_capture(self):
+        server = Server(dict(self.cfg, server={"input": "push"},
+                             capture={"follow_segments": True}), self.root)
+        job = server.new()
+        (job / "0000000.mkv").touch()
+        with (
+            patch.object(server, "new", return_value=job),
+            patch("inv.release.subprocess.Popen") as spawn,
+            patch("inv.release.inspect_clip") as inspect,
+            patch("inv.release.cleanup", side_effect=lambda p: server.stop.set()),
+        ):
+            spawn.return_value.poll.return_value = 1
+            server.push()
+            self.assertIn("-segment_format_options", spawn.call_args.args[0])
+            inspect.assert_not_called()
+        self.assertTrue((job / "failed").exists())
+        self.assertFalse((job / "closed").exists())
+        self.assertIsNone(server.live)

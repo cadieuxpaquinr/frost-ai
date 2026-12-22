@@ -69,6 +69,7 @@ def settings(source, c):
         fps=f,
         encoder=encoder,
         segment_seconds=segment_seconds(c),
+        **({"follow_segments": True} if c.get("follow_segments") else {}),
     )
 
 
