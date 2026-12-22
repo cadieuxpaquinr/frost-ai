@@ -24,6 +24,7 @@ dependencies = [
   "zxing-cpp",
   "psutil",
   "pyyaml",
+  "fastjsonschema==2.21.2",
   "jsonschema",
   "pyzmq",
 ]

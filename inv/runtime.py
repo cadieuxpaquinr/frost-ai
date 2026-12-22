@@ -101,14 +101,31 @@ _envelope = jsonschema.Draft202012Validator(envelope)
 
 @lru_cache
 def validator(k, side):
-    return jsonschema.Draft202012Validator(spec(k)[side])
+    schema = spec(k)[side]
+    standard = jsonschema.Draft202012Validator(schema)
+    # Compile only our fixed payload contracts. Never compile manifests
+    # supplied by a worker. Older isolated environments can still run.
+    try:
+        import fastjsonschema
+    except ImportError:
+        return standard.validate
+    compiled = fastjsonschema.compile(schema, use_default=False)
+
+    def validate(payload):
+        try:
+            compiled(payload)
+        except fastjsonschema.JsonSchemaException:
+            # Preserve the standard diagnostics and exception type.
+            standard.validate(payload)
+
+    return validate
 
 
 def check(msg, k, side):
     _envelope.validate(msg)
     if msg["schema"] != k + "." + side:
         raise ValueError("incompatible schema")
-    validator(k, side).validate(msg["payload"])
+    validator(k, side)(msg["payload"])
 
 
 def uid():

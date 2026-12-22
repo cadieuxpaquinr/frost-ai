@@ -114,3 +114,21 @@ class MemoryWorkers(unittest.TestCase):
                     self.assertNotIn("OPENCV_FOR_THREADS_NUM", env)
                 finally:
                     runtime.close()
+
+
+class PayloadValidation(unittest.TestCase):
+    def test_nested_fields_and_original_errors(self):
+        from inv.runtime import validator, stages
+        from jsonschema import ValidationError
+
+        for name in stages:
+            for side in ("input", "output"):
+                with self.assertRaises(ValidationError):
+                    validator(name, side)({})
+        validate = validator("select", "output")
+        view = dict(path="a", time=0, width=12, height=10, group=0)
+        data = dict(views=[view], events=[], clear=True)
+        validate(data)
+        view["width"] = True
+        with self.assertRaises(ValidationError):
+            validate(data)
