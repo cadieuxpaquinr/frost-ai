@@ -65,7 +65,7 @@ def batches(cfg, root, job):
                     cursor=cursor,
                     follow=True,
                 )
-                return cursor + 1, report.pop("complete"), report
+                return cursor + 1, report["complete"], report
             if not final:
                 files = files[:-1]
             if len(files) > cursor:

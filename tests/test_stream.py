@@ -152,3 +152,30 @@ class StreamTests(TestCase):
             [call.args[0] for call in writer.start.call_args_list],
             ["consolidate", "reconcile", "spatial"],
         )
+
+    def test_follow_preserves_completion_for_last_frame_cache(self):
+        from inv.stream import batches
+
+        cfg = {"settings": {"sampling": "adaptive", "follow_segments": True}}
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "0000000.mkv").touch()
+            frame = {"path": "closing.jpg", "time": 1}
+            with patch(
+                "inv.stream.Runtime.call",
+                return_value=dict(frames=[frame], complete=True),
+            ):
+                ((final, report),) = list(batches(cfg, root, root))
+            self.assertTrue(final)
+            r = Mock(cfg=cfg)
+            responses = {
+                "quality": {"frames": [frame]},
+                "hands": {"activity": []},
+                "select": {},
+            }
+            cfg["settings"].update(arms=False, pose=False)
+            r.call.side_effect = lambda k, **kw: responses[k]
+            state = Evidence()
+            state.report = report
+            state.advance(r, None, root)
+            r.call.assert_any_call("hands", frames=[frame], cache_last=True)
