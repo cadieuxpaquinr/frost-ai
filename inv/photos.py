@@ -22,6 +22,11 @@ def candidate(track, view, peers, overlap=0.35):
     return (not partial, quality * (1 - view.get("blur", 0)), view["time"])
 
 
+def aspect(view):
+    a, b, r, z = view["box"]
+    return (r - a) / max(1, z - b)
+
+
 def retain(snapshot, baseline, views, folder, camera, settings, clear):
     import cv2
 
@@ -34,6 +39,7 @@ def retain(snapshot, baseline, views, folder, camera, settings, clear):
     now = time.time()
     frames = {v["time"]: v["path"] for v in views}
     tracks = snapshot["observations"]
+    selected = {}
     for item in snapshot["inventory"]:
         if item["state"] not in ("present", "unknown_present"):
             continue
@@ -63,10 +69,6 @@ def retain(snapshot, baseline, views, folder, camera, settings, clear):
         previous = item.get("photo")
 
         # A blocker may leave a narrow strip that still receives a full detection.
-        def aspect(view):
-            a, b, r, z = view["box"]
-            return (r - a) / max(1, z - b)
-
         widest = max(
             [aspect(view) for _, view in options] + [(previous or {}).get("aspect", 0)]
         )
@@ -84,22 +86,29 @@ def retain(snapshot, baseline, views, folder, camera, settings, clear):
             and (not previous["partial"] or previous["score"] >= score)
         ):
             continue
-        image = cv2.imread(frames[v["time"]])
+        selected.setdefault(frames[v["time"]], []).append((item, v, whole, score))
+
+    # Decode each selected full-resolution scene once, keeping only one
+    # scene in memory even when different products prefer different views.
+    for path, products in selected.items():
+        image = cv2.imread(path)
         if image is None:
             continue
-        a, b, r, z = map(int, v["box"])
-        pad = int(max(r - a, z - b) * 0.04)
-        crop = image[max(0, b - pad) : z + pad, max(0, a - pad) : r + pad]
-        dest = folder / ("item-" + Path(v["crop"]).name)
-        if crop.size and cv2.imwrite(str(dest), crop):
-            item["photo"] = dict(
-                session=session,
-                file=dest.name,
-                partial=not whole,
-                aspect=aspect(v),
-                score=score,
-                stamp=now,
-            )
+        for item, v, whole, score in products:
+            a, b, r, z = map(int, v["box"])
+            pad = int(max(r - a, z - b) * 0.04)
+            crop = image[max(0, b - pad) : z + pad, max(0, a - pad) : r + pad]
+            dest = folder / ("item-" + Path(v["crop"]).name)
+            if crop.size and cv2.imwrite(str(dest), crop):
+                item["photo"] = dict(
+                    session=session,
+                    file=dest.name,
+                    partial=not whole,
+                    aspect=aspect(v),
+                    score=score,
+                    stamp=now,
+                )
+        del crop, image
     if clear:
         import shutil
 
