@@ -28,3 +28,7 @@ class Tracking(unittest.TestCase):
                 [len(t["views"]) for t in run(dict(segments=items), {})["tracks"]],
                 [1, 1],
             )
+            self.assertEqual(
+                run(dict(segments=items), dict(parallel_crops=True)),
+                run(dict(segments=items), {}),
+            )

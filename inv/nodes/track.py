@@ -8,17 +8,25 @@ def iou(a, b):
     return m / max(1e-12, (w - x) * (h - y) + (r - l) * (z - t) - m)
 
 
+def fingerprint(o):
+    x = cv.imread(o["crop"])
+    return cv.resize(x, (6, 6), interpolation=cv.INTER_AREA).flatten().astype(float)
+
+
 def run(d, c):
+    if c.get("parallel_crops") and len(d["segments"]) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+
+        # Keep association in time order. Only image reads are independent.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            signatures = pool.map(fingerprint, d["segments"])
+    else:
+        signatures = map(fingerprint, d["segments"])
     tracks = []
     for t, frame in itertools.groupby(d["segments"], lambda o: o["time"]):
         used = set()
         for o in frame:
-            x = cv.imread(o["crop"])
-            sig = (
-                cv.resize(x, (6, 6), interpolation=cv.INTER_AREA)
-                .flatten()
-                .astype(float)
-            )
+            sig = next(signatures)
             best = 0.36
             hit = None
             for i, tr in enumerate(tracks):
