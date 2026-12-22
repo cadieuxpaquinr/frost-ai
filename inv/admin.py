@@ -10,24 +10,14 @@ import sys
 import threading
 import time
 
-from inv import console, master
+from inv import access, console
 from inv.log import EXPORTED_LEVEL
 
 BOOT = secrets.token_hex(8)
 
 
 def access_key():
-    folder = master.MASTER.parent / ".local-profiles"
-    folder.mkdir(mode=0o700, exist_ok=True)
-    path = folder / "admin.key"
-    if not path.exists():
-        try:
-            with path.open("x") as f:
-                os.fchmod(f.fileno(), 0o600)
-                f.write(secrets.token_urlsafe(24))
-        except FileExistsError:
-            pass
-    return path.read_text().strip()
+    return access.key("admin")
 
 
 def allowed(handler):

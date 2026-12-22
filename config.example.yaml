@@ -22,6 +22,7 @@ user:
     # inventory: state/fridge   # optional standalone GUI database folder
     # gallery: state/fridge/index  # optional standalone GUI index
     host: 127.0.0.1             # bind address for both listeners
+    # require_login: false       # FROST_WEB_REQUIRE_LOGIN, require login even on loopback
   # capture:
   #   backend: auto             # auto, ffmpeg or argus
   #   width: 3840

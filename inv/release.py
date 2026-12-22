@@ -399,11 +399,15 @@ class Server:
             reexec()
 
 
-def client(cfg, command, args):
+def client(cfg, command, args, config=None):
     from http.client import HTTPConnection
+    from inv import access, master
     from urllib.parse import quote
 
     o = Options.read(cfg)
+    headers = {}
+    if not access.local(o.control_host) or access.require_local(master.web_options(config)):
+        headers["Authorization"] = access.basic(access.key("control"))
     conn = HTTPConnection(
         o.control_host if o.control_host != "0.0.0.0" else "127.0.0.1",
         o.control_port,
@@ -418,6 +422,7 @@ def client(cfg, command, args):
                     "/api/upload",
                     src,
                     {
+                        **headers,
                         "X-Frost-Filename": quote(path.name),
                         "Content-Length": str(path.stat().st_size),
                         "Content-Type": "application/octet-stream",
@@ -428,16 +433,19 @@ def client(cfg, command, args):
                 "POST",
                 "/api/door/" + args[0],
                 b"{}",
-                {"Content-Type": "application/json"},
+                {**headers, "Content-Type": "application/json"},
             )
         elif command == "status" and len(args) <= 1:
             conn.request(
                 "GET",
                 "/api/sessions/" + quote(args[0], safe="") if args else "/api/status",
+                headers=headers,
             )
         else:
             raise ValueError("Expected submit FILE, status [ID] or door open|close")
         response = conn.getresponse()
+        if response.status == 401:
+            raise ValueError("Control login required. Check the configuration and control.key.")
         data = json.load(response)
         if response.status >= 400:
             raise ValueError(data.get("error", "Request failed"))

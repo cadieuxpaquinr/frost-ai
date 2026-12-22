@@ -1,0 +1,67 @@
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+from unittest import TestCase
+from unittest.mock import patch
+
+from inv import access, master
+from inv.release import Server, client
+from inv.web import ThreadingHTTPServer, handler
+
+
+class ListenerAccess(TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.cfg = self.root / "config.yaml"
+        self.cfg.write_text("user: {web: {require_login: true}}")
+        self.enterContext(patch.object(master, "MASTER", self.cfg))
+        self.service = Server({"settings": {}}, self.root)
+
+    def test_key_creation_and_permissions(self):
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual(len(set(pool.map(access.key, ["web"] * 16))), 1)
+        path = self.root / ".local-profiles/web.key"
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        path.chmod(0o644)
+        with self.assertRaises(ValueError):
+            access.key("web")
+
+    def test_separate_listener_credentials(self):
+        for dev, control, role, path in [
+            (False, False, "web", "/api/inventory"),
+            (True, False, "dev-web", "/"),
+            (False, True, "control", "/api/status"),
+        ]:
+            request = handler(
+                self.root,
+                dev,
+                service=self.service,
+                control=control,
+                require_login=True,
+            )
+            with ThreadingHTTPServer(("127.0.0.1", 0), request) as server:
+                Thread(target=server.serve_forever, daemon=True).start()
+                try:
+                    for key, status in [(None, 401), ("admin", 401), (role, 200)]:
+                        conn = HTTPConnection(*server.server_address, timeout=3)
+                        headers = (
+                            {"Authorization": access.basic(access.key(key))}
+                            if key
+                            else {}
+                        )
+                        conn.request("GET", path, headers=headers)
+                        response = conn.getresponse()
+                        self.assertEqual(response.status, status)
+                        self.assertEqual(
+                            response.getheader("Cross-Origin-Resource-Policy"),
+                            "same-origin",
+                        )
+                        response.read()
+                        conn.close()
+                    if control:
+                        cfg = {"server": {"control": {"port": server.server_port}}}
+                        self.assertTrue(client(cfg, "status", [], self.cfg)["ready"])
+                finally:
+                    server.shutdown()

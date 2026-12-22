@@ -90,7 +90,7 @@ def main():
         from inv.release import client
 
         try:
-            return show(client(cfg, o.command, o.args))
+            return show(client(cfg, o.command, o.args, o.config))
         except (OSError, ValueError) as exc:
             p.error(str(exc))
     if cfg.get("trace_dir") and "FROST_TRACE_DIR" not in os.environ:

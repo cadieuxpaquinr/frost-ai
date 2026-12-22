@@ -138,7 +138,7 @@ def web_options(path=None):
         (
             "WEB_",
             user.get("web", {}),
-            ("enabled", "host", "port", "inventory", "gallery"),
+            ("enabled", "host", "port", "inventory", "gallery", "require_login"),
         ),
         ("DEV_WEB_", dev.get("web", {}), ("enabled", "port")),
         ("DEV_", dev, ("state", "videos", "queue_preview", "upload_mb")),

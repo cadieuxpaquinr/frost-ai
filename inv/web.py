@@ -3,7 +3,8 @@
 import json
 import zlib
 import yaml
-from inv import admin, http_policy
+from inv import access, admin, http_policy
+import secrets
 import fcntl
 import sqlite3
 import subprocess
@@ -130,8 +131,16 @@ DEV_ASSETS = {
 
 
 def handler(
-    root, dev, dashboard=None, service=None, control=False, gallery=None, restart=None
+    root,
+    dev,
+    dashboard=None,
+    service=None,
+    control=False,
+    gallery=None,
+    restart=None,
+    require_login=False,
 ):
+    role = "control" if control else "dev-web" if dev else "web"
     console = admin.Control(dashboard, service, restart) if dev and dashboard else None
 
     hub = None
@@ -163,15 +172,44 @@ def handler(
             except ValueError:
                 self.send_error(400)
                 return False
+            try:
+                host = access.authority(self.headers["Host"], self.server.server_port)
+            except ValueError:
+                self.send_error(400)
+                return False
             origin = self.headers.get("Origin")
             if origin is not None and origin != "http://" + self.headers["Host"]:
                 self.send_error(403)
                 return False
             if self.path.startswith("/api/") and self.headers.get("Sec-Fetch-Site") in (
-                "cross-site", "same-site"
+                "cross-site",
+                "same-site",
             ):
                 self.send_error(403)
                 return False
+            if require_login or not all(
+                access.local(value)
+                for value in (
+                    host,
+                    self.client_address[0],
+                    self.server.server_address[0],
+                )
+            ):
+                try:
+                    expected = access.basic(access.key(role))
+                except (OSError, ValueError):
+                    self.send_error(503)
+                    return False
+                header = self.headers.get("Authorization", "")
+                if not header.isascii() or not secrets.compare_digest(header, expected):
+                    self.close_connection = True
+                    self.send_response(401)
+                    self.send_header("WWW-Authenticate", f'Basic realm="FROST {role}"')
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Connection", "close")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return False
             return True
 
         def end_headers(self):
@@ -405,7 +443,9 @@ def handler(
                     else:
                         if mime != "application/json":
                             return self.send_error(415)
-                        if self.size and http_policy.read_object(self.rfile, self.size, 2048):
+                        if self.size and http_policy.read_object(
+                            self.rfile, self.size, 2048
+                        ):
                             raise ValueError("Door requests accept an empty object")
                         data = service.door(self.path.split("/")[-1])
                     return self.respond(data, status=202)
@@ -567,7 +607,13 @@ def serve_release(service, options):
             (
                 o.control_host,
                 o.control_port,
-                handler(service.root, False, service=service, control=True),
+                handler(
+                    service.root,
+                    False,
+                    service=service,
+                    control=True,
+                    require_login=access.require_local(options),
+                ),
             )
         ]
         for port, dev in listeners(options).items():
@@ -591,6 +637,7 @@ def serve_release(service, options):
                         dev,
                         dashboard,
                         service,
+                        require_login=access.require_local(options),
                         restart=service.request_restart,
                         gallery=service.cfg["settings"].get("gallery"),
                     ),
@@ -639,6 +686,7 @@ def main():
                         gallery=options.get(
                             "FROST_WEB_GALLERY", options.get("FROST_GALLERY")
                         ),
+                        require_login=access.require_local(options),
                         restart=lambda: servers[0].shutdown(),
                     ),
                 )
