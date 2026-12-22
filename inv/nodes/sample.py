@@ -57,6 +57,9 @@ def steps(files, folder, cfg):
 
         yield from adaptive_steps(files, folder, cfg)
         return
+    if getattr(files, "following", False):
+        yield from growing_fixed(files, folder, cfg)
+        return
     angle = rotation(folder)
     frames = []
     offset = 0
@@ -104,3 +107,33 @@ def steps(files, folder, cfg):
             raise ValueError("no frames in " + file)
         offset += i / fps
     yield dict(frames=frames)
+
+
+def growing_fixed(files, folder, cfg):
+    """Publish fixed-rate views before a stream-copied replay has sealed."""
+    from inv.nodes.adaptive import probes
+    from inv.nodes.decoder import Decoder
+
+    angle = rotation(folder)
+    decoder = Decoder()
+    decoder.rotation = angle
+    frames = []
+    checkpoint = 1
+    for t, frame in probes(
+        files, cfg.get("sample_hz", 4), cfg.get("low_memory", False), decoder
+    ):
+        if frame is None:
+            continue
+        image = upright(frame.to_ndarray(format="bgr24"), angle)
+        path = folder / f"{len(frames):06}.jpg"
+        if not telemetry.serial(
+            "sample", image, cv.imwrite, str(path), image, [cv.IMWRITE_JPEG_QUALITY, 96]
+        ):
+            raise IOError("frame write")
+        frames.append(
+            dict(path=str(path), time=t, width=image.shape[1], height=image.shape[0])
+        )
+        if t >= checkpoint:
+            checkpoint = int(t) + 1
+            yield dict(frames=frames, complete=False)
+    yield dict(frames=frames, complete=True)

@@ -384,7 +384,8 @@ def record(
             now = time.monotonic()
             # Never delay shutdown on an untrusted or incorrect container duration.
             signal_close(min(deadline, now) if deadline is not None else now)
-        if producer.poll() is None and (job / "close").exists():
+        interrupted = (job / "close").exists()
+        if producer.poll() is None and interrupted:
             if gst:
                 producer.send_signal(signal.SIGINT)
             else:
@@ -404,12 +405,14 @@ def record(
         if file:
             info.update(
                 replay=media,
+                interrupted=interrupted,
                 capture_seconds=time.monotonic() - opened,
                 door_seconds=closed_at - opened,
             )
             (job / "recording.json").write_text(json.dumps(info, indent=2))
             if (
                 direct
+                and not interrupted
                 and media["frames"]
                 and int(media["frames"]) != int(info["nb_read_packets"])
             ):

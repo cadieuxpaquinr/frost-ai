@@ -51,12 +51,29 @@ def batches(cfg, root, job):
     if follow:
         abort.unlink(missing_ok=True)
 
+    fixed = (
+        cfg.get("nodes", {})
+        .get("sample", {})
+        .get("settings", {})
+        .get("sampling", settings.get("sampling", "fixed"))
+        == "fixed"
+    )
+
     def read(cursor):
+        nonlocal follow
         while not cancel.is_set():
             if (job / "failed").exists():
                 raise RuntimeError("RTSP capture failed")
             final = (job / "closed").exists()
             files = sorted(job.glob("*.mkv"))
+            # Direct replay has one growing file. A sealed-file reader would
+            # wait until door close before returning even its first sample.
+            if files and fixed and not follow and (job / "replay.json").is_file():
+                import json
+
+                follow = json.loads((job / "replay.json").read_text())["direct"]
+                if follow:
+                    abort.unlink(missing_ok=True)
             if follow and files:
                 report = sampler.call(
                     "sample",
