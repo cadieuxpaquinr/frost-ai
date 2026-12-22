@@ -19,7 +19,7 @@ Open the [development dashboard](http://127.0.0.1:22331/) to follow active infer
 
 **Follow active inference** shows FROST jobs from the release server, live capture or CLI. Use the source selector to pin a session or inspect the last development replay. Use the same `development.state` directory and enable the development listener for both processes. For one-off CLI replays and benchmarks, start the dashboard first. Monitoring records thumbnails and can affect benchmark performance. Temporary session files are removed when the session exits normally. Explicit trace directories and dashboard replays persist. Unrelated Triton clients do not publish FROST events.
 
-**Post-close** measures time spent draining the pipeline after recording ends. Dashboard replays accumulate this across clips.
+**Post-close** accumulates time from the simulated door close through final inventory for each clip, including any replay overrun. The benchmark table separates source duration, actual capture, elapsed time and post-close time. Older traces started the clock after capture validation and can understate delays. Comparisons with those traces omit the post-close percentage.
 
 The first row shows live and mean requests per second. The second shows latency in milliseconds for the latest successful request, the arithmetic mean and the nearest-rank 95th percentile. These durations exclude queue wait and failures.
 
@@ -31,7 +31,7 @@ The first row shows live and mean requests per second. The second shows latency 
 
 ### Desktop dashboard
 
-The main preview stays aligned with the analyzed image. During recording, the **Live** inset shows a newer camera view without boxes. Local FFmpeg publishers reuse decoded frames for the inset. Native RTSP and CSI previews follow source keyframes to limit decoding work, so a long keyframe interval can make the inset update less frequently. When the stream is unavailable, the inset stays in place and displays **no stream** on black. The inference pipeline still uses the RTSP recording.
+The main preview stays aligned with the analyzed image. During recording, the **Live** inset shows a newer camera view without boxes. Local encoders reuse decoded frames for the inset. Direct replay, native RTSP and CSI previews follow source keyframes to limit decoding work, so a long keyframe interval can make the inset update less frequently. When the stream is unavailable, the inset stays in place and displays **no stream** on black. The inference pipeline still uses the RTSP recording.
 
 The dashboard subscribes to changes through `/api/updates` using server-sent events. Desktop browsers use the stream’s trace revision to schedule low-priority requests to `/api/trace`. The timeline can lag behind the live slots. It catches up in pages of up to 512 completed requests, including after a run ends. During inference the browser batches changes and draws the chart when idle. Mobile layouts skip this work. Keep response buffering disabled if you put a reverse proxy in front of the dev GUI. Hidden tabs disconnect and refresh on return. A solid green border marks an occupied slot. A new input pulses both its slot and its stage, even if the work has already finished. During bursts the browser displays the latest input once per paint. The timeline retains each measured request.
 
