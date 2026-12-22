@@ -309,3 +309,17 @@ class LookupGraph(unittest.TestCase):
         self.assertEqual(data["width"], 2)
         self.assertEqual(data["bins"][:2], [[2, 1], [15, 3]])
         self.assertEqual(data["totals"]["candidate"], dict(count=15, hits=4))
+
+
+class UploadLifecycle(unittest.TestCase):
+    def test_busy_and_incomplete_upload_leave_no_partial_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dashboard = Dashboard(Path(tmp))
+            stream = io.BytesIO(b"0000ftyp")
+            with dashboard.uploading, self.assertRaises(BlockingIOError):
+                dashboard.upload("sample.mp4", 10, stream)
+            self.assertEqual(stream.tell(), 0)
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                dashboard.upload("sample.mp4", 10, stream)
+            self.assertFalse(dashboard.uploading.locked())
+            self.assertEqual(list(dashboard.uploads.iterdir()), [])

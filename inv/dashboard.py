@@ -46,8 +46,9 @@ def validated_upload(uploads, cap, name, size, stream):
     if not video_header(target.suffix.lower(), header):
         raise ValueError("Video header does not match the selected file type.")
     tmp = uploads / (uuid.uuid4().hex + ".part")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        with tmp.open("xb") as out:
+        with os.fdopen(fd, "wb") as out:
             size -= out.write(header)
             while size:
                 data = stream.read(min(size, 1024 * 1024))
@@ -327,6 +328,7 @@ class Dashboard:
         self.limit = max(0, int(options.get("FROST_DEV_QUEUE_PREVIEW", "4")))
         self.cap = int(options.get("FROST_DEV_UPLOAD_MB", "1024")) * 1024**2
         self.lock = threading.RLock()
+        self.uploading = threading.Lock()
         self.refresh_idle()
         self.live = {}
         self.timeline = None
@@ -363,16 +365,25 @@ class Dashboard:
         }
 
     def upload(self, name, size, stream):
+        if not self.uploading.acquire(False):
+            raise BlockingIOError("Upload in progress")
+        try:
+            return self._store_upload(name, size, stream)
+        finally:
+            self.uploading.release()
+
+    def _store_upload(self, name, size, stream):
         with validated_upload(self.uploads, self.cap, name, size, stream) as (
             tmp,
             target,
         ):
             with self.lock:
-                if target.name in self.videos():
+                if target.name in self.videos() or os.path.lexists(target):
                     target = target.with_name(
                         target.stem + "-" + uuid.uuid4().hex[:6] + target.suffix
                     )
-                tmp.replace(target)
+                # Atomic publication without overwriting a concurrent upload.
+                os.link(tmp, target)
             return target.name
 
     def start(self, video, restore=None):
