@@ -9,9 +9,9 @@ import fcntl
 import sqlite3
 import subprocess
 from contextlib import ExitStack, closing, contextmanager
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as HTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import BoundedSemaphore, Thread
 
 from inv.log import DEBUG, DEV, RELEASE, configure, log
 from inv.master import web_options
@@ -26,6 +26,31 @@ ASSETS = {
     "/app.css": ("app.css", "text/css"),
     "/food.svg": ("food.svg", "image/svg+xml"),
 }
+
+
+class ThreadingHTTPServer(HTTPServer):
+    """Bound connection threads per listener, including idle keep-alives."""
+
+    def __init__(self, *args, **kwargs):
+        self.connections = BoundedSemaphore(48)
+        self.viewers = BoundedSemaphore(16)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self.connections.acquire(False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.connections.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.connections.release()
 
 
 def inventory(con):
@@ -367,7 +392,14 @@ def handler(
                     args = parse_qs(urlsplit(self.path).query)
                     source = args.get("source", ["auto"])[0]
                     if path == "/api/updates":
-                        return self.updates(source, args.get("timeline") == ["1"])
+                        if not self.server.viewers.acquire(False):
+                            return self.respond(
+                                {"error": "Too many viewers"}, status=503
+                            )
+                        try:
+                            return self.updates(source, args.get("timeline") == ["1"])
+                        finally:
+                            self.server.viewers.release()
                     return self.respond(dashboard.status(source))
                 if path == "/api/trace":
                     args = parse_qs(urlsplit(self.path).query)
@@ -493,7 +525,8 @@ def handler(
                     return self.respond({"started": True}, status=202)
                 except BlockingIOError:
                     return self.respond(
-                        {"error": "A run is already in progress."}, status=409
+                        {"error": "An upload or run is already in progress."},
+                        status=409,
                     )
                 except ValueError as exc:
                     return self.respond({"error": str(exc)}, status=400)

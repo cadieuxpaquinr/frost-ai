@@ -65,3 +65,18 @@ class ListenerAccess(TestCase):
                         self.assertTrue(client(cfg, "status", [], self.cfg)["ready"])
                 finally:
                     server.shutdown()
+
+    def test_capacity_recovers_after_a_handler_finishes(self):
+        from threading import BoundedSemaphore
+        from unittest.mock import Mock
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler(self.root, False)) as server:
+            server.connections = BoundedSemaphore(1)
+            request = Mock()
+            with server.connections:
+                server.process_request(request, ("127.0.0.1", 1))
+                request.close.assert_called_once()
+            server.connections.acquire()
+            with patch.object(server, "finish_request"):
+                server.process_request_thread(request, ("127.0.0.1", 2))
+            self.assertTrue(server.connections.acquire(False))
