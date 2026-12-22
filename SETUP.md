@@ -19,13 +19,15 @@ df -h .
 
 Allow room for model weights, the product catalog and temporary recordings. If FROST is already installed, keep the existing checkout and inspect `config.yaml` before changing anything. Use a fresh checkout if you need a different installer profile.
 
+Run FROST as a regular Linux user. Startup rejects root, mismatched real, effective or saved user or group IDs and Linux capabilities. The CLI uses `setpriv` from `util-linux`. For a network deployment, use a [dedicated service account](docs/server.md#dedicated-service-account) without administrative privileges.
+
 ## 2. Install
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and the system packages. These commands install the Ubuntu packages and check that uv is available.
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y git curl ffmpeg libportaudio2 libgl1 libglib2.0-0
+sudo apt-get install -y git curl util-linux ffmpeg libportaudio2 libgl1 libglib2.0-0
 uv --version
 ```
 

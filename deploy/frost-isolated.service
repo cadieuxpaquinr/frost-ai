@@ -1,0 +1,42 @@
+[Unit]
+Description=FROST inventory server under a dedicated account
+After=network.target
+
+[Service]
+Type=simple
+User=frost
+Group=frost
+WorkingDirectory=/srv/frost-ai
+ExecStart=/srv/frost-ai/inventory --release
+Environment=HOME=/var/lib/frost PYTHONDONTWRITEBYTECODE=1
+Environment=FROST_WEB_REQUIRE_LOGIN=true FROST_DEV_WEB_ENABLED=false
+Environment=FROST_SERVER_CONTROL_HOST=127.0.0.1 FROST_SERVER_PUSH_HOST=127.0.0.1
+Environment=FROST_WEB_HOST=127.0.0.1
+StateDirectory=frost
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/frost-ai/state /srv/frost-ai/.local-profiles
+InaccessiblePaths=-/run/docker.sock -/run/containerd -/run/podman -/run/user -/run/WSL -/mnt
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target

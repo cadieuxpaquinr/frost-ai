@@ -69,6 +69,20 @@ HTTP 202 acknowledges submission. HTTP 409 indicates a conflicting action or una
 
 On restart, use the same state directory. FROST resumes queued jobs and skips finalized inventory writes. An interrupted file can replay from its saved copy. Failed processing retries once by default. If provisional evidence exists, FROST applies it as `review` and rechecks uncertain changes on the next clear session. Without usable evidence the job becomes `failed`. Later sessions can proceed. Look under `STATE/STORAGE/queue/ID/` for capture and error logs. Completed sessions, including those awaiting review, discard recordings and keep selected evidence. Check disk usage after failures. Protect the state directory and camera credentials.
 
+## Dedicated service account
+
+Use a separate Linux account for a network deployment. Keep it out of sudo, docker, lxd and other administrative groups. Grant only the device access the camera and GPU need. Do not give the service SSH agents, cloud credentials, container sockets or an elevated Windows session. Keep Triton on loopback under an unprivileged account.
+
+FROST refuses root, set-ID launches and processes holding Linux capabilities. It sets a private file mask and [no_new_privs](https://docs.kernel.org/userspace-api/no_new_privs.html) before starting workers. This prevents gaining privileges from set-ID executables and file capabilities. Existing file, group, socket and network access still applies. In particular, access to a [rootful Docker daemon](https://docs.docker.com/engine/install/linux-postinstall/) can grant root-level control.
+
+[The isolated system service](../deploy/frost-isolated.service) is an optional template for native Linux with systemd. Use it instead of the user service for a dedicated host.
+
+1. Provision a locked, non-login `frost` account and group. Prepare the checkout, config, trusted models and virtual environments under `/srv/frost-ai`. Ensure the interpreter and dependencies are accessible outside home directories. Keep code, profiles, model weights and config read-only to the account.
+2. Create `state` and `.local-profiles` in the checkout as private directories owned by `frost` with mode `0700`. Keep writable inventory and recordings under `state`. Systemd creates a private home for caches at `/var/lib/frost`. Provision any required models before starting.
+3. Review the unit and run `systemd-analyze verify deploy/frost-isolated.service` on the target. Have the administrator install the reviewed unit under `/etc/systemd/system/`. Start with loopback and test camera, GPU, inventory and control access. The dev GUI is disabled. Use an encrypted tunnel or VPN for remote access and restrict firewall rules to approved clients.
+
+The template hides home directories, `/mnt` and common management sockets. It requires systemd sandbox support. WSL GPU libraries and Windows paths can depend on hidden mounts. On WSL, keep the dev GUI and control API private, avoid forwarding them through Windows and use a dedicated environment without access to personal files. A forwarding proxy can make network requests appear local. Keep listener authentication enabled.
+
 ## Optional systemd user service
 
 From the checkout, adapt the unit path to your installation. The unit reads the checkout's config.yaml. Shell exports do not automatically reach systemd. Add service-specific overrides with `systemctl --user edit frost.service` if needed.
