@@ -5,12 +5,12 @@ from contextlib import ExitStack, closing, nullcontext
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import time
-import av
 import cv2 as cv
 import numpy as np
 
 from inv import telemetry
 from inv.nodes.decoder import Decoder
+from inv.nodes.growing import open_segment
 
 
 def download(frame):
@@ -38,7 +38,8 @@ def probes(files, hz, low_memory=False, backend=None):
         if file is None:
             yield None, None  # Wait for the next segment without flushing the tail.
             continue
-        with av.open(file) as container:
+
+        with open_segment(file) as container:
             stream = container.streams.video[0]
             stream.codec_context.thread_count = 4 if low_memory else 6
             stream.codec_context.thread_type = "AUTO"
@@ -236,21 +237,27 @@ def sample_steps(files, folder, cfg, backend, writers=None):
         tail.clear()
         first = middle = motion = None
 
+    following = getattr(files, "following", False)
     for t, image in probes(files, hz, cfg.get("low_memory", False), backend):
-        if image is None:
+        if image is None or (
+            following and first is not None and not emitted
+            and tail[-1][0] - begin >= 0.15
+        ):
             # Once the opening sharpness window has passed its winner is fixed.
             if first is not None and not emitted and tail[-1][0] - begin >= 0.15:
                 save(first, opening=begin == 0)
                 emitted = True
             drain()
             yield dict(
+                **({"complete": False} if following else {}),
                 frames=frames,
                 probes=count,
                 rejected=rejected,
                 timeline=timeline,
                 **({"decoder": backend.backend} if backend.mode != "cpu" else {}),
             )
-            continue
+            if image is None:
+                continue
         count += 1
         thumbnail = None
         if cfg.get("spatial_tracking") and cfg.get("optical_flow", True):
@@ -303,6 +310,7 @@ def sample_steps(files, folder, cfg, backend, writers=None):
     if frames and gap:
         frames[-1]["unclear_end"] = True
     yield dict(
+        **({"complete": True} if following else {}),
         frames=frames,
         probes=count,
         rejected=rejected,

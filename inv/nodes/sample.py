@@ -17,6 +17,16 @@ def run(data, cfg):
     state = session(folder)
     if state["cursor"] != data["cursor"]:
         raise ValueError("Sampler cursor mismatch")
+    if data.get("follow"):
+        from inv.nodes.growing import Segments
+
+        if not state["iterator"]:
+            state["iterator"] = steps(Segments(Path(data["files"][0])), folder, cfg)
+        report = next(state["iterator"])
+        state["cursor"] += 1
+        if report["complete"]:
+            session.cache_clear()
+        return report
     if not state["iterator"]:
         state["iterator"] = steps(state["source"], folder, cfg)
     state["files"].extend(data["files"])

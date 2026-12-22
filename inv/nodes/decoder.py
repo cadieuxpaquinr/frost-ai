@@ -76,7 +76,9 @@ class Decoder:
                 f"WARNING: NVDEC failed, using CPU for this session: {self.fallback}",
             )
             # Restart only this segment and skip the already delivered prefix.
-            with av.open(path) as retry:
+            from inv.nodes.growing import open_segment
+
+            with open_segment(path) as retry:
                 cpu = retry.streams.video[0]
                 cpu.codec_context.thread_count = stream.codec_context.thread_count
                 cpu.codec_context.thread_type = stream.codec_context.thread_type

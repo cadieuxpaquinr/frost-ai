@@ -75,7 +75,7 @@ def preview_publisher(cmd, job, duration):
     cmd.extend(camera_output(job / "camera.jpg", duration))
 
 
-def receiver_command(url, job, local, segment_seconds=1, *, camera=False):
+def receiver_command(url, job, local, segment_seconds=1, *, camera=False, follow=False):
     options = (
         ["-rtsp_flags", "listen", "-listen_timeout", "30"]
         if local
@@ -107,6 +107,9 @@ def receiver_command(url, job, local, segment_seconds=1, *, camera=False):
         r"setts=pts=if(eq(PTS\,NOPTS)\,0\,PTS)",
         "-f",
         "segment",
+        # Bound the wait for a complete Matroska cluster without changing
+        # keyframes, encoded packets, or the segment time base.
+        *(["-segment_format_options", "cluster_time_limit=50:flush_packets=1"] if follow else []),
         "-segment_time",
         str(segment_seconds),
         "-reset_timestamps",
@@ -209,6 +212,7 @@ def record(
                 local,
                 c["segment_seconds"],
                 camera=camera and (not local or gst),
+                follow=(capture or {}).get("follow_segments", False),
             )
         )
         if local:

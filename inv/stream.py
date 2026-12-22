@@ -1,4 +1,4 @@
-"""Session-local evidence. Only completed RTSP segments are readable."""
+"""Session-local evidence from sealed segments or a growing RTSP recording."""
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
@@ -37,12 +37,25 @@ def batches(cfg, root, job):
     sampler = Runtime(cfg, root / "nodes")
     sampler.begin(job.name)
 
+    settings = cfg["settings"]
+    follow = (settings.get("follow_segments") and settings.get("sampling") == "adaptive"
+              and cfg.get("nodes", {}).get("sample", {}).get("settings", {}).get("sampling", "adaptive") == "adaptive")
+    abort = job / "cancel-sampler"
+    if follow:
+        abort.unlink(missing_ok=True)
+
     def read(cursor):
         while not cancel.is_set():
             if (job / "failed").exists():
                 raise RuntimeError("RTSP capture failed")
             final = (job / "closed").exists()
             files = sorted(job.glob("*.mkv"))
+            if follow and files:
+                report = sampler.call(
+                    "sample", files=[str(files[0])], folder=str(job / "frames"),
+                    cursor=cursor, follow=True,
+                )
+                return cursor + 1, report.pop("complete"), report
             if not final:
                 files = files[:-1]
             if len(files) > cursor:
@@ -74,7 +87,11 @@ def batches(cfg, root, job):
                     return
         finally:
             cancel.set()
+            if follow:
+                abort.touch()
             pool.submit(sampler.close).result()
+            if follow:
+                abort.unlink(missing_ok=True)
 
 
 class Evidence:

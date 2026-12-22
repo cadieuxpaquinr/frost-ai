@@ -79,6 +79,8 @@ def serve(cfg, root):
     from inv.pipeline import queue, lock, pending
 
     capture = settings(cfg["source"], cfg.get("capture", {}))
+    if cfg.get("capture", {}).get("follow_segments"):
+        capture["follow_segments"] = True
     if capture["backend"] == "argus":
         for name in [
             "nvarguscamerasrc",

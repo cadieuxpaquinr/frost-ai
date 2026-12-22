@@ -51,6 +51,7 @@ def recognition(c):
         ("incremental", True),
         ("low_memory", False),
         ("gpu_probes", False),
+        ("follow_segments", False),
         ("parallel_crops", False),
         ("eager_crops", True),
         ("retain_photos", True),
@@ -175,6 +176,8 @@ def load(profile=None, config=None, *, release=False):
 
     configure(c)
     recognition(c)
+    if c["follow_segments"]:
+        cfg.setdefault("capture", {})["follow_segments"] = True
     if c["low_memory"]:
         cfg.setdefault("capture", {})["low_memory"] = True
     if "FROST_BACKGROUND_MIN_TEXT" in os.environ:
