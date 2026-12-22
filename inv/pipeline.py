@@ -45,6 +45,8 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
                 "motion", items=r.prior_groups, frames=sampled.get("timeline") or frames,
                 views=views, events=events,
             )
+        if final and views and settings.get("follow_segments") and evidence is not None:
+            telemetry.preview_image(views[-1])
         recognized, changed = state.recognize(r, selection, final)
         if not final and (not changed or (job / "closed").exists()):
             return

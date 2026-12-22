@@ -1,6 +1,7 @@
 """Opt-in, per-run development events shared by independent Linux workers."""
 
 from contextlib import contextmanager
+from functools import lru_cache
 import json
 import os
 import threading
@@ -143,6 +144,20 @@ def serial(stage, source, fn, *args):
         return fn(*args)
 
 
+@lru_cache(maxsize=4)
+def _preview_image(directory, path, inode, size, modified):
+    # Keep only the thumbnail key. The provisional and final overlays refer
+    # to the same immutable scene but contain different inventory details.
+    return image(path, 1440)
+
+
+def preview_image(view):
+    if folder:
+        path = view["path"]
+        stat = Path(path).stat()
+        return _preview_image(folder, path, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+
+
 def preview(view, items, final=False):
     if not folder:
         return
@@ -174,7 +189,7 @@ def preview(view, items, final=False):
         )
     emit(
         "preview",
-        image=image(view["path"], 1440),
+        image=preview_image(view),
         boxes=boxes,
         details=details,
         final=final,
