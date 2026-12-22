@@ -104,7 +104,7 @@ On x64 Triton, `settings.gpu_probes` defaults to true. With NVDEC and 3840×2160
 
 The x64 CUDA environment includes the NVRTC compiler. No system toolkit changes are required. To check the installed decoder and CUDA kernels against OpenCV on synthetic 4K landscape and portrait video, run `FROST_TEST_NVDEC=1 PYTHONPATH=tests .venv/bin/python -m unittest test_gpu_probe`.
 
-Use `settings.sample_slots` or `FROST_SAMPLE_SLOTS` to control adaptive frame saving. Zero writes inline. Values from one to four bound the number of background workers downloading selected frames, converting color and writing JPEGs. More workers can increase memory use. Each segment waits for its outstanding writes before publishing paths. An error in any writer fails the batch.
+Use `settings.sample_slots` or `FROST_SAMPLE_SLOTS` to control adaptive frame saving. The x64 Triton profile uses two workers by default. Other profiles write inline by default (zero). Values from one to four bound the number of background workers downloading selected frames, converting color and writing JPEGs. More workers can increase memory use. Each segment waits for its outstanding writes before publishing paths. An error in any writer fails the batch.
 
 ### Adaptive sampling
 

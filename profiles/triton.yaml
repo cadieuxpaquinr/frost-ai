@@ -40,6 +40,7 @@ settings:
 x64_settings:
   decoder: auto
   gpu_probes: true
+  sample_slots: 2
   low_memory: true
   reader: v6-small
   background_min_text: 6
