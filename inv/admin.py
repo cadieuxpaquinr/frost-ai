@@ -171,11 +171,21 @@ class Control:
 
     def restart_triton(self, launcher):
         try:
-            # tmux passes separate arguments directly. No web values become shell commands.
+            # A shared tmux daemon would spawn from its own privilege context.
+            # Start a fresh one inheriting FROST restrictions, without user hooks.
+            tmux = [
+                "/usr/bin/setpriv",
+                "--no-new-privs",
+                "tmux",
+                "-L",
+                "frost-" + secrets.token_hex(16),
+                "-f",
+                "/dev/null",
+            ]
             stop = str(Path.home() / "nvidia/stop.sh")
             subprocess.run(
                 [
-                    "tmux",
+                    *tmux,
                     "new-session",
                     "-d",
                     "-s",
@@ -193,7 +203,7 @@ class Control:
             for _ in range(200):
                 time.sleep(1)
                 if subprocess.run(
-                    ["tmux", "has-session", "-t", "frost-reload-" + BOOT],
+                    [*tmux, "has-session", "-t", "frost-reload-" + BOOT],
                     stderr=subprocess.DEVNULL,
                     check=False,
                 ).returncode:

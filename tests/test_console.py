@@ -100,6 +100,10 @@ class SettingsTests(unittest.TestCase):
         start = home / "start.sh"
         for file in (stop, start):
             file.write_text('#!/bin/sh\necho "$0" >> "' + str(home / "calls") + '"\n')
+            with file.open("a") as script:
+                script.write(
+                    f'grep "^NoNewPrivs:" /proc/self/status >> "{home}/privs"\n'
+                )
             file.chmod(0o700)
         control = Control(Mock(), None, Mock())
         with (
@@ -108,6 +112,7 @@ class SettingsTests(unittest.TestCase):
         ):
             control.restart_triton(start)
         self.assertIsNone(control.error)
+        self.assertEqual((home / "privs").read_text().split(), ["NoNewPrivs:", "1"] * 2)
         self.assertEqual(
             (home / "calls").read_text().splitlines(), [str(stop), str(start)]
         )

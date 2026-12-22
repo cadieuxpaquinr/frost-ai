@@ -57,7 +57,7 @@ Administration requires a loopback binding, a loopback client and a localhost or
 - **New profile** saves the form, including pending changes, under `.local-profiles/`. Selecting a profile on the dashboard replaces the master using the same backup rules as `./inventory profile NAME`. A saved snapshot can also be selected with that command.
 - **Load inventory** accepts an existing server folder or its `inventory.sqlite`. The dev target copies the database for each independent replay group. The GUI target changes `user.web.inventory` in standalone mode. In release mode it changes the live storage directory for the GUI and pipeline together. The new server paths take effect after restarting FROST.
 - The next dev replay reads the master. Restart **FROST** for listener and release changes. The process restarts with the original arguments, including any explicit configuration file. Reconnect at the new address after a port change.
-- **Triton** checks HTTP readiness. Its restart control supports the native loopback installation and runs the stop and start scripts in tmux. The minimal repository uses the configured detector. The full installation uses its own launcher. Check for unrelated clients before restarting a shared service.
+- **Triton** checks HTTP readiness. Its restart control supports the native loopback installation and runs the stop and start scripts in a fresh, private tmux server with privilege restrictions inherited from FROST. The minimal repository uses the configured detector. The full installation uses its own launcher. Check for unrelated clients before restarting a shared service.
 
 ### Replay controls
 
