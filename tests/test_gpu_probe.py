@@ -1,5 +1,7 @@
 """The sampler must remain usable without a CUDA driver or NVRTC."""
 
+import os
+
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
@@ -120,3 +122,61 @@ class GpuProbeTests(unittest.TestCase):
             decode, check = timeline.trace.spans
             self.assertEqual(decode["end"], check["start"])
             self.assertGreater(check["end"], check["start"])
+
+    @unittest.skipUnless(
+        os.getenv("FROST_TEST_NVDEC") == "1", "requires CUDA and NVDEC"
+    )
+    def test_native_nvdec_against_opencv(self):
+        import subprocess
+        from contextlib import closing
+        import cv2 as cv
+        from inv.nodes.adaptive import download
+
+        decoder = Decoder("nvdec")
+        with tempfile.TemporaryDirectory() as d, closing(Prober()) as gpu:
+            for geometry in ("3840x2160", "2160x3840"):
+                source = str(Path(d) / (geometry + ".mkv"))
+                subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-v",
+                        "error",
+                        "-f",
+                        "lavfi",
+                        "-i",
+                        f"testsrc2=size={geometry}:rate=30",
+                        "-frames:v",
+                        "4",
+                        "-c:v",
+                        "libx264",
+                        "-preset",
+                        "ultrafast",
+                        source,
+                    ],
+                    check=True,
+                )
+                with av.open(source) as container:
+                    frames = 0
+                    for frame in decoder.hardware(
+                        container, container.streams.video[0]
+                    ):
+                        frames += 1
+                        resized, small, edge, detail = gpu.evaluate(frame, decoder)
+                        cpu = download(frame)
+                        y = cpu.to_ndarray(format="nv12")[: frame.height]
+                        expected = cv.resize(
+                            y, None, fx=1 / 6, fy=1 / 6, interpolation=cv.INTER_AREA
+                        )
+                        reference = measure(cpu, {})
+                        self.assertTrue(np.array_equal(resized, expected))
+                        self.assertTrue(np.array_equal(small, reference[0]))
+                        np.testing.assert_allclose(
+                            [edge, detail], reference[1:3], rtol=1e-5
+                        )
+                        self.assertEqual(
+                            measure(frame, {}, scores=(resized, small, edge, detail))[
+                                -1
+                            ],
+                            reference[-1],
+                        )
+                    self.assertEqual(frames, 4)
