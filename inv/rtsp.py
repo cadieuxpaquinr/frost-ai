@@ -98,6 +98,7 @@ def receiver_command(
     follow=False,
     rotation=0,
     continuous=False,
+    second_pts=None,
 ):
     options = (
         ["-rtsp_flags", "listen", "-listen_timeout", "30"]
@@ -106,6 +107,14 @@ def receiver_command(
     )
     # A phone's open GOPs can reference frames in the previous GOP.
     # Keep one decoder context for the entire copy, even across keyframes.
+    timestamps = r"setts=pts=if(eq(PTS\,NOPTS)\,0\,PTS)"
+    if continuous and second_pts is not None:
+        # RTP may omit the first PTS. Rebase the next packet from source
+        # metadata, then preserve every subsequent (possibly negative) delta.
+        timestamps = (
+            r"setts=pts=if(eq(N\,0)\,0\,"
+            rf"if(eq(N\,1)\,round({second_pts:.9f}/TB)\,PREV_OUTPTS+PTS-PREV_INPTS))"
+        )
     if continuous:
         output = [
             "-f",
@@ -136,6 +145,7 @@ def receiver_command(
         "-v",
         "error",
         *options,
+        *(["-copyts"] if continuous else []),
         # Packet copy remains the recording path. Limit the preview decoder to
         # keyframes when there is no local FFmpeg publisher with decoded video.
         *(
@@ -154,7 +164,7 @@ def receiver_command(
         # Some RTSP encoders with B-frames omit the first presentation
         # timestamp. Matroska refuses that packet and aborts the entire session.
         "-bsf:v",
-        r"setts=pts=if(eq(PTS\,NOPTS)\,0\,PTS)",
+        timestamps,
         *output,
         *(
             camera_output(job / "camera.jpg", keyframes=True, rotation=rotation)
@@ -306,6 +316,7 @@ def record(
                 local,
                 c["segment_seconds"],
                 continuous=direct,
+                second_pts=media["second_pts"] if direct else None,
                 camera=camera and (not local or gst or direct),
                 rotation=media["rotation"] if direct else 0,
                 follow=(capture or {}).get("follow_segments", False),

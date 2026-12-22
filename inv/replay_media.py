@@ -22,8 +22,10 @@ def describe(source, start=0, duration=None):
             *LOCAL_INPUT,
             "-select_streams",
             "v:0",
+            "-read_intervals",
+            "%+#2",
             "-show_entries",
-            "stream=codec_name,duration,nb_frames:stream_side_data=rotation:format=duration",
+            "packet=pts_time:stream=codec_name,duration,nb_frames:stream_side_data=rotation:format=duration",
             "-of",
             "json",
             str(Path(source).resolve()),
@@ -60,7 +62,12 @@ def describe(source, start=0, duration=None):
         and duration is None
         and angle in (0, 90, 180, 270)
     )
+    stamps = [float(p["pts_time"]) for p in data.get("packets", []) if "pts_time" in p]
+    offset = stamps[1] - stamps[0] if len(stamps) == 2 else None
     return dict(
+        second_pts=offset
+        if offset is not None and math.isfinite(offset) and offset > 0
+        else None,
         codec=codec,
         direct=direct,
         rotation=angle if direct else 0,

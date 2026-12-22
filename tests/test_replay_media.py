@@ -78,6 +78,7 @@ class DirectReplay(TestCase):
                 for i, (original, frame) in enumerate(
                     zip(src.decode(video=0), dst.decode(video=0), strict=True)
                 ):
+                    self.assertAlmostEqual(original.time, frame.time, delta=0.001)
                     np.testing.assert_array_equal(
                         original.to_ndarray(format="gray"),
                         frame.to_ndarray(format="gray"),
