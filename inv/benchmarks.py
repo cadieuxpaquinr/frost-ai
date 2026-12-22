@@ -99,6 +99,9 @@ def summary(folder):
                         name=name,
                         scenario=scenario,
                         elapsed=end - opened,
+                        media=event.get("media"),
+                        capture=event.get("capture"),
+                        direct=event.get("direct"),
                         post=end - closed if closed is not None else None,
                         skus=inventory(folder, scenario, event["session"]),
                     )

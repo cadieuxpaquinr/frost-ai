@@ -120,7 +120,14 @@ def run(folder):
                     "clip", name=Path(source).name, index=index, scenario=i + 1
                 )
                 job, _ = play(root, source, cfg, runtime)
-                telemetry.emit("complete", session=job.name)
+                recording = json.loads((job / "recording.json").read_text())
+                telemetry.emit(
+                    "complete",
+                    session=job.name,
+                    media=recording["replay"]["seconds"],
+                    capture=recording["capture_seconds"],
+                    direct=recording["replay"]["direct"],
+                )
 
 
 if __name__ == "__main__":

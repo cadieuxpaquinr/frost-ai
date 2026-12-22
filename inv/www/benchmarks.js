@@ -25,6 +25,8 @@ function table(id,headers,rows){
 function compare(){
   A=runs.find(r=>r.run===get("a").value);
   B=runs.find(r=>r.run===get("b").value);
+  const legacy=r=>r.clips.some(c=>c.media==null);
+  const oldTiming=legacy(A)||legacy(B);
   report=[["Run","ID","Reader","Profile"],...[[A,"A"],[B,"B"]].map(([r,id])=>[id,r.run,r.reader,r.meta.profile||"—"]),[],["Metric","A","B"]];
   get("repeat").disabled=!B.meta.profile;
   get("repeat").title=B.meta.profile?"Run with the saved pipeline settings":"No configuration snapshot";
@@ -37,7 +39,7 @@ function compare(){
     add(tile,"small",title);
     add(tile,"strong",fmt(B[key]));
     add(tile,"small","A  "+fmt(A[key]));
-    if(A[key]!=null&&B[key]!=null&&A[key]!==0){
+    if(A[key]!=null&&B[key]!=null&&A[key]!==0&&!(key==="post"&&oldTiming)){
       const delta=B[key]/A[key]-1;
       const good=fmt===seconds?delta<0:delta>0;
       add(tile,"b",(delta>0?"+":"")+percent(delta),Math.abs(delta)<0.0005?"":good?"gain":"loss");
@@ -46,9 +48,12 @@ function compare(){
   }
   report.push([]);
   get("note").textContent=runs.length+" completed runs · "+B.graded+"/"+B.clips.length+" recordings graded"+
+    (oldTiming?" · Missing source duration or legacy timing. Post-close values may exclude replay delays.":"")+
     (A===B?" · No other run with the same recording groups.":" · Matching recording groups only.")+
     (B.graded?" B matched "+B.matched+", missed "+B.missing+" and added "+B.extra+" extra units.":"");
-  table("clips",["Video","Total A","Total B","Post A","Post B"],B.clips.map((c,i)=>[c.name,seconds(A.clips[i].elapsed),seconds(c.elapsed),seconds(A.clips[i].post),seconds(c.post)]));
+  const mediaCells=c=>[seconds(c.media),seconds(c.capture),seconds(c.elapsed),seconds(c.post)];
+  table("clips",["Video","Source A","Capture A","Total A","Post A","Source B","Capture B","Total B","Post B"],
+    B.clips.map((c,i)=>[c.name,...mediaCells(A.clips[i]),...mediaCells(c)]));
   table("stagesTable",["Stage","Jobs A / B","P95 A","P95 B"],[...new Set([...Object.keys(A.stages),...Object.keys(B.stages)])].map(k=>{
     const a=A.stages[k],b=B.stages[k];
     return [k,(a?.count??"—")+" / "+(b?.count??"—"),a?.p95??"—",b?.p95??"—"];
