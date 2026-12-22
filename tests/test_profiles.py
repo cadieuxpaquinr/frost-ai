@@ -44,10 +44,14 @@ class Profiles(unittest.TestCase):
     def test_balanced_triton(self):
         with patch("platform.machine", return_value="aarch64"):
             self.assertEqual(load("triton")["settings"]["decoder"], "cpu")
+            self.assertFalse(load("triton")["settings"]["gpu_probes"])
         with patch("platform.machine", return_value="x86_64"):
             cfg = load("triton")
             self.assertTrue(cfg["settings"]["low_memory"])
             self.assertEqual(cfg["settings"]["decoder"], "auto")
+            self.assertTrue(cfg["settings"]["gpu_probes"])
+            with patch.dict("os.environ", FROST_GPU_PROBES="false"):
+                self.assertFalse(load("triton")["settings"]["gpu_probes"])
             self.assertTrue(cfg["capture"]["low_memory"])
             with patch.dict("os.environ", FROST_LOW_MEMORY="false"):
                 self.assertFalse(load("triton").get("capture", {}).get("low_memory"))
