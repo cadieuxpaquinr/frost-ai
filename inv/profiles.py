@@ -50,6 +50,7 @@ def recognition(c):
     for key, default in (
         ("incremental", True),
         ("low_memory", False),
+        ("gpu_probes", False),
         ("parallel_crops", False),
         ("eager_crops", True),
         ("retain_photos", True),

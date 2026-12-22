@@ -39,6 +39,7 @@ settings:
   incremental: true
 x64_settings:
   decoder: auto
+  gpu_probes: true
   low_memory: true
   reader: v6-small
   background_min_text: 6

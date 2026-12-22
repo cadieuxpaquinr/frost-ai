@@ -70,6 +70,7 @@ development:
 #   allow_cpu_fallback: true
 #   sampling: fixed             # adaptive or fixed
 #   decoder: auto               # FROST_DECODER, auto on x64 Triton, cpu elsewhere. nvdec requires GPU.
+#   gpu_probes: true           # FROST_GPU_PROBES, 4K NVDEC quality checks on x64 Triton
 #   sample_hz: 4
 #   probe_hz: 12
 #   min_edge: 80

@@ -1,7 +1,7 @@
 """Probe native luma before color conversion, JPEG writes or model inference."""
 
 from collections import deque
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from pathlib import Path
 import av
 import cv2 as cv
@@ -15,6 +15,11 @@ def download(frame):
     if frame.format.name == "cuda":
         return frame.reformat(format=frame.sw_format.name)
     return frame
+
+
+def prepare(frame, backend):
+    backend.scores = backend.prober.evaluate(frame, backend) if backend.prober else None
+    return frame if backend.scores is not None else download(frame)
 
 
 def probes(files, hz, low_memory=False, backend=None):
@@ -48,9 +53,11 @@ def probes(files, hz, low_memory=False, backend=None):
                         )
                         t = offset + elapsed
                         if t + period / 2 >= due:
-                            image = download(image)
+                            image = prepare(image, backend)
                             if batch is not None:
-                                batch["last"] = image
+                                batch["last"] = (
+                                    backend.scores[0] if backend.scores else image
+                                )
                             break
                     else:
                         break
@@ -62,27 +69,33 @@ def probes(files, hz, low_memory=False, backend=None):
             offset = t + period
     # Never silently accept an earlier clear view if the door closes in motion.
     if t > last:
-        yield t, download(image)
+        yield t, prepare(image, backend)
 
 
-def measure(frame, cfg, thumbnail=None):
-    if frame.format.name in ("yuv420p", "yuvj420p", "nv12", "gray"):
-        plane = frame.planes[0]
-        y = np.frombuffer(plane, np.uint8, count=frame.height * plane.line_size)
-        y = y.reshape(frame.height, plane.line_size)[:, : frame.width]
+def measure(frame, cfg, thumbnail=None, scores=None):
+    if scores is not None:
+        a, small, edge, detail = scores
     else:
-        y = frame.to_ndarray(format="gray")
-    scale = min(1, 640 / max(y.shape))
-    a = cv.resize(y, None, fx=scale, fy=scale, interpolation=cv.INTER_AREA)
+        if frame.format.name in ("yuv420p", "yuvj420p", "nv12", "gray"):
+            plane = frame.planes[0]
+            y = np.frombuffer(plane, np.uint8, count=frame.height * plane.line_size)
+            y = y.reshape(frame.height, plane.line_size)[:, : frame.width]
+        else:
+            y = frame.to_ndarray(format="gray")
+        scale = min(1, 640 / max(y.shape))
+        a = cv.resize(y, None, fx=scale, fy=scale, interpolation=cv.INTER_AREA)
     if thumbnail is not None:
         if not cv.imwrite(str(thumbnail), cv.resize(a, (216, 384))):
             raise IOError(thumbnail)
     request = telemetry.Request("probe", a) if telemetry.folder else None
     with request or nullcontext():
-        edge = float(cv.Laplacian(a, cv.CV_32F).var())
-        gradient = sum(float(cv.Sobel(a, cv.CV_32F, i, 1 - i).var()) for i in (0, 1))
-        detail = edge / (gradient + 1)
-        small = cv.resize(y, (200, 120))
+        if scores is None:
+            edge = float(cv.Laplacian(a, cv.CV_32F).var())
+            gradient = sum(
+                float(cv.Sobel(a, cv.CV_32F, i, 1 - i).var()) for i in (0, 1)
+            )
+            detail = edge / (gradient + 1)
+            small = cv.resize(y, (200, 120))
         light = float(small.mean())
         verdict = "pass"
         if not 15 < light < 245:
@@ -99,6 +112,16 @@ def adaptive(files, folder, cfg):
 
 
 def steps(files, folder, cfg):
+    backend = Decoder(cfg.get("decoder", "cpu"))
+    if cfg.get("gpu_probes") and backend.mode != "cpu":
+        from inv.nodes.gpu_probe import Prober
+
+        backend.prober = Prober()
+    with closing(backend.prober) if backend.prober else nullcontext():
+        yield from sample_steps(files, folder, cfg, backend)
+
+
+def sample_steps(files, folder, cfg, backend):
     limit = cfg.get("stable_delta", 0.025)
     hz = cfg.get("probe_hz", 12)
     frames = []
@@ -115,6 +138,7 @@ def steps(files, folder, cfg):
     def save(sample, opening=False):
         nonlocal gap, missing_motion
         t, frame, delta, edge, detail, light = sample
+        frame = download(frame)
         path = Path(folder) / f"{len(frames):06}.jpg"
         request = (
             telemetry.Request("sample", telemetry.thumbnail(frame))
@@ -167,7 +191,6 @@ def steps(files, folder, cfg):
         tail.clear()
         first = middle = motion = None
 
-    backend = Decoder(cfg.get("decoder", "cpu"))
     for t, image in probes(files, hz, cfg.get("low_memory", False), backend):
         if image is None:
             # Once the opening sharpness window has passed its winner is fixed.
@@ -191,7 +214,9 @@ def steps(files, folder, cfg):
                     time=t, path=str(thumbnail), width=image.width, height=image.height
                 )
             )
-        small, edge, detail, light, verdict = measure(image, cfg, thumbnail)
+        small, edge, detail, light, verdict = measure(
+            image, cfg, thumbnail, backend.scores
+        )
         while len(history) > 1 and t - history[1][0] >= 0.24:
             history.popleft()
         delta = max(
