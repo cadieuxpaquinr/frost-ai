@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const labels = {decode:"Decoding",sample:"Sampling",ocr:"OCR",arms:"Arms",pose:"Pose",probe:"Blur & light",hands:"Hands", detect:"Grounding DINO", barcode:"ZXing",visual:"Marqo L",ocr_cpu:"OCR · CPU",crop:"OCR crops",ocr_det:"Text detection",ocr_rec:"Text recognition"};
-let state, currentImage, revision, starting=false, uploading=false;
+let state, currentPreview, revision, starting=false, uploading=false;
 const thumbnails=new Map();
 const url=key=>thumbnails.get(key)||"/api/image/"+key;
 
@@ -23,11 +23,13 @@ $("#frame").onclick=e=>{
   if(!desk.hit(e)) zoom($("canvas").toDataURL());
 };
 function preview(p) {
-  if (!p || currentImage===p.image) return;
-  currentImage=p.image;
+  // A final overlay can reuse the provisional JPEG. SSE preserves the
+  // preview object until the next overlay arrives.
+  if (!p || currentPreview===p) return;
+  currentPreview=p;
   const image=new Image();
   image.onload=()=>{
-    if (currentImage!==p.image) return;
+    if (currentPreview!==p) return;
     const canvas=$("canvas");
     canvas.width=image.naturalWidth;
     canvas.height=image.naturalHeight;
@@ -74,7 +76,7 @@ function preview(p) {
     $("#frame span").hidden=true;
     $("#frame").disabled=false;
   };
-  image.onerror=()=>{if (currentImage===p.image) currentImage=null;};
+  image.onerror=()=>{if (currentPreview===p) currentPreview=null;};
   image.src=url(p.image);
 }
 function choosePreview() {
@@ -178,7 +180,7 @@ function render(s) {
   if (s.run!==state?.run || s.generation!==state?.generation) {
     desk.reset();
     $("#stages").replaceChildren();
-    currentImage=null;
+    currentPreview=null;
     $("#frame").disabled=true;
     $("canvas").hidden=true;
     $("#frame span").hidden=false;
