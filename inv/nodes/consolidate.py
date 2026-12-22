@@ -1,5 +1,7 @@
 """Merge nested views of one product and check partial sightings across stable groups."""
 
+from functools import lru_cache
+from pathlib import Path
 from inv.nodes.track import iou
 import cv2
 import numpy as np
@@ -49,22 +51,46 @@ def aligned_features(prior, current, hidden=()):
     v, w = prior["views"][0], current["views"][0]
     if coverage(w["box"], v["box"]) < 0.72 or coverage(v["box"], w["box"]) < 0.15:
         return 0
+
+    def identity(view):
+        path = view["crop"]
+        stat = Path(path).stat()
+        return (
+            path,
+            stat.st_dev,
+            stat.st_ino,
+            stat.st_size,
+            stat.st_mtime_ns,
+            stat.st_ctime_ns,
+            tuple(view["box"]),
+        )
+
+    try:
+        return _aligned(identity(v), identity(w), tuple(map(tuple, hidden)))
+    except FileNotFoundError:
+        return 0
+
+
+@lru_cache(maxsize=256)
+def _aligned(v, w, hidden):
+    # Store scalar results only. A door's worker sees the same crop pairs
+    # across provisional and final updates, but blockers may have changed.
     sift = cv2.SIFT_create()
 
     def extract(view):
-        img = cv2.imread(view["crop"], 0)
+        img = cv2.imread(view[0], 0)
         if img is None:
             return None, None
         k, d = sift.detectAndCompute(img, None)
         if d is None or len(k) < 2:
             return None, None
-        return np.array([p.pt for p in k]) + view["box"][:2], d
+        return np.array([p.pt for p in k]) + view[-1][:2], d
 
     a, da = extract(v)
     b, db = extract(w)
     if da is None or db is None:
         return 0
-    l, t, r, z = v["box"]
+    l, t, r, z = v[-1]
     scale = max(r - l, z - t)
     cells = set()
     for m, n in cv2.BFMatcher().knnMatch(da, db, k=2):
@@ -181,7 +207,6 @@ def run(d, c):
 
 
 def verify_visible_strip(old, blockers, frames):
-    from pathlib import Path
     from uuid import uuid4
 
     views = []

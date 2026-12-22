@@ -62,6 +62,17 @@ class Consolidation(unittest.TestCase):
             ]
             for f in frames:
                 cv2.imwrite(f["path"], image)
+            from inv.nodes.consolidate import aligned_features, _aligned
+            other = dict(views=[dict(crop=frames[0]["path"], box=box)])
+            before = _aligned.cache_info().hits
+            matches = aligned_features(old, other)
+            self.assertGreater(matches, 10)
+            self.assertEqual(aligned_features(old, other), matches)
+            self.assertEqual(_aligned.cache_info().hits, before + 1)
+            self.assertEqual(aligned_features(old, other, [box]), 0)
+            cv2.imwrite(frames[0]["path"], np.zeros_like(image))
+            self.assertEqual(aligned_features(old, other), 0)
+            cv2.imwrite(frames[0]["path"], image)
             blocked = [[180, 0, 380, 380]]
             self.assertTrue(verify_visible_strip(old, blocked, frames))
             self.assertIsNone(verify_visible_strip(old, [box], frames))
