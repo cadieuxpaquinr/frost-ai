@@ -10,7 +10,7 @@ def reader(name, device):
     return build(name, device)
 
 
-def build(name, device):
+def build(name, device, threads=2):
     if device == "cuda":
         import torch  # noqa: F401 - preload CUDA libraries before ONNX Runtime.
     import onnxruntime as ort
@@ -25,7 +25,7 @@ def build(name, device):
         "Global.use_cls": False,
         "Det.limit_type": "max",
         "Det.limit_side_len": 640,
-        "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+        "EngineConfig.onnxruntime.intra_op_num_threads": threads,
         "EngineConfig.onnxruntime.inter_op_num_threads": 1,
         "EngineConfig.onnxruntime.use_cuda": device == "cuda",
         "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search": "DEFAULT",
@@ -64,7 +64,7 @@ def build(name, device):
 
 
 @lru_cache(maxsize=1)
-def cpu_pool(name, workers, depth):
+def cpu_pool(name, workers, depth, threads=2):
     from threading import local
     from inv.slots import Slots
 
@@ -73,7 +73,7 @@ def cpu_pool(name, workers, depth):
 
     def read(image):
         if not hasattr(state, "engine"):
-            state.engine = build(name, "cpu")
+            state.engine = build(name, "cpu", threads)
         return state.engine(image)
 
     return read, pool.map
@@ -99,7 +99,7 @@ def run(d, c):
     if name not in READERS:
         raise ValueError("unsupported OCR")
     if c.get("triton") and c.get("ocr_backend") == "cpu":
-        model, dispatch = cpu_pool(name, c["ocr_workers"], c["triton"]["queue_depth"])
+        model, dispatch = cpu_pool(name, c["ocr_workers"], c["triton"]["queue_depth"], c.get("ocr_threads", 2))
     elif c.get("triton"):
         from inv.triton_ocr import reader as remote_reader
         from inv.slots import stage

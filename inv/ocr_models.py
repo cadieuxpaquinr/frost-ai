@@ -56,4 +56,10 @@ def configure(c):
         workers = int(os.environ["FROST_OCR_WORKERS"])
     if type(workers) is not int or workers < 1:
         raise ValueError("ocr_workers must be a positive integer")
+    threads = c.get("ocr_threads", 2)
+    if "FROST_OCR_THREADS" in os.environ:
+        threads = int(os.environ["FROST_OCR_THREADS"])
+    if type(threads) is not int or threads < 1:
+        raise ValueError("ocr_threads must be a positive integer")
+    c["ocr_threads"] = threads
     c.update(ocr_backend=backend, ocr_workers=workers)

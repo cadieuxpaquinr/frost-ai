@@ -115,6 +115,7 @@ development:
 #   reader: v6-small            # FROST_OCR_READER
 #   ocr_backend: cpu
 #   ocr_workers: 2
+#   ocr_threads: 2             # FROST_OCR_THREADS, CPU threads per local Triton OCR worker
 #   always_ocr: false
 #   ocr_gap: 0.08
 #   background_similarity_floor: 0.4

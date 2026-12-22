@@ -46,6 +46,7 @@ class Readers(unittest.TestCase):
                 self.assertEqual(conn.return_value.is_model_ready.call_count, 2)
         for env in [
             dict(FROST_OCR_WORKERS="0"),
+            dict(FROST_OCR_THREADS="0"),
             dict(FROST_OCR_READER="fake"),
             dict(FROST_OCR_BACKEND="triton", FROST_OCR_READER="server"),
         ]:
@@ -91,7 +92,8 @@ class Readers(unittest.TestCase):
         self.addCleanup(cpu_pool.cache_clear)
         barrier = threading.Barrier(2)
 
-        def build(name, device):
+        def build(name, device, threads):
+            self.assertEqual(threads, 3)
             self.assertEqual((name, device), ("v6-tiny", "cpu"))
             owner = threading.get_ident()
 
@@ -107,6 +109,7 @@ class Readers(unittest.TestCase):
             triton={"queue_depth": 1},
             ocr_backend="cpu",
             ocr_workers=2,
+            ocr_threads=3,
             always_ocr=True,
         )
         d = dict(
