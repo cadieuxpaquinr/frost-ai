@@ -45,6 +45,41 @@ def preprocess(x):
     return canvas, size
 
 
+def group_box(candidate, detections):
+    """Reject a generic envelope over two separately detected products before NMS."""
+    specific = {"bottle", "jar", "carton", "can"}
+    if specific.intersection(candidate["label"].split()):
+        return False
+
+    def area(box):
+        return (box[2] - box[0]) * (box[3] - box[1])
+
+    def overlap(a, b):
+        return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(
+            0, min(a[3], b[3]) - max(a[1], b[1])
+        )
+
+    outer = candidate["box"]
+    total = area(outer)
+    parts = []
+    for obj in detections:
+        if not specific.intersection(obj["label"].split()):
+            continue
+        box = obj["box"]
+        size = area(box)
+        if not 0.2 * total <= size <= 0.8 * total or overlap(outer, box) < 0.9 * size:
+            continue
+        for other in parts:
+            shared = overlap(box, other)
+            if (
+                shared <= 0.1 * min(size, area(other))
+                and size + area(other) - shared >= 0.75 * total
+            ):
+                return True
+        parts.append(box)
+    return False
+
+
 def run(d, c):
     if c["prompt"] != PROMPT or c["tiles"]:
         raise ValueError("Triton detector expects the packaged prompt and full frames")
@@ -75,6 +110,7 @@ def run(d, c):
             boxes.append([l, t, r - l, b - t])
             found.append(dict(frame, box=[l, t, r, b], score=score, label=label))
         if boxes:
-            keep = cv.dnn.NMSBoxes(boxes, [o["score"] for o in found], threshold, 0.52)
+            scores = [0.0 if group_box(o, found) else o["score"] for o in found]
+            keep = cv.dnn.NMSBoxes(boxes, scores, threshold, 0.52)
             objects.extend(found[int(i)] for i in keep)
     return dict(objects=objects)
