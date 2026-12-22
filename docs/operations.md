@@ -96,7 +96,15 @@ The x64 Triton profile defaults to `settings.decoder: auto`. Other profiles and 
 - `nvdec` requires adaptive sampling and CUDA video surfaces. Use this for GPU validation. A hardware decoding failure stops the run.
 - `cpu` avoids the sampler's GPU memory allocation. Fixed sampling always uses OpenCV on CPU.
 
-Both live and replayed RTSP segments use this setting. Only frames needed for quality probes or the closing check are downloaded from the GPU. Color conversion and selection still run on CPU. This setting leaves file replay publishing and the camera preview unchanged. Check the Decoding row during a run to confirm which backend processed the latest batch.
+Both live and replayed RTSP segments use this setting. The sampler only downloads full frames for probes and the closing check unless GPU quality checks are active. This setting leaves file replay publishing and the camera preview unchanged. Check the Decoding row during a run to confirm which backend processed the latest batch.
+
+### GPU quality checks and sampling slots
+
+On x64 Triton, `settings.gpu_probes` defaults to true. With NVDEC and 3840×2160 or 2160×3840 NV12, the sampler uses the decoder’s CUDA context to resize luma, calculate Laplacian and Sobel statistics, and build the motion signature. The CPU applies thresholds, compares signatures and picks winners in timestamp order. Only winners need a full frame download. Other formats use OpenCV. If CUDA quality initialization fails, the sampler logs a warning and uses OpenCV for the session. Set `FROST_GPU_PROBES=false` to keep NVDEC and use CPU quality checks.
+
+The x64 CUDA environment includes the NVRTC compiler. No system toolkit changes are required. To check the installed decoder and CUDA kernels against OpenCV on synthetic 4K landscape and portrait video, run `FROST_TEST_NVDEC=1 PYTHONPATH=tests .venv/bin/python -m unittest test_gpu_probe`.
+
+Use `settings.sample_slots` or `FROST_SAMPLE_SLOTS` to control adaptive frame saving. Zero writes inline. Values from one to four bound the number of background workers downloading selected frames, converting color and writing JPEGs. More workers can increase memory use. Each segment waits for its outstanding writes before publishing paths. An error in any writer fails the batch.
 
 ### Adaptive sampling
 

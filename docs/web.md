@@ -27,7 +27,7 @@ The first row shows live and mean requests per second. The second shows latency 
 
 **Decoding** counts every frame returned by the segment decoder. One batch covers consecutive reads until the next candidate or segment boundary. Rates and latencies use batches. The backend label shows whether the sampler used CPU or NVDEC. The slot keeps the last available decoded image while the next batch runs. Hover a completed batch on the timeline for its frame count.
 
-**Blur & light** checks candidates in adaptive mode. **Sampling** counts frames saved for downstream analysis and times color conversion and JPEG writing. Fixed mode skips the blur probe and includes OpenCV retrieval in decoding. Both rows use one synchronous slot. Total work sums measured intervals and excludes time waiting for segments, opening files, selection bookkeeping and the separate quality checks. The rows do not measure RTSP publishing or the entire sampler call.
+**Blur & light** checks candidates in adaptive mode. **Sampling** counts frames saved for downstream analysis and times color conversion and JPEG writing. Fixed mode skips the blur probe and includes OpenCV retrieval in decoding. Decode uses one slot for the ordered stream. The sampling row shows each configured writer. Total work sums measured intervals and excludes time waiting for segments, opening files, selection bookkeeping and the separate quality checks. The rows do not measure RTSP publishing or the entire sampler call.
 
 ### Desktop dashboard
 
@@ -67,7 +67,7 @@ For profile changes, restarts and [Settings](http://127.0.0.1:22331/settings), e
 
 **Database lookups** charts the whole run in stacked time intervals. Blue counts inventory history checks for barcodes and recognition candidates. Amber counts catalog barcode checks and visual similarity searches. Hits count successful code matches. These are logical searches, including in-memory lookups. A single product can trigger several checks. Runs saved before lookup tracking show no graph.
 
-**Blur & light** appears before Hands for new runs with adaptive sampling. It shows the grayscale input used by the CPU sharpness and exposure checks. The row counts every sampled frame, including rejected frames. Exposure failures take precedence when both checks fail. Passing this check makes a frame eligible for selection. The sampler still chooses among similar frames before forwarding them to Hands. The check runs inline, so the row shows rejection counts in the queue area. Live rates can briefly exceed the configured sampling frequency as completed RTSP segments are decoded.
+**Blur & light** appears before Hands for new runs with adaptive sampling. It shows the grayscale input and the backend for the most recent quality check. The row counts every sampled frame, including rejected frames. Exposure failures take precedence when both checks fail. Passing this check makes a frame eligible for selection. The sampler still chooses among similar frames before forwarding them to Hands. The row shows rejection counts in the queue area. Live rates can briefly exceed the configured sampling frequency as completed RTSP segments are decoded.
 
 Each inference row shows every configured slot and a limited preview of waiting inputs. Bright tiles are active, dim tiles retain the last input. Live throughput counts completed requests in the preceding second. Each stage’s mean excludes seconds with zero completed requests. CPU OCR counts complete crop jobs. The GPU OCR backend exposes separate crop, text detection and text recognition queues.
 
