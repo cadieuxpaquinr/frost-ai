@@ -9,13 +9,16 @@ import cv2 as cv
 import numpy as np
 
 from inv import telemetry
+from inv.replay_media import rotation, upright
 from inv.nodes.decoder import Decoder
 from inv.nodes.growing import open_segment
 
 
 def download(frame):
     if frame.format.name == "cuda":
-        return frame.reformat(format=frame.sw_format.name)
+        frame = frame.reformat(format=frame.sw_format.name)
+    if frame.format.name in ("p010le", "yuv420p10le"):
+        return frame.reformat(format="yuv420p")
     return frame
 
 
@@ -82,7 +85,7 @@ def probes(files, hz, low_memory=False, backend=None):
         yield t, prepare(image, backend)
 
 
-def measure(frame, cfg, thumbnail=None, scores=None, started=None):
+def measure(frame, cfg, thumbnail=None, scores=None, started=None, angle=0):
     if scores is not None:
         a, small, edge, detail = scores
     else:
@@ -94,6 +97,7 @@ def measure(frame, cfg, thumbnail=None, scores=None, started=None):
             y = frame.to_ndarray(format="gray")
         scale = min(1, 640 / max(y.shape))
         a = cv.resize(y, None, fx=scale, fy=scale, interpolation=cv.INTER_AREA)
+    a = upright(a, angle)
     if thumbnail is not None:
         if not cv.imwrite(str(thumbnail), cv.resize(a, (216, 384))):
             raise IOError(thumbnail)
@@ -107,7 +111,9 @@ def measure(frame, cfg, thumbnail=None, scores=None, started=None):
                 float(cv.Sobel(a, cv.CV_32F, i, 1 - i).var()) for i in (0, 1)
             )
             detail = edge / (gradient + 1)
-            small = cv.resize(y, (200, 120))
+            small = upright(
+                cv.resize(y, (120, 200) if angle % 180 else (200, 120)), angle
+            )
         light = float(small.mean())
         verdict = "pass"
         if not 15 < light < 245:
@@ -146,6 +152,7 @@ def steps(files, folder, cfg):
 
 def sample_steps(files, folder, cfg, backend, writers=None):
     limit = cfg.get("stable_delta", 0.025)
+    angle = rotation(folder)
     hz = cfg.get("probe_hz", 12)
     frames = []
     timeline = []
@@ -174,7 +181,7 @@ def sample_steps(files, folder, cfg, backend, writers=None):
         request = (
             telemetry.Request(
                 "sample",
-                telemetry.thumbnail(frame),
+                upright(telemetry.thumbnail(frame), angle),
                 slot=None if writers else 0,
                 started=started,
             )
@@ -185,7 +192,7 @@ def sample_steps(files, folder, cfg, backend, writers=None):
             if frame.format.name == "nv12":
                 # Match the planar CPU conversion before JPEG encoding.
                 frame = frame.reformat(format="yuv420p")
-            image = frame.to_ndarray(format="bgr24")
+            image = upright(frame.to_ndarray(format="bgr24"), angle)
             if not cv.imwrite(str(path), image, [cv.IMWRITE_JPEG_QUALITY, 96]):
                 raise IOError("frame write")
 
@@ -209,8 +216,8 @@ def sample_steps(files, folder, cfg, backend, writers=None):
             dict(
                 path=str(path),
                 time=t,
-                width=frame.width,
-                height=frame.height,
+                width=frame.height if angle % 180 else frame.width,
+                height=frame.width if angle % 180 else frame.height,
                 probe_delta=delta,
                 probe_edge=edge,
                 probe_detail=detail,
@@ -247,6 +254,8 @@ def sample_steps(files, folder, cfg, backend, writers=None):
         first = middle = motion = speculative = None
 
     following = getattr(files, "following", False)
+    continuous = (Path(folder).parent / "replay.json").exists()
+    checkpoint = 1
     for t, image in probes(files, hz, cfg.get("low_memory", False), backend):
         # Prepare the current middle winner while the stable run continues.
         # Never add a prediction to the selection until flush confirms it.
@@ -260,6 +269,7 @@ def sample_steps(files, folder, cfg, backend, writers=None):
         )
         if (
             image is None
+            or (following and continuous and t >= checkpoint)
             or predict
             or (
                 following
@@ -268,6 +278,8 @@ def sample_steps(files, folder, cfg, backend, writers=None):
                 and tail[-1][0] - begin >= 0.15
             )
         ):
+            if image is not None and t >= checkpoint:
+                checkpoint = int(t) + 1
             # Once the opening sharpness window has passed its winner is fixed.
             if first is not None and not emitted and tail[-1][0] - begin >= 0.15:
                 save(first, opening=begin == 0)
@@ -292,11 +304,14 @@ def sample_steps(files, folder, cfg, backend, writers=None):
             thumbnail = folder / f"probe-{count}.jpg"
             timeline.append(
                 dict(
-                    time=t, path=str(thumbnail), width=image.width, height=image.height
+                    time=t,
+                    path=str(thumbnail),
+                    width=image.height if angle % 180 else image.width,
+                    height=image.width if angle % 180 else image.height,
                 )
             )
         small, edge, detail, light, verdict = measure(
-            image, cfg, thumbnail, backend.scores, backend.probe_start
+            image, cfg, thumbnail, backend.scores, backend.probe_start, angle
         )
         while len(history) > 1 and t - history[1][0] >= 0.24:
             history.popleft()

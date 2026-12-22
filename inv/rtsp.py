@@ -1,8 +1,10 @@
 """One RTSP/TCP receiver per door session. Local producers publish on loopback."""
 
+import json
 import os, signal, socket, subprocess, time
 from contextlib import ExitStack
 from pathlib import Path
+from inv.replay_media import LOCAL_INPUT, describe
 from inv.log import DEBUG, DEV, log
 from inv.recorders import command, settings, inspect_clip
 
@@ -30,12 +32,23 @@ def wait_listen(receiver, url):
 SCALE_INSET = "scale=288:288:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=fast_bilinear"
 
 
-def camera_output(path, duration=None, keyframes=False):
+def camera_output(path, duration=None, keyframes=False, rotation=0):
     """Keep one tiny JPEG. Reuse decoded publisher frames where available."""
     # Reordered RTSP timestamps can regress. Give only the JPEG encoder
     # monotonic timestamps, leaving recorded packets untouched.
+    orient = {
+        0: "",
+        90: "transpose=cclock",
+        180: "hflip,vflip",
+        270: "transpose=clock",
+    }[rotation]
     stream = (
-        ["-map", "0:v:0", "-vf", "setpts=N/TB," + SCALE_INSET]
+        [
+            "-map",
+            "0:v:0",
+            "-vf",
+            "setpts=N/TB," + SCALE_INSET + ("," + orient if orient else ""),
+        ]
         if keyframes
         else ["-map", "[thumb]"]
     )
@@ -75,12 +88,49 @@ def preview_publisher(cmd, job, duration):
     cmd.extend(camera_output(job / "camera.jpg", duration))
 
 
-def receiver_command(url, job, local, segment_seconds=1, *, camera=False, follow=False):
+def receiver_command(
+    url,
+    job,
+    local,
+    segment_seconds=1,
+    *,
+    camera=False,
+    follow=False,
+    rotation=0,
+    continuous=False,
+):
     options = (
         ["-rtsp_flags", "listen", "-listen_timeout", "30"]
         if local
         else ["-timeout", "10000000"]
     )
+    # A phone's open GOPs can reference frames in the previous GOP.
+    # Keep one decoder context for the entire copy, even across keyframes.
+    if continuous:
+        output = [
+            "-f",
+            "matroska",
+            "-cluster_time_limit",
+            "50",
+            "-flush_packets",
+            "1",
+            str(job / "0000000.mkv"),
+        ]
+    else:
+        output = [
+            "-f",
+            "segment",
+            *(
+                ["-segment_format_options", "cluster_time_limit=50:flush_packets=1"]
+                if follow
+                else []
+            ),
+            "-segment_time",
+            str(segment_seconds),
+            "-reset_timestamps",
+            "1",
+            str(job / "%07d.mkv"),
+        ]
     return [
         "ffmpeg",
         "-v",
@@ -105,25 +155,47 @@ def receiver_command(url, job, local, segment_seconds=1, *, camera=False, follow
         # timestamp. Matroska refuses that packet and aborts the entire session.
         "-bsf:v",
         r"setts=pts=if(eq(PTS\,NOPTS)\,0\,PTS)",
-        "-f",
-        "segment",
-        # Bound the wait for a complete Matroska cluster without changing
-        # keyframes, encoded packets, or the segment time base.
+        *output,
         *(
-            ["-segment_format_options", "cluster_time_limit=50:flush_packets=1"]
-            if follow
+            camera_output(job / "camera.jpg", keyframes=True, rotation=rotation)
+            if camera
             else []
         ),
-        "-segment_time",
-        str(segment_seconds),
-        "-reset_timestamps",
-        "1",
-        str(job / "%07d.mkv"),
-        *(camera_output(job / "camera.jpg", keyframes=True) if camera else []),
     ]
 
 
-def file_publisher(source, url, start, duration, *, low_memory=False):
+def file_publisher(
+    source, url, start, duration, *, low_memory=False, direct_codec=None
+):
+    if direct_codec:
+        # Dolby Vision RPU metadata (NAL type 62) is unsupported by FFmpeg RTP.
+        # Leave all HEVC picture data and the HDR base layer intact.
+        return [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-xerror",
+            "-re",
+            "-readrate_initial_burst",
+            "0.001",
+            *LOCAL_INPUT,
+            "-i",
+            str(Path(source).resolve()),
+            "-map",
+            "0:v:0",
+            "-c:v",
+            "copy",
+            *(
+                ["-bsf:v", "filter_units=remove_types=62"]
+                if direct_codec == "hevc"
+                else []
+            ),
+            "-f",
+            "rtsp",
+            "-rtsp_transport",
+            "tcp",
+            url,
+        ]
     # Decode before publishing so phone display matrices survive the RTP boundary.
     clip = ["-t", str(duration)] if duration is not None else []
     return [
@@ -137,18 +209,9 @@ def file_publisher(source, url, start, duration, *, low_memory=False):
         "-re",
         "-ss",
         str(start),
-        *(
-            [
-                "-protocol_whitelist",
-                "file",
-                "-format_whitelist",
-                "mov,matroska,webm,avi,mp4,m4a,3gp,3g2,mj2",
-            ]
-            if os.getenv("FROST_TRACE_DIR") or Path(source).name == "source.video"
-            else []
-        ),
+        *LOCAL_INPUT,
         "-i",
-        source,
+        str(Path(source).resolve()),
         *clip,
         "-map",
         "0:v:0",
@@ -191,7 +254,10 @@ def record(
     # A replay may reuse a CSI or NVENC camera config. Its publisher always
     # uses the file codec, independent of live sensor and encoder settings.
     options = capture or {}
+    media = describe(source, start, duration) if file else None
+    direct = file and media["direct"]
     if file:
+        (job / "replay.json").write_text(json.dumps(media))
         options = {"segment_seconds": options.get("segment_seconds", 1)}
     c = settings(source, options)
     url = endpoint() if local else source
@@ -215,7 +281,9 @@ def record(
                 job,
                 local,
                 c["segment_seconds"],
-                camera=camera and (not local or gst),
+                continuous=direct,
+                camera=camera and (not local or gst or direct),
+                rotation=media["rotation"] if direct else 0,
                 follow=(capture or {}).get("follow_segments", False),
             )
         )
@@ -228,6 +296,7 @@ def record(
                     start,
                     duration,
                     low_memory=(capture or {}).get("low_memory", False),
+                    direct_codec=media["codec"] if direct else None,
                 )
                 if file
                 else command(source, c, job, synthetic, url=url)
@@ -257,7 +326,7 @@ def record(
                 )
                 producer.stdout.close()
             else:
-                if camera:
+                if camera and not direct:
                     preview_publisher(cmd, job, duration)
                 producer = spawn(cmd)
         else:

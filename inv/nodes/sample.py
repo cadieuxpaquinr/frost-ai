@@ -4,6 +4,7 @@ import cv2 as cv
 from pathlib import Path
 
 from inv import telemetry
+from inv.replay_media import rotation, upright
 
 
 def run(data, cfg):
@@ -56,6 +57,7 @@ def steps(files, folder, cfg):
 
         yield from adaptive_steps(files, folder, cfg)
         return
+    angle = rotation(folder)
     frames = []
     offset = 0
     for file in files:
@@ -77,6 +79,7 @@ def steps(files, folder, cfg):
                             ok, x = cap.retrieve()
                             if not ok:
                                 raise ValueError("decode error")
+                            x = upright(x, angle)
                             if batch is not None:
                                 batch["last"] = x
                             break
