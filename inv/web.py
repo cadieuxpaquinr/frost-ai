@@ -453,7 +453,10 @@ def handler(
             if (
                 service
                 and not dev
-                and self.path in ("/api/upload", "/api/door/open", "/api/door/close")
+                and (
+                    self.path == "/api/upload"
+                    or (control and self.path in ("/api/door/open", "/api/door/close"))
+                )
             ):
                 from inv.release import Conflict
 

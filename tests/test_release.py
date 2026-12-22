@@ -186,6 +186,14 @@ class ReleaseTests(TestCase):
                 )
                 for active, port in ((a, user), (b, dev)):
                     if active:
+                        self.assertEqual(
+                            request(port, "/api/door/open", "POST", {
+                                "Origin": f"http://127.0.0.1:{port}",
+                                "Content-Type": "application/json",
+                            }),
+                            404,
+                        )
+                    if active:
                         self.assertEqual(request(port, "/"), 200)
                     else:
                         with self.assertRaises(ConnectionRefusedError):
