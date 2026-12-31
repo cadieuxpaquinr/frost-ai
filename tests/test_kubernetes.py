@@ -70,3 +70,39 @@ class Chart(unittest.TestCase):
         ):
             with self.subTest(value=value):
                 self.assertNotEqual(helm("cheap", value).returncode, 0)
+
+    def test_restricted_security_and_credentials(self):
+        objs = self.render("cheap", "clientId=test,clusterId=test")
+        for (kind, name), obj in objs.items():
+            if kind != "Deployment":
+                continue
+            pod = obj["spec"]["template"]["spec"]
+            self.assertFalse(pod["automountServiceAccountToken"])
+            self.assertTrue(pod["securityContext"]["runAsNonRoot"])
+            self.assertEqual(
+                pod["securityContext"]["seccompProfile"]["type"], "RuntimeDefault"
+            )
+            for c in pod["containers"]:
+                self.assertFalse(c["securityContext"]["allowPrivilegeEscalation"])
+                self.assertEqual(c["securityContext"]["capabilities"]["drop"], ["ALL"])
+                mounts = {m["name"] for m in c.get("volumeMounts", [])}
+                self.assertEqual("discovery" in mounts, c["name"] == "broker")
+        meta = objs["Deployment", "frost"]["spec"]["template"]["metadata"]
+        self.assertEqual(
+            meta["annotations"]["azure.workload.identity/skip-containers"], "broker"
+        )
+
+    def test_camera_exposure(self):
+        for mode, port in (("file", None), ("segments", 22332), ("push", 8554)):
+            objs = self.render("optimal", "input=" + mode, "cameraCIDR=10.2.3.0/24")
+            rules = objs["NetworkPolicy", "frost-pipeline"]["spec"]["ingress"]
+            self.assertEqual(("Service", "frost-push") in objs, bool(port))
+            self.assertEqual(len(rules), 2 if port else 1)
+            if port:
+                svc = objs["Service", "frost-push"]["spec"]
+                self.assertEqual(svc["ports"][0]["port"], port)
+                self.assertEqual(rules[-1]["ports"][0]["port"], port)
+                self.assertEqual(
+                    rules[-1]["from"][0]["ipBlock"]["cidr"],
+                    svc["loadBalancerSourceRanges"][0],
+                )

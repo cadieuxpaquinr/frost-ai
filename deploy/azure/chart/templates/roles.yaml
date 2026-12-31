@@ -46,6 +46,11 @@ spec:
         {{- include "frost.labels" $ | nindent 8 }}
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ ternary 1000 10001 $gpu }}
+        runAsGroup: {{ ternary 1000 10001 $gpu }}
+        seccompProfile: {type: RuntimeDefault}
       enableServiceLinks: false
       terminationGracePeriodSeconds: 75
       {{ if $gpu }}
@@ -53,6 +58,9 @@ spec:
       {{ end }}
       containers:
       - name: model
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
         image: {{ $v.registry }}/{{ ternary $role "pipeline" $gpu }}:{{ $v.tag }}
         {{ if not $gpu }}
         command: [.venv/bin/python, -m, inv.aks, ocr]
@@ -98,9 +106,9 @@ metadata:
   labels:
     {{- include "frost.labels" $ | nindent 4 }}
 spec:
-  podSelector: {matchLabels: {inference: "true"}}
+  podSelector: {matchLabels: {app.kubernetes.io/instance: {{ $.Release.Name | quote }}, inference: "true"}}
   policyTypes: [Ingress]
   ingress:
   - from:
-    - podSelector: {matchLabels: {role: pipeline}}
+    - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ $.Release.Name | quote }}, role: pipeline}}
     ports: [{port: 8000}, {port: 8002}]

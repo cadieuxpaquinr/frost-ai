@@ -12,6 +12,7 @@ spec:
 ---
 apiVersion: v1
 kind: ServiceAccount
+automountServiceAccountToken: false
 metadata:
   name: frost
   labels:
@@ -68,17 +69,26 @@ spec:
         {{- include "frost.labels" . | nindent 8 }}
         {{ if and .Values.clientId (eq .Values.input "file") }}
         azure.workload.identity/use: "true"
+      annotations:
+        azure.workload.identity/skip-containers: broker
         {{ end }}
     spec:
       serviceAccountName: frost
-      securityContext: {fsGroup: 10001, runAsUser: 10001, runAsGroup: 10001}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
       enableServiceLinks: false
       terminationGracePeriodSeconds: 120
       containers:
       - name: pipeline
         image: &image {{ .Values.registry }}/pipeline:{{ .Values.tag }}
         args: ["--release"]
-        securityContext: &secure
+        securityContext:
           allowPrivilegeEscalation: false
           capabilities: {drop: [ALL]}
         env:
@@ -106,15 +116,34 @@ spec:
       - name: broker
         image: *image
         command: [.venv/bin/python, -m, inv.aks, broker]
-        securityContext: *secure
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - name: discovery
+          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          readOnly: true
         env:
         - {name: FROST_PROFILE, value: {{ .Values.profile }}}
         - {name: FROST_CAPACITY, value: {{ dict "detect" .Values.detect "visual" .Values.visual "gpu_limit" .Values.limit "fixed" .Values.fixed | toJson | quote }}}
       volumes:
+      - name: discovery
+        projected:
+          defaultMode: 0440
+          sources:
+          - serviceAccountToken: {path: token, expirationSeconds: 3600}
+          - configMap:
+              name: kube-root-ca.crt
+              items: [{key: ca.crt, path: ca.crt}]
+          - downwardAPI:
+              items:
+              - path: namespace
+                fieldRef: {fieldPath: metadata.namespace}
       - name: storage
         persistentVolumeClaim: {claimName: inventory}
       {{ if eq .Values.input "segments" }}
-      - {name: tls, secret: {secretName: frost-tls}}
+      - {name: tls, secret: {secretName: frost-tls, defaultMode: 0440}}
       {{ end }}
 {{ if ne .Values.input "file" }}
 ---
@@ -128,7 +157,29 @@ metadata:
     service.beta.kubernetes.io/azure-load-balancer-internal: "true"
 spec:
   type: LoadBalancer
+  externalTrafficPolicy: Local
   loadBalancerSourceRanges: [{{ required "cameraCIDR required" .Values.cameraCIDR | quote }}]
   selector: {app.kubernetes.io/instance: {{ $.Release.Name | quote }}, role: pipeline}
   ports: [{port: {{ ternary 8554 22332 (eq .Values.input "push") }}}]
 {{ end }}
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frost-pipeline
+  labels:
+    {{- include "frost.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/instance: {{ .Release.Name | quote }}, role: pipeline}}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: kube-system}
+    ports: [{port: 18889}]
+  {{ if ne .Values.input "file" }}
+  - from:
+    - ipBlock: {cidr: {{ .Values.cameraCIDR | quote }}}
+    ports: [{port: {{ ternary 8554 22332 (eq .Values.input "push") }}}]
+  {{ end }}

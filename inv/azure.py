@@ -170,6 +170,17 @@ class Cloud:
             "--set",
             "nodeSelector.agentpool=gpu",
         )
+        if not run(
+            "kubectl",
+            "get",
+            "namespace",
+            "frost",
+            "--ignore-not-found",
+            "-o",
+            "name",
+            capture=True,
+        ):
+            run("kubectl", "create", "-f", ROOT / "namespace.yaml")
         self.identity()
 
     def identity(self):
