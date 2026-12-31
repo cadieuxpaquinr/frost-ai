@@ -171,10 +171,10 @@ class Runtime:
             (self.root / (k + self.suffix + ".pid")).unlink(missing_ok=True)
 
     def recognize(self, views, **options):
-        from inv.flow import Flow
+        from inv.flow import make_flow
 
         if self.flow is None:
-            self.flow = Flow(self)
+            self.flow = make_flow(self)
         try:
             return self.flow.run(views, **options)
         except BaseException:
