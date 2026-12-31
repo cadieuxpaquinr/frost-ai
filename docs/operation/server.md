@@ -28,7 +28,7 @@ These are the server defaults. The example camera URL only applies to pull mode.
 
 Upload one door cycle from [Inventory](http://127.0.0.1:22330/) or run these commands in another terminal.
 
-```sh
+```shell
 ./inventory submit /path/to/video.mov
 ./inventory status
 ./inventory status SESSION_ID
@@ -42,7 +42,7 @@ Set `user.server.input` to `pull` and `user.source` to the camera's RTSP URL, V4
 
 A sensor can send the same events directly to the control API.
 
-```sh
+```shell
 curl -fsS --user frost -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:22332/api/door/open
 # When the door closes
 curl -fsS --user frost -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:22332/api/door/close
@@ -52,7 +52,7 @@ curl -fsS --user frost -H 'Content-Type: application/json' -d '{}' http://127.0.
 
 Set `user.server.input` to `push`. Publish one RTSP/TCP stream per door cycle. The first recorded segment starts a session. Disconnect to finish it. A network disconnect also ends the session. Wait for `ready: true` and `capturing: null` in `./inventory status` before connecting another publisher.
 
-```sh
+```shell
 ffmpeg -re -i recording.mp4 -an -c:v libx264 -tune zerolatency \
   -force_key_frames 'expr:gte(t,n_forced*1)' -f rtsp -rtsp_transport tcp \
   rtsp://127.0.0.1:8554/inventory
@@ -93,7 +93,7 @@ The template hides home directories, `/mnt` and common management sockets. It re
 
 From the checkout, adapt the unit path to your installation. The unit reads the checkout's config.yaml. Shell exports do not automatically reach systemd. Add service-specific overrides with `systemctl --user edit frost.service` if needed.
 
-```sh
+```shell
 mkdir -p ~/.config/systemd/user
 sed "s|%h/frost-ai|$PWD|g" deploy/frost.service > ~/.config/systemd/user/frost.service
 systemctl --user daemon-reload

@@ -10,7 +10,7 @@ Use 64-bit Ubuntu 24.04 and Python 3.12. On Jetson Orin install JetPack 7.2.x (L
 
 Install uv, then run these commands from the project root.
 
-```sh
+```shell
 sudo apt-get install curl ffmpeg libportaudio2 libgl1 libglib2.0-0
 ./install.sh
 ./inventory hardware
@@ -29,7 +29,7 @@ For an existing FP16 or INT8 installation, keep its index. Build a separate FP32
   precision: fp32
 ```
 
-```sh
+```shell
 ./inventory catalog index --config cpu.local.yaml --folder gallery --resume
 ```
 
@@ -59,7 +59,7 @@ Inspect recording.json in the job directory for the first segment's codec, dimen
 
 Download weights, build the FP16 gallery and configure a CSI source first. This command records an eight-second camera sample, tests the models with generated images, and replays the sample against a temporary inventory. Temporary footage and test state are discarded. Output includes backend metrics, measured camera mode and sampled process-tree RSS, which may count shared pages more than once.
 
-```sh
+```shell
 .venv/bin/python -m tools.validate_jetson --config camera.local.yaml
 ```
 

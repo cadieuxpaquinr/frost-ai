@@ -57,7 +57,7 @@ Preserve the original observation, affected revision, reproduction and expected 
 
 After the regression check passes, replace the open marker with **Fixed on YYYY/MM/DD in commit `<short hash>`.** Use the date and abbreviated hash of the implementation commit. Add the marker in a follow-up commit once the hash exists. Include the check and its outcome.
 
-If a fix is reverted, append the date and reverting commit. If an issue is superseded, link the replacement ID. For dropped or unreproduced issues, record the decision or test conditions. Keep the original evidence available.
+If a fix is reverted, append the date and reverting commit. If an issue is superseded, link the replacement ID. For other outcomes, start the resolution with `Dropped`, `Superseded` or `Could not reproduce` and record the decision or test conditions. Keep the original evidence available.
 
 ## Verify changes
 

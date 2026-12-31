@@ -3,6 +3,7 @@
 import re
 import tomllib
 import unittest
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -50,6 +51,42 @@ class Documentation(unittest.TestCase):
                 else:
                     self.assertEqual(
                         content.strip().splitlines()[0], "# " + meta["title"]
+                    )
+
+    def test_code_examples(self):
+        for path in DOCS.rglob("*.md"):
+            with self.subTest(page=path.relative_to(ROOT)):
+                fence = None
+                language = None
+                for number, line in enumerate(path.read_text().splitlines(), 1):
+                    line = line.strip()
+                    if fence:
+                        if line == fence:
+                            fence = None
+                        elif language in {"shell", "sh", "bash"}:
+                            self.assertFalse(line.startswith("$ "), number)
+                    elif match := re.match(r"^(`{3,}|~{3,})(.*)", line):
+                        fence, info = match.groups()
+                        self.assertTrue(
+                            info.strip(), f"Unlabeled block at line {number}"
+                        )
+                        language = info.split()[0]
+                self.assertIsNone(fence, "Unclosed code block")
+
+    def test_issue_markers(self):
+        for path in (DOCS / "issues").glob("frost-*.md"):
+            with self.subTest(issue=path.name):
+                text = body(path)
+                if "**Open.**" in text:
+                    continue
+                marker = re.search(
+                    r"Fixed on (\d{4}/\d{2}/\d{2}) in commit `[0-9a-f]{7,39}`\.", text
+                )
+                if marker:
+                    datetime.strptime(marker[1], "%Y/%m/%d")
+                else:
+                    self.assertRegex(
+                        text, r"(?im)^\**(dropped|superseded|could not reproduce)\b"
                     )
 
     def test_local_links(self):

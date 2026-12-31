@@ -69,7 +69,7 @@ Set `development.log_level` in `config.yaml` and restart running services. The s
 
 The CLI flag takes priority over `FROST_LOG_LEVEL`, then YAML. A command-line override also applies to child processes. These examples leave the file unchanged.
 
-```sh
+```shell
 ./inventory start --log-level debug 2>session.log
 FROST_LOG_LEVEL=release .venv/bin/python -m inv.web
 ```

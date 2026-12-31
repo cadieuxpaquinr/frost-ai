@@ -14,6 +14,8 @@ Run the documentation tests from the repository root after [installing dependenc
 
 Expect `OK`. For a failure, use the page, link or task named by the test to locate the mismatch. Follow the [documentation rules](../rules.md) when correcting it.
 
+The checks cover OKF metadata, index coverage, local links, backlog entries, fenced code labels and shell prompts. For issue records, they check the resolution marker and date format. Verify the fixing commit against Git history during review.
+
 Inspect the rendered headings, tables and code blocks. Follow links to the relevant implementation and check the examples against the stated profile. Record any hardware or service required for checks you could not run.
 
 ## FROST-0017

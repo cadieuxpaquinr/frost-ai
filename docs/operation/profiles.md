@@ -16,7 +16,7 @@ The web process reads `user.web` and `development.web` on startup. Development r
 
 `./inventory profiles` lists processing presets. These are independent of the hardware profile passed to install.sh. Run the installer again after upgrading to install PyAV for adaptive decoding.
 
-```sh
+```shell
 ./inventory replay clip.mov --profile fast
 ./inventory start --profile Legacy_00
 ./inventory benchmark --profile fast --config site.local.yaml --scenario cases.local.yaml

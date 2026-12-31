@@ -12,7 +12,7 @@ Start with the replay test. It uses a generated video and a stand-in product, so
 
 Run these commands in a Linux terminal. On Windows, use Ubuntu inside WSL2.
 
-```sh
+```shell
 uname -m
 df -h .
 ```
@@ -31,7 +31,7 @@ Run FROST as a regular Linux user. Startup rejects root, mismatched real, effect
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and the system packages. These commands install the Ubuntu packages and check that uv is available.
 
-```sh
+```shell
 sudo apt-get update
 sudo apt-get install -y git curl util-linux ffmpeg libportaudio2 libgl1 libglib2.0-0
 uv --version
@@ -39,14 +39,14 @@ uv --version
 
 Skip the clone step if you already have the repository.
 
-```sh
+```shell
 git clone https://github.com/cadieuxpaquinr/frost-ai.git
 cd frost-ai
 ```
 
 Run all remaining commands from the repository root. The installer detects the platform, creates two Python 3.12 environments, creates `config.yaml` if missing and checks the hardware.
 
-```sh
+```shell
 ./install.sh
 bash tests/replay.sh
 ```
@@ -76,7 +76,7 @@ Use `--profile fast` for one command. Exported `FROST_*` variables override YAML
 
 Review the [model and data licenses](../reference/third-party-notices.md), then download the weights and verify their hashes.
 
-```sh
+```shell
 .venv/bin/python tools/assets.py
 .venv/bin/python tools/assets.py --check
 ```
@@ -89,7 +89,7 @@ If verification fails, rerun the download command. It skips files that already m
 
 For a first test, pick a product you have on hand. Take a clear photo of its front, separate from your test video. Use its barcode as the filename and keep any leading zeros.
 
-```sh
+```shell
 mkdir -p gallery
 ```
 
@@ -103,7 +103,7 @@ For example, pair `gallery/0012345678901.jpg` with this entry in `gallery/metada
 
 You can also [fetch Canadian product photos](../reference/recognition.md#catalog). A random sample may have little overlap with your fridge.
 
-```sh
+```shell
 ./inventory catalog index --folder gallery --resume
 ```
 
@@ -113,7 +113,7 @@ Check that the index contains your product. FROST skips photos without matching 
 
 Record one door opening with a fixed camera. Start with a clear view of the shelf, add the product and move your hand away before ending the clip. Replace the example path with your recording.
 
-```sh
+```shell
 ./inventory replay /path/to/fridge.mp4 --simulate-door
 ./inventory list
 ./inventory list --pending
@@ -129,13 +129,13 @@ Skip this step for video-only use. Set `user.source` in `config.yaml` to an RTSP
 
 Run one service per storage ID. Start it in one terminal.
 
-```sh
+```shell
 ./inventory start
 ```
 
 In a second terminal, simulate the door opening. Move an item, check the provisional inventory, then close the door.
 
-```sh
+```shell
 ./inventory door open
 ./inventory list --provisional
 ./inventory door close
@@ -149,7 +149,7 @@ Processing begins as complete segments arrive. Short sessions may close before a
 
 Run the web server in a separate terminal and leave it running.
 
-```sh
+```shell
 .venv/bin/python -m inv.web
 ```
 
@@ -162,13 +162,13 @@ Both apps default to localhost over HTTP. Sign in as `frost`. After the first re
 
 After building your catalog, stop any standalone camera or web process using the same storage or ports. Start FROST in one terminal.
 
-```sh
+```shell
 ./inventory --release
 ```
 
 In another terminal, submit a recording of one door cycle. This updates your actual inventory.
 
-```sh
+```shell
 ./inventory submit /path/to/video.mov
 ./inventory status
 ./inventory list
