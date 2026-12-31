@@ -1,7 +1,5 @@
 # Set up FROST
 
-For AKS deployments, follow the [Azure setup and operating guide](docs/azure-operations.md). The local installation instructions below apply to workstation inference.
-
 Start with the replay test. It uses a generated video and a stand-in product, so you can check the full inventory cycle before downloading models or connecting a camera.
 
 ## 1. Check the machine

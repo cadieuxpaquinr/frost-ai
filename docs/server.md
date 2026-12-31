@@ -1,7 +1,5 @@
 # Run FROST as a server
 
-See [Azure ingestion](azure.md) for private RTSP and resumable HTTPS segments in AKS.
-
 Run `./inventory --release` from the checkout after [setup](../SETUP.md). Keep it running across door cycles. One server owns one storage and one camera angle. It starts the enabled web apps and a separate HTTP control API. Stop it with Ctrl+C or SIGTERM.
 
 Choose **one** input in `config.yaml` and restart to switch. Keep the same storage, config file and control address in every terminal. Exported environment variables override YAML for that process.

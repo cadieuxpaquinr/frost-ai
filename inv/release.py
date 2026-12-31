@@ -103,7 +103,6 @@ class Server:
         with self.guard:
             return dict(
                 mode=self.opts.input,
-                uploading=self.uploading.locked(),
                 ready=not self.stop.is_set()
                 and (self.opts.input != "push" or bool(self.live or self.listener)),
                 active=self.active.name if self.active else None,
@@ -267,9 +266,6 @@ class Server:
                 self.last = row
                 self.cleanup(job, row["state"])
             else:
-                if row["mode"] == "segments" and not (job / "closed").exists():
-                    self.live = job
-                    (job / "failed").unlink(missing_ok=True)
                 self.waiting.append(job)
         if any(job not in self.waiting for job in pending(self.root)):
             raise ValueError(
@@ -332,8 +328,6 @@ class Server:
                     RELEASE,
                     f"Session {job.name} attempt={attempt + 1} failed ({reason})",
                 )
-                if self.stop.is_set() and row["mode"] == "segments":
-                    return
                 while self.live == job:
                     time.sleep(0.05)
         state = recover(self.root, job)
@@ -389,19 +383,12 @@ class Server:
                 pid.write_text(str(os.getpid()))
                 stack.callback(pid.unlink, missing_ok=True)
                 self.spawn(self.analyze)
-                if os.getenv("FROST_IDLE_CLUSTER") and self.opts.input == "file":
-                    from inv.idle import watch
-
-                    self.spawn(watch, self, self.cfg["azure"]["idle_minutes"] or 30)
                 if self.opts.input == "push":
                     self.spawn(self.push)
                 self.stop.wait()
                 with self.guard:
                     if self.live and self.opts.input == "pull":
                         (self.live / "close").touch()
-                    if self.live and self.opts.input == "segments":
-                        (self.live / "failed").touch()
-                        self.live = None
                 for t in self.threads:
                     t.join()
             if self.crashed:
@@ -419,9 +406,7 @@ def client(cfg, command, args, config=None):
 
     o = Options.read(cfg)
     headers = {}
-    if not access.local(o.control_host) or access.require_local(
-        master.web_options(config)
-    ):
+    if not access.local(o.control_host) or access.require_local(master.web_options(config)):
         headers["Authorization"] = access.basic(access.key("control"))
     conn = HTTPConnection(
         o.control_host if o.control_host != "0.0.0.0" else "127.0.0.1",
@@ -460,9 +445,7 @@ def client(cfg, command, args, config=None):
             raise ValueError("Expected submit FILE, status [ID] or door open|close")
         response = conn.getresponse()
         if response.status == 401:
-            raise ValueError(
-                "Control login required. Check the configuration and control.key."
-            )
+            raise ValueError("Control login required. Check the configuration and control.key.")
         data = json.load(response)
         if response.status >= 400:
             raise ValueError(data.get("error", "Request failed"))

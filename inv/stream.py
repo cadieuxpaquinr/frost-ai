@@ -239,13 +239,12 @@ class Continuous(Evidence):
 
     def schedule(self, r, report, folder, final):
         from itertools import count
-        from inv.flow import make_flow
+        from inv.flow import Flow
 
         self.report = report
         _, selection = self.advance(r, None, folder)
         if r.flow is None:
-            r.flow = make_flow(r)
-        r.flow.closing = final
+            r.flow = Flow(r)
         context = r.session, r.correlation, r.parent
         pending = {}
         active = set()
@@ -268,21 +267,11 @@ class Continuous(Evidence):
             active.add((candidate["group"], candidate["path"]))
             early = r.flow.crop(context, candidate, self.crops)
             forecast = report.get("forecast")
-            if (
-                forecast
-                and (not r.cfg["settings"]["triton"].get("azure") or r.flow.eager)
-                and forecast["time"] > candidate["time"]
-            ):
+            if forecast and forecast["time"] > candidate["time"]:
                 view = r.call("quality", frames=[forecast])["frames"][0]
                 view["group"] = candidate["group"]
                 active.add((view["group"], view["path"]))
                 r.flow.crop(context, view, self.crops, early=False)
-        if r.cfg["settings"]["triton"].get("azure"):
-            # Only confirmed groups gate publication. Retire stale predictions.
-            early = None
-            for key, frame in self.crops.items():
-                if key not in active and frame.speculative:
-                    frame.obsolete = True
         self.groups = pending
         self.crops = {k: f for k, f in self.crops.items() if k in active}
         return Pending(

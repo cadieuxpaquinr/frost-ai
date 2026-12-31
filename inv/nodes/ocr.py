@@ -98,17 +98,6 @@ def run(d, c):
     name = c.get("reader", "server")
     if name not in READERS:
         raise ValueError("unsupported OCR")
-    if c.get("triton", {}).get("azure"):
-        from inv.aks import read as remote
-        from inv.slots import stage
-
-        cfg = c["triton"]
-        pool = stage(dict(cfg, slots={"ocr_cpu": c["ocr_workers"]}), "ocr_cpu")
-        for (i, _), text in zip(
-            jobs, pool.map(lambda j: remote(cfg, j[1]), jobs), strict=True
-        ):
-            out[i].append(text)
-        return dict(texts=out)
     if c.get("triton") and c.get("ocr_backend") == "cpu":
         model, dispatch = cpu_pool(
             name, c["ocr_workers"], c["triton"]["queue_depth"], c.get("ocr_threads", 2)

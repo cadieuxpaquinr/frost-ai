@@ -2,7 +2,7 @@
 
 FROST tracks what’s in your fridge with one fixed camera. When you reach in, it compares the shelves before and after. It updates your inventory when the door closes.
 
-FROST runs locally by default. The optional [Azure deployment](docs/azure.md) offers [cheap and optimal profiles](docs/azure-profiles.md) with a dedicated GPU per inference pod. Live cameras and video replays share the same RTSP pipeline, so recognition can start during recording. Door signals are simulated.
+Everything runs locally. Live cameras and video replays share the same RTSP pipeline, so recognition can start during recording. Door signals are simulated.
 
 ## Inventory
 

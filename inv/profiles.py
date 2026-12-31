@@ -7,8 +7,6 @@ from inv import master
 from inv.recorders import segment_seconds
 
 PROFILES = {
-    "cheap": "profiles/cheap.yaml",
-    "optimal": "profiles/optimal.yaml",
     "general": "inventory.yaml",
     "Legacy_00": "profiles/packaged.yaml",
     "fast": "profiles/fast.yaml",
@@ -27,9 +25,6 @@ def merge(base, overrides):
 
 def read(path):
     data = master.document(path)
-    if "azure" in data and data.get("profile") == "triton":
-        data.pop("profile")
-        data = merge(read(PROFILES["triton"]), data)
     user = data.pop("user", {})
     user.pop("web", None)
     if "gallery" in user:
@@ -213,29 +208,6 @@ def load(profile=None, config=None, *, release=False):
         )
         if c["ocr_backend"] == "cpu":
             c["triton"]["cpu_reader"] = c["reader"]
-    if "azure" in cfg:
-        a = cfg["azure"]
-        if (
-            not isinstance(a, dict)
-            or a.get("name") not in ("cheap", "optimal")
-            or any(
-                type(a.get(k)) is not int or a[k] < 1
-                for k in ("detect", "visual", "gpu_limit", "ocr_limit")
-            )
-            or a["detect"] + a["visual"] > a["gpu_limit"]
-            or not c.get("triton")
-            or c["ocr_backend"] != "cpu"
-            or c["reader"] != "v6-small"
-            or not all(c[k] for k in ("parallel_crops", "always_ocr", "streaming"))
-        ):
-            raise ValueError("Invalid Azure profile")
-        c["triton"]["azure"] = a
-        c["decoder"], c["gpu_probes"] = "cpu", False
-    mode = os.getenv("FROST_REPLAY_MODE", "realtime")
-    if mode not in ("realtime", "accelerated"):
-        raise ValueError("Expected realtime or accelerated replay")
-    if mode == "accelerated":
-        cfg.setdefault("capture", {})["accelerated"] = True
     if os.getenv("FROST_GALLERY"):
         c["gallery"] = os.environ["FROST_GALLERY"]
     return cfg

@@ -252,7 +252,7 @@ def continuous(cfg, root, job, r, stream):
     from collections import deque
     from inv.slots import Slots
     from inv.stream import Continuous
-    from inv.flow import make_flow
+    from inv.flow import Flow
 
     with closing(db(root)) as con:
         r.history = history(con)
@@ -274,7 +274,7 @@ def continuous(cfg, root, job, r, stream):
             if cfg["settings"].get("hands", True) and "hands" not in r.live:
                 r.start("hands", prepare=True)
             if r.flow is None:
-                r.flow = make_flow(r)
+                r.flow = Flow(r)
                 r.flow.prepare()
         with Slots("publish", 1, depth) as queue:
             try:

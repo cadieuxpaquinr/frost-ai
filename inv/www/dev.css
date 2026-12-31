@@ -263,7 +263,3 @@ h2,.rates strong,.rates b{font-size:14px}
   .savebar {padding:10px 0;gap:6px}
   .config .panel {padding:14px}
 }
-
-#azure{padding:12px 16px}
-#azure summary{cursor:pointer;color:var(--ice);font-weight:650}
-#azure div{margin:10px auto;white-space:pre-line;font:13px/1.8 ui-monospace,monospace}

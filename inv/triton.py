@@ -1,4 +1,4 @@
-"""Local and broker-directed binary HTTP transport. No local inference or driver imports."""
+"""Loopback-only binary HTTP transport. No local inference or driver imports."""
 
 import math
 import os
@@ -158,31 +158,6 @@ def check_layout(role, metadata, compact=False):
 
 
 def check(cfg):
-    if cfg.get("azure"):
-        from inv.aks import request, status
-
-        if not status()["roles"]["ocr"]["ready"]:
-            raise RuntimeError("OCR unavailable")
-        result = {}
-        for role in ("detect", "visual"):
-
-            def check_one(host):
-                c = client(host, cfg["timeout"])
-                name = cfg["models"][role]
-                if not c.is_model_ready(name):
-                    raise RuntimeError(name)
-                check_layout(role, c.get_model_metadata(name))
-                groups = c.get_model_config(name)["instance_group"]
-                if (
-                    len(groups) != 1
-                    or groups[0]["kind"] != "KIND_GPU"
-                    or groups[0]["count"] != 1
-                ):
-                    raise RuntimeError("One GPU instance per pod required")
-                return name
-
-            result[role] = request(cfg, role, check_one)
-        return dict(server="AKS", models=result, capacity=status())
     c = connect(cfg)
     if not c.is_server_ready():
         raise RuntimeError("Triton is not ready")
@@ -195,8 +170,7 @@ def check(cfg):
             hint = (
                 " Deploy the FP16 graph or select the previous FP32 model "
                 "with FROST_TRITON_DETECT=frost_ground."
-                if name == "frost_ground_fp16"
-                else ""
+                if name == "frost_ground_fp16" else ""
             )
             raise RuntimeError(f"Triton model {name} is unavailable.{hint}")
         check_layout(key, c.get_model_metadata(name), cfg.get("compact_ctc", False))
@@ -249,25 +223,9 @@ def infer(cfg, role, array):
     )
     inp.set_data_from_numpy(np.ascontiguousarray(array), binary_data=True)
     log(DEBUG, f"Triton request model={name} shape={array.shape} dtype={array.dtype}")
-
-    def send(c):
-        return c.infer(
-            name, [inp], outputs=[InferRequestedOutput(key, binary_data=True)]
-        )
-
-    if cfg.get("azure"):
-        from inv.aks import request
-        from tritonclient.utils import InferenceServerException
-
-        def issue(host):
-            try:
-                return send(client(host, cfg["timeout"]))
-            except InferenceServerException as exc:
-                raise RuntimeError(str(exc)) from exc
-
-        response = request(cfg, role, issue)
-    else:
-        response = send(connect(cfg))
+    response = connect(cfg).infer(
+        name, [inp], outputs=[InferRequestedOutput(key, binary_data=True)]
+    )
     result = response.as_numpy(key)
     if result is None or not np.isfinite(result).all():
         raise ValueError(f"Missing or non-finite output from {name}")
