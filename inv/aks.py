@@ -151,6 +151,7 @@ def broker():
     from inv.profiles import load
 
     a = load()["azure"]
+    a.update(json.loads(os.getenv("FROST_CAPACITY", "{}")))
     pool = Pool()
 
     class Lease(StreamRequestHandler):
