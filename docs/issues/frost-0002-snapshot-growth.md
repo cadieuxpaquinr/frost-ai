@@ -20,3 +20,9 @@ description: "Removed units cause cumulative snapshot data to grow quadratically
 ## Investigation at `78d6c95`
 
 An unclear session returned every input unit before matching began. In a temporary database, each iteration passed the previous inventory through that path, appended one present unit with a 1,024-value descriptor, finalized the session and called `remove_unit`. The sum of `length(data)` across sessions grew by a factor of 3.96 from 50 to 100 sessions. The CLI also depended on those copies because `explain` searched only the latest snapshot.
+
+## Acceptance criteria
+
+Filter terminal `removed` rows when preparing a new session and when invoking reconciliation directly. Keep the removal transition in its own snapshot. Read older finalized snapshots on demand for `explain` and apply user corrections by ID. Existing databases must work without rewriting history.
+
+At a fixed number of active units, doubling manual or automatic removal cycles must approximately double cumulative JSON. Restore a SQLite backup with old rows and check history, corrections, pending units, removal confirmation and duplicate finalization.
