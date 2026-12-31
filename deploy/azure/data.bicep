@@ -17,3 +17,17 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     supportsHttpsTrafficOnly: true
   }
 }
+
+// Retain audit records when disposable compute is destroyed.
+resource audit 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: '${name}-audit'
+  location: resourceGroup().location
+  properties: {
+    sku: { name: 'PerGB2018' }
+    retentionInDays: 30
+    features: {
+      disableLocalAuth: true
+    }
+  }
+}
+output workspaceId string = audit.id

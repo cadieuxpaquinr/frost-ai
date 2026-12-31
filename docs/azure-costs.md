@@ -5,3 +5,5 @@ Reference Linux pay-as-you-go rates in CAD from the [Azure retail API](https://l
 Multiply node rates by allocated hours, including startup, warm-up, scale-down delays and idle time. Divide by completed suites. Add retained disks, registry, blobs, snapshots, network, monitoring and taxes separately. The dev gui uses ready pod counts as a compute proxy. Cluster billing can exceed that estimate while capacity is pending or being released. The entire cluster can have up to six GPU nodes. Helm limits requested GPUs for each release.
 
 Stopping AKS releases VM compute. Persistent resources still cost money. Use dedicated benchmark clusters, verify shutdown in Azure, configure subscription budget alerts and review Cost Management for actual billed amounts.
+
+Provisioning creates a Log Analytics workspace in the data group for administrative audit and authentication events. Budget for ingestion and any applicable retention fees separately. The workspace survives compute teardown, with 30 days of configured retention. Check [Azure Monitor pricing](https://azure.microsoft.com/en-ca/pricing/details/monitor/) for current rates.

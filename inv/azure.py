@@ -10,6 +10,38 @@ RESULTS = Path("results/azure")
 TAG = "0.14.0"
 
 
+def access_parameters():
+    """Reject missing or ambiguous access boundaries before creating resources."""
+    from ipaddress import IPv4Network
+    from uuid import UUID
+
+    try:
+        group = UUID(os.environ["FROST_AZURE_ADMIN_GROUP"])
+        if not group.int:
+            raise ValueError
+    except (KeyError, ValueError) as exc:
+        raise ValueError(
+            "Set FROST_AZURE_ADMIN_GROUP to the Entra administrator group object ID"
+        ) from exc
+    try:
+        ranges = [
+            IPv4Network(value.strip())
+            for value in os.environ["FROST_AZURE_API_CIDRS"].split(",")
+        ]
+        if any(
+            not net.prefixlen or not net.is_global or net.is_multicast for net in ranges
+        ):
+            raise ValueError
+    except (KeyError, ValueError) as exc:
+        raise ValueError(
+            "Set FROST_AZURE_API_CIDRS to comma-separated public administrator egress networks"
+        ) from exc
+    return [
+        "adminGroup=" + str(group),
+        "apiRanges=" + json.dumps([str(net) for net in ranges]),
+    ]
+
+
 def rate(gpus):
     return round(1.0994 + 0.836 * gpus, 4)
 
@@ -137,12 +169,36 @@ class Cloud:
         RESULTS.mkdir(parents=True, exist_ok=True)
         config = str((RESULTS / (self.name + ".kube")).resolve())
         os.environ["KUBECONFIG"] = config
-        self.aks("get-credentials", "--file", config, "--overwrite-existing")
+        self.aks(
+            "get-credentials",
+            "--file",
+            config,
+            "--overwrite-existing",
+            "--format",
+            "exec",
+        )
+        os.chmod(config, 0o600)
+        if self.aks("show", "--query", "aadProfile.managed").lower() == "true":
+            run(
+                "kubelogin",
+                "convert-kubeconfig",
+                "--kubeconfig",
+                config,
+                "-l",
+                "azurecli",
+            )
 
     def provision(self):
+        import shutil
+
+        params = access_parameters()
+        for tool in ("az", "kubectl", "kubelogin", "helm"):
+            if not shutil.which(tool):
+                raise ValueError(f"Install {tool} before provisioning")
+        workspace = ""
         for g, f in ((self.data, "data"), (self.group, "main")):
             self.az("group", "create", "-n", g, "-l", "canadacentral")
-            self.az(
+            output = self.az(
                 "deployment",
                 "group",
                 "create",
@@ -152,7 +208,16 @@ class Cloud:
                 ROOT / (f + ".bicep"),
                 "--parameters",
                 "name=" + self.name,
+                *(
+                    ["--query", "properties.outputs.workspaceId.value"]
+                    if f == "data"
+                    else [*params, "workspaceId=" + workspace]
+                ),
             )
+            if f == "data":
+                workspace = output
+                if not workspace.startswith("/subscriptions/"):
+                    raise RuntimeError("Missing audit workspace ID")
         self.aks("update", "--attach-acr", self.name)
         self.connect()
         run(

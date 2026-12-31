@@ -2,6 +2,17 @@ param name string
 param location string = resourceGroup().location
 param maxGpu int = 6
 
+@description('Microsoft Entra security group for AKS administrators')
+@minLength(36)
+@maxLength(36)
+param adminGroup string
+
+@description('Canonical administrator public egress CIDR ranges')
+@minLength(1)
+param apiRanges array
+
+param workspaceId string
+
 resource cluster 'Microsoft.ContainerService/managedClusters@2025-04-01' = {
   name: name
   location: location
@@ -13,6 +24,18 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2025-04-01' = {
   properties: {
     dnsPrefix: name
     enableRBAC: true
+    disableLocalAccounts: true
+    aadProfile: {
+      managed: true
+      adminGroupObjectIDs: [adminGroup]
+    }
+    apiServerAccessProfile: {
+      authorizedIPRanges: apiRanges
+    }
+    autoUpgradeProfile: {
+      upgradeChannel: 'patch'
+      nodeOSUpgradeChannel: 'NodeImage'
+    }
     oidcIssuerProfile: { enabled: true }
     securityProfile: {
       workloadIdentity: { enabled: true }
@@ -53,3 +76,22 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2025-04-01' = {
   }
 }
 output kubelet string = cluster.properties.identityProfile.kubeletidentity.objectId
+
+resource audit 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'frost-security'
+  scope: cluster
+  properties: {
+    workspaceId: workspaceId
+    logAnalyticsDestinationType: 'Dedicated'
+    logs: [
+      {
+        category: 'kube-audit-admin'
+        enabled: true
+      }
+      {
+        category: 'guard'
+        enabled: true
+      }
+    ]
+  }
+}

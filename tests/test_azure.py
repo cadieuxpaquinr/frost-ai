@@ -174,3 +174,50 @@ class Azure(unittest.TestCase):
                 patch("inv.idle.fcntl.flock"),
             ):
                 self.assertEqual(inactive(), expected)
+
+    def test_access_boundaries(self):
+        from inv.azure import access_parameters
+
+        group = "11111111-2222-3333-4444-555555555555"
+        with patch.dict(os.environ, {"FROST_AZURE_ADMIN_GROUP": group}, clear=True):
+            for network in (
+                "",
+                "0.0.0.0/0",
+                "10.0.0.0/8",
+                "8.8.8.1/24",
+                "169.254.169.254/32",
+            ):
+                os.environ["FROST_AZURE_API_CIDRS"] = network
+                with self.assertRaises(ValueError):
+                    access_parameters()
+            os.environ["FROST_AZURE_API_CIDRS"] = "8.8.8.8/32"
+            self.assertEqual(
+                access_parameters(), ["adminGroup=" + group, 'apiRanges=["8.8.8.8/32"]']
+            )
+            del os.environ["FROST_AZURE_ADMIN_GROUP"]
+            with self.assertRaises(ValueError):
+                access_parameters()
+
+    def test_secure_provisioning(self):
+        from inv.azure import Cloud
+        from unittest.mock import Mock
+
+        cloud = Cloud(Mock(profile="cheap"))
+        cloud.name = "testfrost"
+        cloud.az = Mock(side_effect=["", "/subscriptions/test/audit", "", ""])
+        cloud.aks = Mock()
+        cloud.connect = Mock()
+        cloud.identity = Mock()
+        with (
+            patch("inv.azure.run"),
+            patch("shutil.which", return_value="ok"),
+            patch(
+                "inv.azure.access_parameters",
+                return_value=["adminGroup=g", "apiRanges=[]"],
+            ),
+        ):
+            cloud.provision()
+        args = cloud.az.call_args.args
+        self.assertIn("workspaceId=/subscriptions/test/audit", args)
+        self.assertIn("adminGroup=g", args)
+        self.assertIn("apiRanges=[]", args)

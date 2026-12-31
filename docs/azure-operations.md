@@ -1,9 +1,11 @@
 # Azure operations
 
-Use a dedicated subscription resource group pair. Set FROST_AZURE_NAME to a globally unique lowercase alphanumeric name starting with a letter (5–23 characters). It names the AKS cluster, registry and storage account. The commands assume permission to provision compute, register identities, assign roles, push to ACR and read/write blobs. Grant the operator Storage Blob Data Contributor on the created account before staging. Install the Azure CLI Bicep component first. The CLI writes an isolated kubeconfig under ignored results/azure. Protect that directory.
+Use a dedicated subscription resource group pair. Set FROST_AZURE_NAME to a globally unique lowercase alphanumeric name starting with a letter (5–23 characters). It names the AKS cluster, registry and storage account. The commands assume permission to provision compute, register identities, assign roles, push to ACR and read/write blobs. Grant the operator Storage Blob Data Contributor on the created account before staging. Install the Azure CLI Bicep component and kubelogin first. Read the [security and migration checklist](azure-security.md) before provisioning. The CLI writes an isolated kubeconfig under ignored results/azure. Protect that directory.
 
 ```sh
 export FROST_AZURE_NAME=myuniquefrostname
+export FROST_AZURE_ADMIN_GROUP='<Entra security group object ID>'
+export FROST_AZURE_API_CIDRS='<public administrator egress address>/32'
 ./inventory azure cost --profile cheap
 ./inventory azure provision
 ./inventory azure build
