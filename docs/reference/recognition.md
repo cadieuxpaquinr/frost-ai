@@ -65,6 +65,16 @@ The supervisor stores the spatial worker’s annotated observations separately f
 
 `./inventory scene` lists non-removed units, including pending and recently removed units. Filter on `state` for active inventory. `visibility` is visible, partially_occluded, occluded or unobserved. `visible_fraction` is a rectangular coverage estimate. Blocker IDs appear in `occluded_by`. Use `./inventory explain ID` for the full record. A hidden item keeps its last observed box and session. A released location without a matching object can lead to recently_removed. A single camera cannot prove what happened behind an obstruction. No first-run inference is possible for a unit never observed.
 
+#### When an unknown can inherit a SKU
+
+For a visible unknown with at least two sightings, FROST compares the observation with each eligible prior unit. A conflicting barcode or a quantity conflict for that SKU blocks automatic restoration. A usable appearance descriptor must meet `settings.reid_similarity`. An orthogonal descriptor contradicts the match. Missing, empty, zero-norm or different-length descriptors leave the identity unresolved.
+
+Tracking uses motion-adjusted overlap. Reconciliation respects a distinct spatial ID. Without a spatial assignment, restoration also requires box intersection over union of at least `0.60` and mean color signature difference of at most `30`. Disabling tracking can increase unresolved sightings because the visual worker can omit appearance descriptors.
+
+If a replacement conflicts with a unit seen at opening, motion or a reach can move the prior unit to `recently_removed`. If the prior unit remains present at the same location, the replacement stays pending with `needs_review` and `review_reason` set to `identity`. The prior unit keeps its trusted appearance. Later corroboration can resolve the pending review. See [FROST-0001](../issues/frost-0001-sku-restoration.md) for the regression cases.
+
+#### Tracking settings
+
 | Variable | Default | Purpose |
 |---|---:|---|
 | `FROST_SPATIAL_TRACKING` | true | Enable persistent association and depth |

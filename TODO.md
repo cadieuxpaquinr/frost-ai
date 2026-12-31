@@ -36,7 +36,7 @@
 
 ## Status list
 
-1. [Prevent incorrect SKU restoration FROST-0001](#prevent-incorrect-sku-restoration-frost-0001) — In progress
+1. [Prevent incorrect SKU restoration FROST-0001](#prevent-incorrect-sku-restoration-frost-0001) — Done
 2. [Bound inventory snapshot growth FROST-0002](#bound-inventory-snapshot-growth-frost-0002) — Open
 3. [Normalize package quantities FROST-0003](#normalize-package-quantities-frost-0003) — Open
 4. [Measure exact inventory correctness FROST-0004](#measure-exact-inventory-correctness-frost-0004) — Open
@@ -57,23 +57,22 @@
 
 ## Priority list
 
-1. [Prevent incorrect SKU restoration FROST-0001](#prevent-incorrect-sku-restoration-frost-0001)
-2. [Bound inventory snapshot growth FROST-0002](#bound-inventory-snapshot-growth-frost-0002)
-3. [Normalize package quantities FROST-0003](#normalize-package-quantities-frost-0003)
-4. [Measure exact inventory correctness FROST-0004](#measure-exact-inventory-correctness-frost-0004)
-5. [Define and add a Git pre-commit check FROST-0018](#define-and-add-a-git-pre-commit-check-frost-0018)
-6. [Define evidence retention and disk budgets FROST-0005](#define-evidence-retention-and-disk-budgets-frost-0005)
-7. [Label the five replay recordings FROST-0006](#label-the-five-replay-recordings-frost-0006)
-8. [Build a real-world interaction dataset FROST-0007](#build-a-real-world-interaction-dataset-frost-0007)
-9. [Agree on acceptance criteria FROST-0009](#agree-on-acceptance-criteria-frost-0009)
-10. [Calibrate recognition thresholds FROST-0008](#calibrate-recognition-thresholds-frost-0008)
-11. [Test failure recovery FROST-0010](#test-failure-recovery-frost-0010)
-12. [Verify backup restoration and endurance FROST-0011](#verify-backup-restoration-and-endurance-frost-0011)
-13. [Validate AKS controls on a live cluster FROST-0012](#validate-aks-controls-on-a-live-cluster-frost-0012)
-14. [Review camera and inference transport security FROST-0013](#review-camera-and-inference-transport-security-frost-0013)
-15. [Measure gallery scaling FROST-0014](#measure-gallery-scaling-frost-0014)
-16. [Profile resource use and cost FROST-0015](#profile-resource-use-and-cost-frost-0015)
-17. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016)
+1. [Bound inventory snapshot growth FROST-0002](#bound-inventory-snapshot-growth-frost-0002)
+2. [Normalize package quantities FROST-0003](#normalize-package-quantities-frost-0003)
+3. [Measure exact inventory correctness FROST-0004](#measure-exact-inventory-correctness-frost-0004)
+4. [Define and add a Git pre-commit check FROST-0018](#define-and-add-a-git-pre-commit-check-frost-0018)
+5. [Define evidence retention and disk budgets FROST-0005](#define-evidence-retention-and-disk-budgets-frost-0005)
+6. [Label the five replay recordings FROST-0006](#label-the-five-replay-recordings-frost-0006)
+7. [Build a real-world interaction dataset FROST-0007](#build-a-real-world-interaction-dataset-frost-0007)
+8. [Agree on acceptance criteria FROST-0009](#agree-on-acceptance-criteria-frost-0009)
+9. [Calibrate recognition thresholds FROST-0008](#calibrate-recognition-thresholds-frost-0008)
+10. [Test failure recovery FROST-0010](#test-failure-recovery-frost-0010)
+11. [Verify backup restoration and endurance FROST-0011](#verify-backup-restoration-and-endurance-frost-0011)
+12. [Validate AKS controls on a live cluster FROST-0012](#validate-aks-controls-on-a-live-cluster-frost-0012)
+13. [Review camera and inference transport security FROST-0013](#review-camera-and-inference-transport-security-frost-0013)
+14. [Measure gallery scaling FROST-0014](#measure-gallery-scaling-frost-0014)
+15. [Profile resource use and cost FROST-0015](#profile-resource-use-and-cost-frost-0015)
+16. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016)
 
 ## Items
 
