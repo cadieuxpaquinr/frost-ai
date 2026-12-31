@@ -10,7 +10,9 @@ ffmpeg -v error -f lavfi -i 'color=gray:size=160x120:rate=8:duration=25' -vf "dr
 import sys,json,sqlite3
 root=sys.argv[1]
 r=json.load(open(root+'/report.json'))
-assert len(r)==5 and all(not row['extra'] and not row['missing'] for row in r),r
+assert len(r)==5 and all(row['exact_inventory'] and row['intervention_free_success'] for row in r),r
+assert r[1]['transitions']['additions']['counts']=={'fixture':1},r
+assert r[2]['transitions']['removals']['counts']=={'fixture':1},r
 for row in r:
     assert row["seconds"] == row["post_close_seconds"] >= 0
     assert abs(row["total_seconds"] - row["door_seconds"] - row["post_close_seconds"]) < 1e-6

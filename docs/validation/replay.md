@@ -31,7 +31,9 @@ sessions:
 
 Omit `open` and `close` to replay the entire clip. Both fields use seconds from the start of the file. Each reference photo must yield one distinct retail barcode. Repeat a photo path for multiple units. An empty list means zero expected packaged units.
 
-Alternatively, use `expected` with quoted SKU codes and counts. Omit both label fields for an unlabeled session. The [evaluator](../../inv/evaluation.py) keeps labels separate from inference.
+Alternatively, use `expected` with quoted SKU codes and counts. Add `expected_unknown_units` and `expected_pending_units` to either label format when needed. Both default to zero. For example, a shelf with only one confirmed unknown uses `expected: {}` and `expected_unknown_units: 1`. Use nonnegative integer counts. The runner checks every session before capture.
+
+Omit all label fields for an unlabeled session. The report then contains observed counts without a correctness verdict. The [evaluator](../../inv/evaluation.py) keeps labels separate from inference.
 
 Run the benchmark after checking the inputs.
 
@@ -41,7 +43,21 @@ Run the benchmark after checking the inputs.
 
 ## Interpret the report
 
-Check `missing` and `extra` alongside `unknown_units`, `recently_removed` and `possibly_occluded`. The [scenario runner](../../inv/scenario.py) reports one row per session.
+The [scenario runner](../../inv/scenario.py) reports one row per session. Use `intervention_free_success` for unattended replay. The fixture requires this result at each close.
+
+| Field | Meaning |
+| --- | --- |
+| `counts`, `matched`, `missing`, `extra` | Confirmed SKU counts and comparisons against the known labels. |
+| `physical_units`, `expected_physical_units` | Confirmed units including unknowns. Pending and recently removed units do not contribute. |
+| `unknown_units`, `unexpected_unknown_units`, `missing_unknown_units` | Observed unknowns and the surplus or deficit against the label. |
+| `exact_inventory` | All SKU counts, unknown counts and pending counts match. A review can still be open. |
+| `intervention_free_success` | Exact inventory with an empty or occupied close, no pending units, no session or unit review flag and no manual correction in the snapshot. |
+
+Read `needs_review` and `manual_correction` separately. A saved manual identity or removal marks a corrected snapshot even if the edit occurred earlier. Use `recently_removed` and `possibly_occluded` to investigate discrepancies.
+
+For consecutive labeled sessions, `transitions` compares net `additions` and `removals` with `expected_additions` and `expected_removals`. Each contains SKU `counts` and `unknown_units`. Starting from the smaller of the previous observed and labeled counts, `stale_retained` counts units still reported above the new label. `false_removals` counts units missing despite continued label support. A gap in labels breaks the comparison. Net counts cannot reveal a swap between identical SKUs or prove which physical unit moved.
+
+### Timing fields
 
 | Field | Meaning |
 | --- | --- |

@@ -3,7 +3,7 @@
 from pathlib import Path
 import math, yaml, time, json
 from inv.capture import play
-from inv.evaluation import compare, expected_counts
+from inv.evaluation import compare, reference
 from inv.pipeline import lock, pending, session_runtime
 from inv.nodes.store import db, latest
 
@@ -31,7 +31,7 @@ def _benchmark(cfg, root, path):
         src = Path(s["source"]).resolve()
         if not src.is_file():
             raise FileNotFoundError(src)
-        cases.append((src, start, duration, expected_counts(s)))
+        cases.append((src, start, duration, reference(s)))
     start = time.monotonic()
     with session_runtime(cfg, root) as runtime:
         setup = time.monotonic() - start
@@ -43,13 +43,13 @@ def _benchmark(cfg, root, path):
 
 def _run(cfg, root, cases, runtime):
     results = []
-    for src, start, duration, expected in cases:
+    for src, start, duration, labels in cases:
         t0 = time.monotonic()
         job, closed = play(root, src, cfg, runtime, start, duration)
         con = db(root)
         data = latest(con)
         con.close()
-        row = compare(data, expected)
+        row = compare(data, **labels, previous=results[-1] if results else None)
         end = time.monotonic()
         recording = json.loads((job / "recording.json").read_text())
         row.update(
