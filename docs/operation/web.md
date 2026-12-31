@@ -1,3 +1,9 @@
+---
+type: guide
+title: "Web apps"
+description: "Manage products, inspect the dev gui and configure private access."
+---
+
 # Web apps
 
 Run `.venv/bin/python -m inv.web` from the project root. Open [Home](http://127.0.0.1:22330/) and tap **Inventory** to see confirmed units, including manually named containers. Tap the red × on a row and confirm **Remove** to remove that unit. Other units of the same product stay in inventory. The app refreshes automatically.

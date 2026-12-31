@@ -1,6 +1,12 @@
+---
+type: runbook
+title: "Run FROST as a server"
+description: "Configure input, control door sessions and recover service."
+---
+
 # Run FROST as a server
 
-Run `./inventory --release` from the checkout after [setup](../SETUP.md). Keep it running across door cycles. One server owns one storage and one camera angle. It starts the enabled web apps and a separate HTTP control API. Stop it with Ctrl+C or SIGTERM.
+Run `./inventory --release` from the checkout after [setup](../setup/install.md). Keep it running across door cycles. One server owns one storage and one camera angle. It starts the enabled web apps and a separate HTTP control API. Stop it with Ctrl+C or SIGTERM.
 
 Choose **one** input in `config.yaml` and restart to switch. Keep the same storage, config file and control address in every terminal. Exported environment variables override YAML for that process.
 
@@ -32,7 +38,7 @@ Use MOV, MP4, MKV or WebM. The server checks the file header and probes the vide
 
 ## Pull
 
-Set `user.server.input` to `pull` and `user.source` to the camera's RTSP URL, V4L2 device or [Jetson CSI source](../SETUP.md#7-connect-a-camera). The camera should keep streaming until close. Use `./inventory door open` to begin and `./inventory door close` to finish. Allow time for the first keyframe and keep a clear view of the shelf before and after each reach.
+Set `user.server.input` to `pull` and `user.source` to the camera's RTSP URL, V4L2 device or [Jetson CSI source](../setup/install.md#7-connect-a-camera). The camera should keep streaming until close. Use `./inventory door open` to begin and `./inventory door close` to finish. Allow time for the first keyframe and keep a clear view of the shelf before and after each reach.
 
 A sensor can send the same events directly to the control API.
 
@@ -75,7 +81,7 @@ Use a separate Linux account for a network deployment. Keep it out of sudo, dock
 
 FROST refuses root, set-ID launches and processes holding Linux capabilities. It sets a private file mask and [no_new_privs](https://docs.kernel.org/userspace-api/no_new_privs.html) before starting workers. This prevents gaining privileges from set-ID executables and file capabilities. Existing file, group, socket and network access still applies. In particular, access to a [rootful Docker daemon](https://docs.docker.com/engine/install/linux-postinstall/) can grant root-level control.
 
-[The isolated system service](../deploy/frost-isolated.service) is an optional template for native Linux with systemd. Use it instead of the user service for a dedicated host.
+[The isolated system service](../../deploy/frost-isolated.service) is an optional template for native Linux with systemd. Use it instead of the user service for a dedicated host.
 
 1. Provision a locked, non-login `frost` account and group. Prepare the checkout, config, trusted models and virtual environments under `/srv/frost-ai`. Ensure the interpreter and dependencies are accessible outside home directories. Keep code, profiles, model weights and config read-only to the account.
 2. Create `state` and `.local-profiles` in the checkout as private directories owned by `frost` with mode `0700`. Keep writable inventory and recordings under `state`. Systemd creates a private home for caches at `/var/lib/frost`. Provision any required models before starting.

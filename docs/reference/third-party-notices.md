@@ -1,14 +1,20 @@
+---
+type: reference
+title: "Third-party notices"
+description: "Review licenses for code, dependencies, model weights and data."
+---
+
 # Third-party notices
 
-The project's original source is licensed under [AGPL-3.0-only](LICENSE). Third-party materials retain their own terms. This inventory covers the source tree and principal external components. A binary, container or model bundle needs a separate review of the files it ships, including transitive dependencies.
+The project's original source is licensed under [AGPL-3.0-only](../../LICENSE). Third-party materials retain their own terms. This inventory covers the source tree and principal external components. A binary, container or model bundle needs a separate review of the files it ships, including transitive dependencies.
 
 ## Materials in the repository
 
-- [inv/nodes/blur.py](inv/nodes/blur.py) implements the frequency-assisted blur detector from [MagikaDocumentFromPixel](https://github.com/bradduy/MagikaDocumentFromPixel). See the [upstream MIT copyright and permission notice](LICENSES/MagikaDocumentFromPixel.txt).
+- [inv/nodes/blur.py](../../inv/nodes/blur.py) implements the frequency-assisted blur detector from [MagikaDocumentFromPixel](https://github.com/bradduy/MagikaDocumentFromPixel). See the [upstream MIT copyright and permission notice](../../LICENSES/MagikaDocumentFromPixel.txt).
 
 ## External software
 
-The [main requirements](requirements/main.txt) and [hand tracking requirements](requirements/hands.txt) record packages installed separately.
+The [main requirements](../../requirements/main.txt) and [hand tracking requirements](../../requirements/hands.txt) record packages installed separately.
 
 | Component | Upstream licensing |
 |---|---|

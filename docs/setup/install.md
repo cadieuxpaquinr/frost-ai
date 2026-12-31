@@ -1,3 +1,9 @@
+---
+type: guide
+title: "Set up FROST"
+description: "Install dependencies, prepare the catalog and run a first replay."
+---
+
 # Set up FROST
 
 Start with the replay test. It uses a generated video and a stand-in product, so you can check the full inventory cycle before downloading models or connecting a camera.
@@ -15,11 +21,11 @@ df -h .
 |---|---|---|
 | x64 Linux or WSL2 with NVIDIA | `x86_64-cuda` | Run `nvidia-smi` in the same terminal and confirm it lists your GPU. |
 | ARM64 Linux | `arm64-cpu` | Use 64-bit Ubuntu 24.04 and an FP32 catalog. |
-| Jetson Orin | `jetson` | Check JetPack 7.2.x and the [Jetson prerequisites](docs/arm64.md). CUDA and CSI support are experimental. |
+| Jetson Orin | `jetson` | Check JetPack 7.2.x and the [Jetson prerequisites](arm64.md). CUDA and CSI support are experimental. |
 
 Allow room for model weights, the product catalog and temporary recordings. If FROST is already installed, keep the existing checkout and inspect `config.yaml` before changing anything. Use a fresh checkout if you need a different installer profile.
 
-Run FROST as a regular Linux user. Startup rejects root, mismatched real, effective or saved user or group IDs and Linux capabilities. The CLI uses `setpriv` from `util-linux`. For a network deployment, use a [dedicated service account](docs/server.md#dedicated-service-account) without administrative privileges.
+Run FROST as a regular Linux user. Startup rejects root, mismatched real, effective or saved user or group IDs and Linux capabilities. The CLI uses `setpriv` from `util-linux`. For a network deployment, use a [dedicated service account](../operation/server.md#dedicated-service-account) without administrative privileges.
 
 ## 2. Install
 
@@ -57,18 +63,18 @@ Edit the top-level `profile` line in `config.yaml`. Keep `general` if you’re u
 |---|---|
 | `general` | Packaged food, loose items and containers |
 | `fast` | Packaged goods and frequent door openings |
-| `triton` | Balanced x64 clients with CPU OCR and a [minimal two-model Triton server](docs/triton.md) |
+| `triton` | Balanced x64 clients with CPU OCR and a [minimal two-model Triton server](triton.md) |
 | `Legacy_00` | Comparisons with the original packaged-food pipeline |
 
-The [template](config.example.yaml) separates camera and inventory options under `user` from dashboard and Triton options under `development`. Uncomment individual `settings` to override the preset.
+The [template](../../config.example.yaml) separates camera and inventory options under `user` from dashboard and Triton options under `development`. Uncomment individual `settings` to override the preset.
 
-Use `--profile fast` for one command. Exported `FROST_*` variables override YAML until you unset them or close the shell. Restart running services after changes. For [logging](docs/operations.md#logging), set `development.log_level` to `debug`, `dev` (default) or `release`.
+Use `--profile fast` for one command. Exported `FROST_*` variables override YAML until you unset them or close the shell. Restart running services after changes. For [logging](../operation/sessions.md#logging), set `development.log_level` to `debug`, `dev` (default) or `release`.
 
-**`./inventory profile NAME` replaces the entire configuration**, including camera and web settings. It backs up modified files first. See [profile backups and overrides](docs/operations.md#processing-profiles).
+**`./inventory profile NAME` replaces the entire configuration**, including camera and web settings. It backs up modified files first. See [profile backups and overrides](../operation/profiles.md#processing-profiles).
 
 ## 4. Download the models
 
-Review the [model and data licenses](THIRD_PARTY_NOTICES.md), then download the weights and verify their hashes.
+Review the [model and data licenses](../reference/third-party-notices.md), then download the weights and verify their hashes.
 
 ```sh
 .venv/bin/python tools/assets.py
@@ -79,7 +85,7 @@ If verification fails, rerun the download command. It skips files that already m
 
 ## 5. Build a catalog
 
-**Already tracking a fridge?** Choose an unused `user.storage` before indexing and replaying, or [use a separate config](docs/operations.md#processing-profiles). A replay updates the selected inventory.
+**Already tracking a fridge?** Choose an unused `user.storage` before indexing and replaying, or [use a separate config](../operation/profiles.md#processing-profiles). A replay updates the selected inventory.
 
 For a first test, pick a product you have on hand. Take a clear photo of its front, separate from your test video. Use its barcode as the filename and keep any leading zeros.
 
@@ -95,7 +101,7 @@ For example, pair `gallery/0012345678901.jpg` with this entry in `gallery/metada
 }
 ```
 
-You can also [fetch Canadian product photos](docs/operations.md#catalog). A random sample may have little overlap with your fridge.
+You can also [fetch Canadian product photos](../reference/recognition.md#catalog). A random sample may have little overlap with your fridge.
 
 ```sh
 ./inventory catalog index --folder gallery --resume
@@ -119,7 +125,7 @@ If the item is missing, check the final view for blur or obstructions. Run `./in
 
 ## 7. Connect a camera
 
-Skip this step for video-only use. Set `user.source` in `config.yaml` to an RTSP URL, a Linux video device such as `/dev/video0`, or a [Jetson CSI sensor](docs/arm64.md) such as `csi://0`. Keep camera credentials private.
+Skip this step for video-only use. Set `user.source` in `config.yaml` to an RTSP URL, a Linux video device such as `/dev/video0`, or a [Jetson CSI sensor](arm64.md) such as `csi://0`. Keep camera credentials private.
 
 Run one service per storage ID. Start it in one terminal.
 
@@ -137,7 +143,7 @@ In a second terminal, simulate the door opening. Move an item, check the provisi
 ./inventory list
 ```
 
-Processing begins as complete segments arrive. Short sessions may close before a preview is ready. Finalization runs asynchronously, so check history again if the latest session is missing. See [capture and recovery](docs/operations.md#incremental-processing) for failed jobs.
+Processing begins as complete segments arrive. Short sessions may close before a preview is ready. Finalization runs asynchronously, so check history again if the latest session is missing. See [capture and recovery](../operation/sessions.md#incremental-processing) for failed jobs.
 
 ## 8. Open the web apps
 
@@ -148,9 +154,9 @@ Run the web server in a separate terminal and leave it running.
 ```
 
 - Open [Inventory](http://127.0.0.1:22330/) to review confirmed items. Removing an item here changes your inventory.
-- Open [Dashboard](http://127.0.0.1:22331/) for isolated video tests. Replays require [Triton](docs/triton.md) and an FP16 index. Set `development.gallery` to that index, or set `development.web.enabled` to `false` if you only want Inventory.
+- Open [Dashboard](http://127.0.0.1:22331/) for isolated video tests. Replays require [Triton](triton.md) and an FP16 index. Set `development.gallery` to that index, or set `development.web.enabled` to `false` if you only want Inventory.
 
-Both apps default to localhost over HTTP. Sign in as `frost`. After the first request, read the password from `.local-profiles/web.key` for inventory or `.local-profiles/dev-web.key` for development. Leave `FROST_WEB_REQUIRE_LOGIN=true` enabled when forwarding ports. The dev GUI requires the key in `.local-profiles/admin.key` for server settings and restarts. See [phone access and web settings](docs/web.md) before exposing either port. Keep `state/` private. It contains inventory history, selected images and any dashboard uploads.
+Both apps default to localhost over HTTP. Sign in as `frost`. After the first request, read the password from `.local-profiles/web.key` for inventory or `.local-profiles/dev-web.key` for development. Leave `FROST_WEB_REQUIRE_LOGIN=true` enabled when forwarding ports. The dev GUI requires the key in `.local-profiles/admin.key` for server settings and restarts. See [phone access and web settings](../operation/web.md) before exposing either port. Keep `state/` private. It contains inventory history, selected images and any dashboard uploads.
 
 ## 9. Run a persistent server
 
@@ -168,4 +174,4 @@ In another terminal, submit a recording of one door cycle. This updates your act
 ./inventory list
 ```
 
-The server also runs the enabled web apps. See [Server operation](docs/server.md) for camera input, RTSP publishing, door signals, recovery and optional systemd setup.
+The server also runs the enabled web apps. See [Server operation](../operation/server.md) for camera input, RTSP publishing, door signals, recovery and optional systemd setup.

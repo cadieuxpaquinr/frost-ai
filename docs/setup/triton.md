@@ -1,3 +1,9 @@
+---
+type: runbook
+title: "Native Triton on Linux x64"
+description: "Deploy local Triton models and tune inference concurrency."
+---
+
 # Native Triton on Linux x64
 
 FROST's `triton` profile uses the fast sampler and local CPU clients. One shared NVIDIA Triton server runs Grounding DINO Tiny with FP16 autocast and Marqo L in FP16. On x64, PP-OCRv6 Small runs in two CPU workers by default. To install local OCR weights, run `.venv/bin/python -m tools.assets --only ocr`. Motion, hands, tracking, ZXing, image transforms, text decoding and inventory reconciliation stay in the clients. The HTTP client sends binary arrays. Triton manages the GPU weights and CUDA runtime.
@@ -44,10 +50,10 @@ The site variables override the corresponding fields on this profile only. Keep 
 The x64 `triton` profile enables balanced client memory settings by default. Set `FROST_LOW_MEMORY=false` or `settings.low_memory: false` to disable the client limits.
 
 - File replay uses six FFmpeg decoder threads and four filter threads to bound full-resolution buffers. Live RTSP input skips this publisher.
-- Adaptive sampling with software decoding uses four decoder threads. With [NVDEC](operations.md#adaptive-video-decoding), the built-in sampler opens a separate CUDA context for video decoding. Inference weights stay on Triton. Built-in workers on glibc default to a 2 MiB mmap threshold so large temporary allocations can be returned to the OS. An explicit `MALLOC_MMAP_THRESHOLD_` takes precedence. Custom node commands keep their own allocator settings.
+- Adaptive sampling with software decoding uses four decoder threads. With [NVDEC](../operation/profiles.md#adaptive-video-decoding), the built-in sampler opens a separate CUDA context for video decoding. Inference weights stay on Triton. Built-in workers on glibc default to a 2 MiB mmap threshold so large temporary allocations can be returned to the OS. An explicit `MALLOC_MMAP_THRESHOLD_` takes precedence. Custom node commands keep their own allocator settings.
 - Resolution, frame selection rules, model precision and inference slots stay unchanged. Measure wall time and compare final SKU quantities on the target device.
 
-The [WSL launcher](../deploy/start-frost.sh) links only the selected detector and `frost_marqo` from `~/nvidia/models` into `~/nvidia/run/frost-models-<detector>`. It preserves the original model repository. The following values apply to the native Triton process only, independently of the FROST switch.
+The [WSL launcher](../../deploy/start-frost.sh) links only the selected detector and `frost_marqo` from `~/nvidia/models` into `~/nvidia/run/frost-models-<detector>`. It preserves the original model repository. The following values apply to the native Triton process only, independently of the FROST switch.
 
 | Server setting | Default value |
 |---|---|
@@ -102,7 +108,7 @@ Only server operators need this step. Download and verify the assets first. Chec
 .venv/bin/python -m tools.export_triton state/triton-export
 ```
 
-The default export contains two vision models. Add `--include-ocr` only for an installation that also serves PP-OCRv5 Mobile. Review the exported directories and the [model licenses](../THIRD_PARTY_NOTICES.md). Copy only new model directories into the operator's model repository. Preserve existing models, configuration and version directories. The native launcher loads the repository at startup. Coordinate any restart with other clients. For this installation use its own stop and start scripts in tmux. Do not add its dependency paths to the application's environment.
+The default export contains two vision models. Add `--include-ocr` only for an installation that also serves PP-OCRv5 Mobile. Review the exported directories and the [model licenses](../reference/third-party-notices.md). Copy only new model directories into the operator's model repository. Preserve existing models, configuration and version directories. The native launcher loads the repository at startup. Coordinate any restart with other clients. For this installation use its own stop and start scripts in tmux. Do not add its dependency paths to the application's environment.
 
 Each FROST model has one instance on GPU 0. Independent clients use the same instance. Marqo can combine concurrent requests. If adding instances of a stateless LibTorch model, enable `ENABLE_WEIGHT_SHARING` and measure the change. A single instance needs no inter-instance sharing switch.
 

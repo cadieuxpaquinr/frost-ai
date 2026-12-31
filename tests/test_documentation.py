@@ -1,0 +1,64 @@
+"""Check the conventions used by FROST's OKF bundle and Markdown links."""
+
+from pathlib import Path
+import re
+import tomllib
+import unittest
+from urllib.parse import unquote, urlsplit
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+TODO = ROOT / "TODO.md"
+
+
+def body(path):
+    # Ignore shell comments and example links in fenced code blocks.
+    return re.sub(r"^```.*?^```", "", path.read_text(), flags=re.M | re.S)
+
+
+class Documentation(unittest.TestCase):
+    def test_bundle(self):
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+        self.assertEqual(ROOT / project["readme"], DOCS / "README.md")
+        for path in DOCS.rglob("*.md"):
+            with self.subTest(page=path.relative_to(ROOT)):
+                text = path.read_text()
+                index = path.name == "index.md"
+                if path != DOCS / "index.md":
+                    parent = path.parent.parent if index else path.parent
+                    target = path.relative_to(parent).as_posix()
+                    self.assertIn(f"]({target})", (parent / "index.md").read_text())
+                if index and path.parent != DOCS:
+                    self.assertTrue(text.startswith("# "))
+                    continue
+                start, header, content = text.split("---\n", 2)
+                self.assertEqual(start, "")
+                keys = [key.value for key, value in yaml.compose(header).value]
+                self.assertEqual(len(keys), len(set(keys)))
+                meta = yaml.safe_load(header)
+                for field in ("title", "description", "okf_version" if index else "type"):
+                    self.assertIsInstance(meta[field], str)
+                    self.assertTrue(meta[field].strip())
+                if index:
+                    self.assertEqual(meta["okf_version"], "0.3")
+                else:
+                    self.assertEqual(content.strip().splitlines()[0], "# " + meta["title"])
+
+    def test_local_links(self):
+        for path in [TODO, *DOCS.rglob("*.md")]:
+            for url in re.findall(r"\]\(([^)]+)\)", body(path)):
+                link = urlsplit(url)
+                if link.scheme or link.netloc:
+                    continue
+                with self.subTest(page=path.relative_to(ROOT), link=url):
+                    target = path.parent / unquote(link.path) if link.path else path
+                    self.assertTrue(target.is_file())
+                    if link.fragment:
+                        headings = re.findall(r"^#+ (.+)$", body(target), re.M)
+                        anchors = {
+                            re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
+                            for h in headings
+                        }
+                        self.assertIn(unquote(link.fragment), anchors)

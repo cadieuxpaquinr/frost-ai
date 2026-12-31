@@ -1,3 +1,9 @@
+---
+type: guide
+title: "ARM64 installation and verification"
+description: "Prepare ARM64 CPU or Jetson hardware and verify capture."
+---
+
 # ARM64 installation and verification
 
 Use 64-bit Ubuntu 24.04 and Python 3.12. On Jetson Orin install JetPack 7.2.x (L4T 39.2.x) with NVIDIA multimedia packages. Jetson CUDA and physical CSI remain experimental until verified on a board. CPU measurements on a server do not predict edge performance.
@@ -27,7 +33,7 @@ For an existing FP16 or INT8 installation, keep its index. Build a separate FP32
 ./inventory catalog index --config cpu.local.yaml --folder gallery --resume
 ```
 
-New FP32 indexes use `L-fp32.npz`. Rebuild all active precisions when the catalog changes. A missing index stops recognition. See [catalog preparation](operations.md#catalog).
+New FP32 indexes use `L-fp32.npz`. Rebuild all active precisions when the catalog changes. A missing index stops recognition. See [catalog preparation](../reference/recognition.md#catalog).
 
 Worker CUDA failures produce warnings on stderr and in node logs. Inspect `state/STORAGE/nodes/metrics.jsonl` for backend and fallback reason per successful call. Skipped stages have no model timing guarantee. Disable fallback for strict validation. If CUDA fails, check the active profile, JetPack version and reported ONNX providers. A successful CUDA matrix operation alone cannot confirm OCR acceleration.
 
@@ -45,7 +51,7 @@ capture:
   encoder: auto
 ```
 
-Choose a supported sensor mode. A 4K60 request can exceed the camera or encoder capacity. Argus uses nvarguscamerasrc and selects nvv4l2h264enc when the encoder device and plugin exist. Orin Nano uses software x264enc. Override the encoder explicitly if hardware detection misses a device. V4L2 uses FFmpeg with libx264 on ARM. CSI pipes H.264 through a streamable Matroska muxer into FFmpeg for loopback RTSP publishing. Remote RTSP uses stream copy. Whole H.264 and HEVC files use [direct RTSP replay](operations.md) with rotation applied when sampling. The fallback encoder is independent of CSI. Follow [door controls](operations.md) for live use.
+Choose a supported sensor mode. A 4K60 request can exceed the camera or encoder capacity. Argus uses nvarguscamerasrc and selects nvv4l2h264enc when the encoder device and plugin exist. Orin Nano uses software x264enc. Override the encoder explicitly if hardware detection misses a device. V4L2 uses FFmpeg with libx264 on ARM. CSI pipes H.264 through a streamable Matroska muxer into FFmpeg for loopback RTSP publishing. Remote RTSP uses stream copy. Whole H.264 and HEVC files use [direct RTSP replay](../operation/sessions.md) with rotation applied when sampling. The fallback encoder is independent of CSI. Follow [door controls](../operation/sessions.md) for live use.
 
 Inspect recording.json in the job directory for the first segment's codec, dimensions and measured packet rate. Compare with the requested capture mode. See capture.log for startup failures or mode warnings. An unsupported mode can fail camera startup.
 
