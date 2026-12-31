@@ -116,3 +116,61 @@ class Azure(unittest.TestCase):
         ]
         self.assertEqual(recommend(rows, "cheap")["gpus"], 2)
         self.assertEqual(recommend(rows, "optimal")["gpus"], 3)
+
+    def test_release_values_and_presets_agree(self):
+        import yaml
+        from pathlib import Path
+        from inv.profiles import read
+
+        for name in ("cheap", "optimal"):
+            c = read(f"profiles/{name}.yaml")["azure"]
+            v = yaml.safe_load(Path(f"deploy/azure/chart/{name}.yaml").read_text())
+            self.assertEqual(
+                (c["name"], c["detect"], c["visual"], c["gpu_limit"], c["ocr_limit"]),
+                (v["profile"], v["detect"], v["visual"], v["limit"], v["ocrLimit"]),
+            )
+
+    def test_profile_override(self):
+        from inv.azure import cli, Cloud
+
+        for options, expected in (([], "optimal"), (["--profile", "cheap"], "cheap")):
+            with (
+                patch.dict(os.environ, {"FROST_PROFILE": "optimal"}),
+                patch("sys.argv", ["inventory", "azure", "cost", *options]),
+                patch.object(Cloud, "main", autospec=True) as call,
+            ):
+                cli()
+                self.assertEqual(call.call_args.args[0].a["name"], expected)
+
+    def test_lost_pod_releases_reservation(self):
+        from inv.aks import Pool
+
+        p = Pool()
+        p.ready["visual"] = {"10.0.0.4"}
+        with self.assertRaises(ConnectionError):
+            with p.reserve("visual", 1):
+                p.ready["visual"] = {"10.0.0.5"}
+                raise ConnectionError()
+        with p.reserve("visual", 1) as addr:
+            self.assertEqual(addr, "10.0.0.5")
+
+    def test_idle_checks(self):
+        from inv.idle import inactive
+        import io, json
+
+        for changes, expected in (
+            ({}, True),
+            ({"mode": "push"}, False),
+            ({"uploading": True}, False),
+            ({"queued": ["s"]}, False),
+        ):
+            response = io.BytesIO(
+                json.dumps({"mode": "file", "ready": True, **changes}).encode()
+            )
+            with (
+                patch("inv.idle.urlopen", return_value=response),
+                patch("inv.idle.key", return_value="a" * 30),
+                patch("inv.idle.Path.open", create=True),
+                patch("inv.idle.fcntl.flock"),
+            ):
+                self.assertEqual(inactive(), expected)

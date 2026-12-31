@@ -493,7 +493,14 @@ def cli():
         "action",
         choices="provision build start stop status stage destroy benchmark calibrate compare cost".split(),
     )
-    p.add_argument("--profile", choices=("cheap", "optimal"), default="cheap")
+    from inv.master import document
+
+    selected = os.getenv("FROST_PROFILE") or document().get("profile")
+    p.add_argument(
+        "--profile",
+        choices=("cheap", "optimal"),
+        default="optimal" if selected == "optimal" else "cheap",
+    )
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--mode", choices=("realtime", "accelerated"), default="realtime")
     p.add_argument("--tuned", action="store_true")
