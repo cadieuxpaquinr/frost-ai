@@ -6,6 +6,8 @@ description: "Build the visual catalog and understand tracking and inventory dec
 
 # Inventory recognition
 
+See [known issues](../issues/index.md) for cases where identity and package evidence can produce incorrect inventory.
+
 ## Decisions
 
 Stable, adequately lit views establish an empty, occupied or uncertain baseline. An unclear final view suppresses changes. Tracking uses SAM 2.1 box-prompted segmentation on selected frames and geometric and appearance matching within stable intervals. This is sparse tracking. The classifier uses at most five views per track. The default path uses ZXing, Marqo L FP16, then PP-OCRv5 Server on low similarity or a close top-two margin. Mobile and mixed INT8 are configuration alternatives. Evidence scores are heuristics. No generative model participates.

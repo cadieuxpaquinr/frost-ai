@@ -1,0 +1,18 @@
+---
+type: issue
+title: "FROST-0002 — Bound inventory snapshot growth"
+description: "Removed units cause cumulative snapshot data to grow quadratically under repeated churn."
+---
+
+# FROST-0002 — Bound inventory snapshot growth
+
+**Open.** See the [audit scope](../validation/audit.md) for tested revisions.
+
+## Observed behavior
+
+[Reconciliation](../../inv/nodes/reconcile.py) carries removed rows forward and [storage](../../inv/nodes/store.py) serializes the entire inventory per session. In a temporary SQLite database, adding and manually removing one unit per session with a 1,024-value descriptor left 200 rows after 200 sessions. Doubling sessions roughly quadrupled cumulative JSON size.
+
+## Proposed change and checks
+
+- Separate active, pending and recently removed units from historical events. Preserve manual corrections, stale-write protection, finalized-session idempotency and historical queries. Plan migration and restore tests for existing databases.
+- Repeat the churn test for manual and automatic removals. At constant live inventory, keep active state bounded and cumulative snapshot storage at most linear.

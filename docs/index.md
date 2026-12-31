@@ -14,6 +14,7 @@ license: AGPL-3.0-only
 * [Installation](setup/index.md) - Choose a platform and prepare a working installation.
 * [Operation](operation/index.md) - Capture sessions, manage inventory and serve the web apps.
 * [Technical reference](reference/index.md) - Understand recognition, worker contracts and licensing.
+* [Issue records](issues/index.md) - Review reproduced failures and regression requirements.
 * [Validation](validation/index.md) - Reproduce tests and plan field and hardware checks.
 
 # Maintenance

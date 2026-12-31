@@ -6,6 +6,8 @@ description: "Run repeatable scenarios and interpret validation results."
 
 # Replay and evaluation
 
+Use the [field validation plan](field.md) to evaluate real recordings. Check the [limits of SKU counting](../issues/frost-0004-inventory-evaluation.md) before interpreting results.
+
 Run `bash tests/replay.sh` for an isolated five-session deterministic test. The fixture replaces detection and visual retrieval and does not measure recognition accuracy. For real timed scenarios use `./inventory benchmark --scenario tests/scenario.yaml --config tests/sim.yaml` with source paths and times adjusted for the desired input. Use a real model config instead of tests/sim.yaml when evaluating real imagery. Expected SKU counts are optional and codes must be quoted. Scenario runs update their configured inventory.
 
 To test a sequence of door cycles, start with an unused storage ID and set `settings.gallery` to an existing index. Keep each independent scenario in its own storage. Run `./inventory benchmark --config kitchen.local.yaml --scenario cases.local.yaml`. Paths are relative to the current working directory.

@@ -12,3 +12,9 @@ The [documentation index](index.md) is the root of the [Open Knowledge Format 0.
 - Keep task order and status in [TODO.md](../TODO.md). Keep findings, reproduction steps, decisions and verification evidence here. Use the same FROST ID in both places.
 - For a reported defect, distinguish observed behavior from the proposed change. After verifying a fix, replace the open marker with **Fixed on YYYY/MM/DD in commit `<short hash>`.** Use the fixing commit's date and abbreviated Git hash. Include the regression check and outcome. Preserve the original reproduction.
 - Keep proposed targets separate from results. Store measured timings outside Git.
+
+## FROST-0017
+
+**Converted on 2026/12/30 in commit `9580d57`.** The [README](README.md), [setup guide](setup/install.md) and supporting guides now live in this bundle. The [OKF introduction](https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing?hl=en) explains the format.
+
+Run `.venv/bin/python -m unittest discover -s tests -p test_documentation.py` from the repository root. The conversion passed checks for metadata, index coverage, local links, heading anchors and the package README path.

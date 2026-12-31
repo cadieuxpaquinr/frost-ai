@@ -1,9 +1,9 @@
 """Check the conventions used by FROST's OKF bundle and Markdown links."""
 
-from pathlib import Path
 import re
 import tomllib
 import unittest
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import yaml
@@ -15,7 +15,7 @@ TODO = ROOT / "TODO.md"
 
 def body(path):
     # Ignore shell comments and example links in fenced code blocks.
-    return re.sub(r"^```.*?^```", "", path.read_text(), flags=re.M | re.S)
+    return re.sub(r"^```.*?^```", "", path.read_text(), flags=re.MULTILINE | re.DOTALL)
 
 
 class Documentation(unittest.TestCase):
@@ -38,13 +38,19 @@ class Documentation(unittest.TestCase):
                 keys = [key.value for key, value in yaml.compose(header).value]
                 self.assertEqual(len(keys), len(set(keys)))
                 meta = yaml.safe_load(header)
-                for field in ("title", "description", "okf_version" if index else "type"):
+                for field in (
+                    "title",
+                    "description",
+                    "okf_version" if index else "type",
+                ):
                     self.assertIsInstance(meta[field], str)
                     self.assertTrue(meta[field].strip())
                 if index:
                     self.assertEqual(meta["okf_version"], "0.3")
                 else:
-                    self.assertEqual(content.strip().splitlines()[0], "# " + meta["title"])
+                    self.assertEqual(
+                        content.strip().splitlines()[0], "# " + meta["title"]
+                    )
 
     def test_local_links(self):
         for path in [TODO, *DOCS.rglob("*.md")]:
@@ -56,9 +62,29 @@ class Documentation(unittest.TestCase):
                     target = path.parent / unquote(link.path) if link.path else path
                     self.assertTrue(target.is_file())
                     if link.fragment:
-                        headings = re.findall(r"^#+ (.+)$", body(target), re.M)
+                        headings = re.findall(r"^#+ (.+)$", body(target), re.MULTILINE)
                         anchors = {
                             re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
                             for h in headings
                         }
                         self.assertIn(unquote(link.fragment), anchors)
+
+    def test_backlog(self):
+        rules, lists = TODO.read_text().split("\n## Status list\n")
+        statuses = set(re.findall(r"^\| ([A-Z][a-z ]+) \|", rules, re.MULTILINE))
+        register, priority = lists.split("\n## Priority list\n")
+        pending = []
+        previous = 0
+        for row in register.strip().splitlines():
+            with self.subTest(row=row):
+                item, status = row.rsplit(" — ", 1)
+                self.assertIn(status, statuses)
+                (key,) = re.findall(r"FROST-(\d+)", item)
+                self.assertGreater(int(key), previous)
+                previous = int(key)
+                if "No doc yet" not in item:
+                    (target,) = re.findall(r"\]\((docs/[^)#]+)(?:#[^)]+)?\)", item)
+                    self.assertIn(f"FROST-{key}", (ROOT / target).read_text())
+                if status not in ("Done", "Dropped"):
+                    pending.append(key)
+        self.assertCountEqual(pending, re.findall(r"FROST-(\d+)", priority))
