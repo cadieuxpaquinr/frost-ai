@@ -259,3 +259,125 @@ class Flow:
         if early:
             early.wait()
         return items
+
+
+class CloudFlow(Flow):
+    """Unordered frame work, ordered tracking, ranking and publication."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.settings = owner.cfg["settings"]
+        size = self.settings["triton"]["slots"]["detect"]
+        self.frames = Slots("frames", size, self.depth)
+        self.croppers = Slots("segments", 2, self.depth)
+        self.pools = {k: Slots("batch_" + k, 2, self.depth) for k in self.readers}
+
+    def prepare(self):
+        pass
+
+    def close(self):
+        self.frames.close()
+        self.croppers.close()
+        for pool in self.pools.values():
+            pool.close()
+        super().close()
+
+    def crop(self, context, view, cache, early=True):
+        from concurrent.futures import Future
+        from inv import triton_detect
+        from inv.nodes import segment, barcode, visual, ocr
+
+        key = (view["group"], view["path"])
+        if cache is not None and key in cache:
+            return cache[key]
+        priority = (
+            0
+            if getattr(self, "closing", False)
+            else 1
+            if getattr(self, "confirmed", False)
+            else 3
+        )
+        cfg = dict(
+            self.settings, triton=dict(self.settings["triton"], priority=priority)
+        )
+        frame = Frame(Future(), {k: Future() for k in self.readers})
+
+        def resolve(f, fn):
+            try:
+                f.set_result(fn())
+            except Exception as e:
+                f.set_exception(e)
+
+        def crops(data, k):
+            paths = [o["crop"] for o in data["segments"]]
+            if not paths:
+                return {}
+            node, field = {
+                "barcode": (barcode, "codes"),
+                "visual": (visual, "vectors"),
+                "ocr": (ocr, "texts"),
+            }[k]
+            result = node.run(dict(crops=paths, tracks=[], codes=[], matches=[]), cfg)
+            return dict(zip(paths, result[field], strict=True))
+
+        def fail(exc):
+            for f in [frame.segments, *frame.branches.values()]:
+                if not f.done():
+                    f.set_exception(exc)
+
+        def split(objects):
+            try:
+                data = segment.run(objects, cfg)
+                frame.segments.set_result((context[2], data))
+                for k, f in frame.branches.items():
+                    self.pools[k].submit(resolve, f, lambda k=k: crops(data, k))
+            except Exception as exc:
+                fail(exc)
+
+        def detect():
+            try:
+                self.croppers.submit(split, triton_detect.run({"views": [view]}, cfg))
+            except Exception as exc:
+                fail(exc)
+
+        self.frames.submit(detect)
+        if cache is not None:
+            cache[key] = frame
+        return frame
+
+    def submit_group(self, context, views, cache, ids):
+        for k in ("visual", "fusion"):
+            self.lanes[k].runtime.history = self.owner.history
+        self.confirmed = True
+        try:
+            frames = [self.crop(context, v, cache) for v in views]
+        finally:
+            self.confirmed = False
+        tracked = self.lanes["track"].submit(
+            context, [f.segments for f in frames], ids=ids
+        )
+
+        class Joined:
+            def __init__(self, k):
+                self.key = k
+
+            def result(self):
+                return {
+                    p: v
+                    for f in frames
+                    for p, v in f.branches[self.key].result().items()
+                }
+
+        branches = {k: Joined(k) for k in self.readers}
+        ranked = self.lanes["visual"].rank(context, tracked, branches)
+        return self.lanes["fusion"].submit(
+            context, [ranked], preview=views[-1], readings=branches["ocr"]
+        )
+
+
+def make_flow(owner):
+    if owner.cfg["settings"]["triton"].get("azure"):
+        if "ocr" not in concurrent_readers(owner.cfg):
+            raise ValueError("Azure requires built-in concurrent readers")
+        return CloudFlow(owner)
+    return Flow(owner)
