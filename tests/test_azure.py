@@ -97,3 +97,22 @@ class Azure(unittest.TestCase):
             self.assertEqual(send(1, b""), job)
             self.assertEqual(len(s.waiting), 1)
             self.assertTrue((s.folder / job / "closed").exists())
+
+    def test_calibration(self):
+        from inv.azure import recommend, distributions, rate
+
+        self.assertEqual(len(list(distributions(6))), 15)
+        rows = [
+            dict(
+                cost=rate(g),
+                gpus=g,
+                media=1,
+                realtime=1,
+                outputs=o,
+                post=p,
+                accelerated=g,
+            )
+            for g, o, p in [(2, 1, 2), (3, 1, 1.02), (4, 1, 1), (5, 2, 0.1)]
+        ]
+        self.assertEqual(recommend(rows, "cheap")["gpus"], 2)
+        self.assertEqual(recommend(rows, "optimal")["gpus"], 3)

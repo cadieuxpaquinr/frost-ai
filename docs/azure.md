@@ -17,3 +17,5 @@ With input=segments install a Kubernetes TLS secret named frost-tls with a certi
 ```
 
 The sender persists upload.id and retries failures. Run again with the same folder after an outage. Keep files until acknowledged. The receiver deduplicates by session, sequence and SHA-256, rejects gaps and requires an explicit empty close request. In this mode the control listener requires TLS. Use HTTPS clients with the trusted CA and IP address.
+
+Follow [operations](azure-operations.md) for provisioning and teardown, [benchmarking](azure-benchmarks.md) for calibration and [costs](azure-costs.md) for the billing model.
