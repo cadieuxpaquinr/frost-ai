@@ -189,7 +189,7 @@ Test sustained 4K60 capture, decoding and sampled recognition separately. Verify
 
 Organize the guides into a searchable OKF bundle with metadata, indexes and checked links. Keep audit evidence outside the task register.
 
-[Migration record](docs/rules.md#frost-0017) · [Documentation index](docs/index.md)
+[Migration record](docs/validation/documentation.md#frost-0017) · [Documentation index](docs/index.md)
 
 #### Define and add a Git pre-commit check FROST-0018
 

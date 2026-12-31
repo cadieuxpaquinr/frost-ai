@@ -20,4 +20,4 @@ license: AGPL-3.0-only
 # Maintenance
 
 * [Local development](CONTRIBUTING.md) - Develop and test changes in isolated storage.
-* [Documentation rules](rules.md) - Maintain the OKF bundle and record verified fixes.
+* [Documentation rules](rules.md) - Write technical documentation that a reader can verify from a fresh checkout.

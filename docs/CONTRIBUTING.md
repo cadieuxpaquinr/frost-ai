@@ -6,18 +6,30 @@ description: "Develop and test changes in isolated storage."
 
 # Local development
 
-Start a short-lived feature/, fix/, experiment/ or docs/ branch from main. Stage reviewed files explicitly. Commit one behavior at a time with related tests and a conventional subject. Run the unit suite and the relevant replay before merging. Fast-forward main when possible and retain individual commits. Tag validated milestones. Keep local media, environments, model weights, credentials and generated results out of Git.
+Start a short-lived branch from `main`. Use a `feature/`, `fix/`, `experiment/` or `docs/` prefix. Keep local media, environments, model weights, credentials and generated results out of Git.
 
-Run tests from the workspace root.
+## Change behavior and documentation together
 
-```sh
+Update the relevant guide when a change affects users or invalidates an explanation. Follow the [technical writing rules](rules.md#technical-writing) and run the [documentation checks](validation/documentation.md). For a documented defect, preserve the reproduction and [record the verified fix](rules.md#issue-records).
+
+Stage reviewed files explicitly. Commit one behavior at a time with related tests and a conventional subject.
+
+## Verify changes
+
+Use an isolated storage ID for each experiment. Compare model changes against the same videos and catalog revision. Report visual evidence separately from human labels.
+
+Run the unit suite and the relevant integration tests from the workspace root before merging.
+
+```shell
 .venv/bin/python -m unittest discover -s tests
 bash tests/replay.sh
 bash tests/live.sh
 ```
 
-Use an isolated storage ID for each experiment. Compare model changes against the same videos and catalog revision. Report visual evidence separately from human labels.
+The unit suite should report `OK`. Check skipped tests for unverified dependencies. The integration scripts exit successfully when their assertions pass. See the [replay procedure](validation/replay.md) for the limits of the fixture.
 
-Source contributions are licensed under [AGPL-3.0-only](../LICENSE). When adding third-party material, preserve upstream notices and update [THIRD_PARTY_NOTICES.md](reference/third-party-notices.md).
+Fast-forward `main` when possible and retain individual commits. Tag validated milestones.
 
-See the [documentation rules](rules.md) before changing guides or closing a documented issue.
+## Licensing
+
+Source contributions use [AGPL-3.0-only](../LICENSE). When adding third-party material, preserve upstream notices and update the [third-party notices](reference/third-party-notices.md).
