@@ -42,6 +42,16 @@ jobs:
           uv pip compile --only-binary :all: --python-version 3.12 requirements/jetson.txt >/dev/null
           ./install.sh --profile arm64-cpu
           .hands/bin/python -c 'import mediapipe'
+      - name: Check Azure deployment configuration
+        if: matrix.arch == 'x64'
+        run: |
+          helm version
+          for profile in cheap optimal; do
+            helm lint --strict deploy/azure/chart -f "deploy/azure/chart/$profile.yaml"
+          done
+          for template in deploy/azure/*.bicep; do
+            az bicep build --file "$template" --stdout >/dev/null
+          done
       - run: .venv/bin/python -m unittest discover -s tests
       - run: bash tests/replay.sh && bash tests/live.sh
       - name: Run real CPU models on generated packages
