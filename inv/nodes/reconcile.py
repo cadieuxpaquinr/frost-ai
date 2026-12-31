@@ -59,7 +59,7 @@ def affinity(x, y, threshold=0.94):
 
 
 def run(d, c):
-    inv = deepcopy(d["inventory"])
+    inv = deepcopy([x for x in d["inventory"] if x.get("state") != "removed"])
     changes = []
     if not d["clear"]:
         return dict(inventory=inv, changes=[])
@@ -138,8 +138,6 @@ def run(d, c):
     existing = {x["id"] for x in inv}
     pairs = []
     for i, x in enumerate(inv):
-        if x["state"] == "removed":
-            continue
         # Prefer corroborated units over geometric matches to pending disputes.
         fallback = x.get("review_reason") == "identity" and x["id"] not in reserved
         for j, y in enumerate(after):
@@ -189,7 +187,7 @@ def run(d, c):
         )
         update_state(x, state, moved)
     for i, x in enumerate(inv):
-        if i in seen or x["state"] == "removed":
+        if i in seen:
             continue
         if after and not any(same_camera(x, y) for y in after):
             continue

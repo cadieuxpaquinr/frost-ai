@@ -48,16 +48,13 @@ def history(con):
 
 
 def apply_identities(con, snapshot):
-    overrides = {
-        key: (rev, sku, meta)
-        for key, rev, sku, meta in con.execute(
-            "select id,revision,sku,meta from identities"
-        )
-    }
     for x in snapshot.get("inventory", []):
-        if x.get("id") not in overrides:
+        override = con.execute(
+            "select revision,sku,meta from identities where id=?", (x.get("id"),)
+        ).fetchone()
+        if not override:
             continue
-        rev, sku, meta = overrides[x["id"]]
+        rev, sku, meta = override
         x.update(
             sku=sku,
             sku_meta=json.loads(meta),
@@ -108,15 +105,34 @@ def latest(con, preview=False, root=None):
         return latest(con)
     if not row:
         return dict(inventory=[], status="uninitialized")
-    snapshot = json.loads(row[0])
+    return corrected(con, json.loads(row[0]))
+
+
+def corrected(con, snapshot):
     apply_identities(con, snapshot)
     # Preserve original observations. Apply corrections even to a concurrent
     # analysis that started before a user removed this physical unit.
-    removed = {r[0] for r in con.execute("select id from manual_removals")}
     for item in snapshot.get("inventory", []):
-        if item.get("id") in removed:
+        if con.execute(
+            "select 1 from manual_removals where id=?", (item.get("id"),)
+        ).fetchone():
             item.update(state="removed", visibility="unobserved", manually_removed=True)
     return snapshot
+
+
+def explain(con, snapshot, unit):
+    """Search archived units only for an explicit history request."""
+    for item in snapshot["inventory"]:
+        if item["id"] == unit:
+            return item
+    for (data,) in con.execute(
+        "select data from sessions where final=1 order by id desc"
+    ):
+        for item in json.loads(data).get("inventory", []):
+            if item.get("id") == unit:
+                corrected(con, dict(inventory=[item]))
+                return item
+    return None
 
 
 def remove_unit(con, session, unit, revision=None):

@@ -123,3 +123,96 @@ class Identity(unittest.TestCase):
             self.assertEqual(latest(con)["inventory"][0]["sku"], "456")
             self.assertEqual(set(history(con)), {"123", "456"})
             self.assertFalse(con.execute("select * from names").fetchall())
+
+
+class SnapshotGrowth(unittest.TestCase):
+    def database(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        con = db(Path(folder.name))
+        self.addCleanup(con.close)
+        return con
+
+    def test_constant_inventory_churn(self):
+        from inv.nodes import reconcile, store
+
+        for manual in (True, False):
+            with self.subTest(manual=manual):
+                con = self.database()
+                sizes = []
+                for i in range(40):
+                    unit = f"{i:03}"
+                    data = reconcile.run(
+                        dict(inventory=latest(con)["inventory"], clear=False), {}
+                    )
+                    self.assertEqual(data["inventory"], [])
+                    data["inventory"].append(
+                        dict(
+                            id=unit,
+                            state="present",
+                            sku="A",
+                            appearance=[100, -45] * 512,
+                            needs_review=True,
+                            box=[0, 0, 10, 10],
+                        )
+                    )
+                    commit(con, unit, True, dict(data, session=unit))
+                    if manual:
+                        self.assertTrue(store.remove_unit(con, unit, unit))
+                    else:
+                        for j, state in enumerate(
+                            ("recently_removed", "recently_removed", "removed")
+                        ):
+                            key = f"{unit}-{j}"
+                            data = reconcile.run(
+                                dict(
+                                    inventory=latest(con)["inventory"],
+                                    clear=True,
+                                    after=[],
+                                    before=[],
+                                    events=[],
+                                ),
+                                {},
+                            )
+                            self.assertEqual(data["inventory"][0]["state"], state)
+                            commit(con, key, True, dict(data, session=key))
+                        self.assertEqual(data["changes"][0]["state"], "removed")
+                    if i in (19, 39):
+                        sizes.append(
+                            con.execute(
+                                "select sum(length(data)) from sessions"
+                            ).fetchone()[0]
+                        )
+                self.assertLessEqual(sizes[1], 2.1 * sizes[0])
+                self.assertEqual(
+                    store.explain(con, latest(con), "000")["state"], "removed"
+                )
+
+    def test_restore_legacy_snapshot_and_explain_correction(self):
+        from inv.nodes import reconcile, store
+
+        source, restored = self.database(), self.database()
+        inventory = [
+            dict(id="old", state="removed"),
+            dict(id="pending", state="pending_addition"),
+            dict(id="unit", state="present", sku="A"),
+        ]
+        commit(source, "1", True, dict(session="1", inventory=inventory))
+        self.assertTrue(store.identify(source, "1", "unit", 0, "B"))
+        self.assertTrue(store.remove_unit(source, "1", "unit", 1))
+        source.backup(restored)
+        original = restored.execute("select data from sessions").fetchone()
+        data = reconcile.run(
+            dict(inventory=latest(restored)["inventory"], clear=False), {}
+        )
+        self.assertEqual(data["inventory"], [inventory[1]])
+        commit(restored, "2", True, dict(data, session="2"))
+        commit(restored, "1", True, data)
+        self.assertEqual(
+            restored.execute("select data from sessions where id='1'").fetchone(),
+            original,
+        )
+        item = store.explain(restored, latest(restored), "unit")
+        self.assertTrue(item["manually_removed"])
+        self.assertEqual(item["sku"], "B")
+        self.assertIsNone(store.explain(restored, latest(restored), "absent"))

@@ -24,6 +24,9 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
         r.begin(key)
     con = db(root)
     baseline = latest(con)
+    baseline["inventory"] = [
+        x for x in baseline["inventory"] if x["state"] != "removed"
+    ]
     r.history = history(con)
     con.close()
     try:

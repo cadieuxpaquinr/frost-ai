@@ -65,6 +65,8 @@ The supervisor stores the spatial worker’s annotated observations separately f
 
 `./inventory scene` lists non-removed units, including pending and recently removed units. Filter on `state` for active inventory. `visibility` is visible, partially_occluded, occluded or unobserved. `visible_fraction` is a rectangular coverage estimate. Blocker IDs appear in `occluded_by`. Use `./inventory explain ID` for the full record. A hidden item keeps its last observed box and session. A released location without a matching object can lead to recently_removed. A single camera cannot prove what happened behind an obstruction. No first-run inference is possible for a unit never observed.
 
+A session records the transition to `removed`. The next session excludes that unit from its starting inventory, even when the closing view is unclear. Pending and recently removed units remain eligible for reconciliation. For an older ID, `./inventory explain ID` searches finalized snapshots newest first and applies identity corrections and manual removals. Existing snapshots remain intact. See [FROST-0002](../issues/frost-0002-snapshot-growth.md) for the storage checks.
+
 #### When an unknown can inherit a SKU
 
 For a visible unknown with at least two sightings, FROST compares the observation with each eligible prior unit. A conflicting barcode or a quantity conflict for that SKU blocks automatic restoration. A usable appearance descriptor must meet `settings.reid_similarity`. An orthogonal descriptor contradicts the match. Missing, empty, zero-norm or different-length descriptors leave the identity unresolved.

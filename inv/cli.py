@@ -3,7 +3,7 @@ from pathlib import Path
 from inv.log import DEBUG, DEV, LEVELS, configure, log
 from inv.profiles import load, PROFILES
 from inv.capture import play, write, serve
-from inv.nodes.store import db, latest
+from inv.nodes.store import db, explain, latest
 from inv.visibility import possibly_occluded
 from inv.runtime import Runtime, stages, spec, envelope
 from inv.pipeline import process, lock, pending, session_runtime
@@ -241,7 +241,7 @@ def main():
         x = latest(con, o.provisional, root)
         names = dict(con.execute("select id,name from names"))
         if k == "explain":
-            return show(next((v for v in x["inventory"] if v["id"] == a[0]), None))
+            return show(explain(con, x, a[0]))
         state = (
             "recently_removed"
             if o.recently_removed
