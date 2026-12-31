@@ -52,6 +52,14 @@ spec:
         runAsGroup: {{ ternary 1000 10001 $gpu }}
         seccompProfile: {type: RuntimeDefault}
       enableServiceLinks: false
+      topologySpreadConstraints:
+      {{- range $key := list "topology.kubernetes.io/zone" "kubernetes.io/hostname" }}
+      - maxSkew: 1
+        topologyKey: {{ $key }}
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels: {app.kubernetes.io/instance: {{ $.Release.Name | quote }}, role: {{ $role }}}
+      {{- end }}
       terminationGracePeriodSeconds: 75
       {{ if $gpu }}
       tolerations: [{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}]
@@ -61,7 +69,7 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: {drop: [ALL]}
-        image: {{ $v.registry }}/{{ ternary $role "pipeline" $gpu }}:{{ $v.tag }}
+        image: {{ include "frost.image" (list $v (ternary $role "pipeline" $gpu)) }}
         {{ if not $gpu }}
         command: [.venv/bin/python, -m, inv.aks, ocr]
         {{ end }}

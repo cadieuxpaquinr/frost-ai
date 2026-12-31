@@ -169,6 +169,18 @@ class Cloud:
             "kube-system",
             "--set",
             "nodeSelector.agentpool=gpu",
+            "--atomic",
+            "--timeout",
+            "10m",
+        )
+        run(
+            "kubectl",
+            "wait",
+            "node",
+            "-l",
+            "agentpool=gpu",
+            r"--for=jsonpath={.status.allocatable.nvidia\.com/gpu}=1",
+            "--timeout=10m",
         )
         if not run(
             "kubectl",
@@ -272,6 +284,28 @@ class Cloud:
                 run("docker", "build", "-f", ROOT / "Dockerfile", "-t", image, ".")
             run("docker", "push", image)
 
+    @property
+    def image_pins(self):
+        if not hasattr(self, "_pins"):
+            pins = []
+            for name in ("pipeline", "detect", "visual"):
+                digest = self.az(
+                    "acr",
+                    "repository",
+                    "show",
+                    "--name",
+                    self.name,
+                    "--image",
+                    f"{name}:{TAG}",
+                    "--query",
+                    "digest",
+                )
+                if not re.fullmatch("sha256:[0-9a-f]{64}", digest):
+                    raise ValueError(f"Missing manifest digest for {name}:{TAG}")
+                pins.append(f"digests.{name}={digest}")
+            self._pins = ",".join(pins)
+        return self._pins
+
     def deploy(self, pair=None):
         a = self.a
         d, v = pair or (a["detect"], a["visual"])
@@ -298,7 +332,7 @@ class Cloud:
             "--set",
             f"registry={self.registry},detect={d},visual={v},fixed={str(bool(pair)).lower()},ocr={a['ocr_limit'] if pair else 1}",
             "--set-string",
-            f"clientId={client},clusterId={scope}",
+            f"clientId={client},clusterId={scope},{self.image_pins}",
             "--atomic",
             "--wait",
             "--timeout",

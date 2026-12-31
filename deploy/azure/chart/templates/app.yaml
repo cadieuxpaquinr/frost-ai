@@ -86,7 +86,7 @@ spec:
       terminationGracePeriodSeconds: 120
       containers:
       - name: pipeline
-        image: &image {{ .Values.registry }}/pipeline:{{ .Values.tag }}
+        image: &image {{ include "frost.image" (list .Values "pipeline") }}
         command: [.venv/bin/python, -m, inv.aks_health, start]
         securityContext:
           allowPrivilegeEscalation: false

@@ -125,3 +125,20 @@ class Chart(unittest.TestCase):
                         {"startupProbe", "readinessProbe", "livenessProbe"} <= c.keys()
                     )
                     self.assertNotIn("release.pid", str(c["readinessProbe"]))
+
+    def test_pinned_artifacts(self):
+        from unittest.mock import Mock
+        from inv.azure import Cloud
+
+        cloud = Cloud(Mock(profile="cheap"))
+        cloud.az = Mock(return_value="sha256:" + "a" * 64)
+        for profile in ("cheap", "optimal"):
+            objs = self.render(profile, cloud.image_pins)
+            for (kind, _), obj in objs.items():
+                if kind == "Deployment":
+                    for c in obj["spec"]["template"]["spec"]["containers"]:
+                        self.assertTrue(
+                            c["image"].endswith("@" + cloud.az.return_value)
+                        )
+        self.assertEqual(cloud.az.call_count, 3)
+        self.assertNotEqual(helm("cheap", "digests.pipeline=missing").returncode, 0)
