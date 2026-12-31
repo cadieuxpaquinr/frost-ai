@@ -276,10 +276,10 @@ class CloudFlow(Flow):
         pass
 
     def close(self):
-        self.frames.close()
-        self.croppers.close()
+        self.frames.pool.shutdown(wait=True)
+        self.croppers.pool.shutdown(wait=True)
         for pool in self.pools.values():
-            pool.close()
+            pool.pool.shutdown(wait=True)
         super().close()
 
     def crop(self, context, view, cache, early=True):
@@ -340,7 +340,7 @@ class CloudFlow(Flow):
             except Exception as exc:
                 fail(exc)
 
-        self.frames.submit(detect)
+        self.frames.submit(detect, monitor=("detect", view["path"], None))
         if cache is not None:
             cache[key] = frame
         return frame

@@ -41,6 +41,8 @@ class EventHub:
                     if refresh
                     else dict(self.server, triton=self.console.triton_status())
                 )
+                if getattr(self.console, "azure", None) is not None:
+                    status["azure"] = self.console.azure
             except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
                 from inv.log import RELEASE, log
 

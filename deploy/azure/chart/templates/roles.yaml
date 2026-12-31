@@ -78,4 +78,4 @@ spec:
   ingress:
   - from:
     - podSelector: {matchLabels: {role: pipeline}}
-    ports: [{port: 8000}]
+    ports: [{port: 8000}, {port: 8002}]

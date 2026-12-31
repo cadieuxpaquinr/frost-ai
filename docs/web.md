@@ -107,3 +107,7 @@ Developer settings and restarts still require the separate `.local-profiles/admi
 With `user.web.require_login: false`, direct loopback requests skip the listener password only when the binding, client address and requested host are all local. Only use this exception on a single-user machine. **Before using WSL2 port forwarding or a local proxy**, set `user.web.require_login: true` in the master config or export `FROST_WEB_REQUIRE_LOGIN=true` for the server and CLI. A forwarding process can make external traffic appear local. Restart FROST and use the same port on both ends. Limit the Windows firewall rule to trusted devices. Only forward ports you actually use. Recheck this setting after switching profiles.
 
 Each listener permits 48 simultaneous connections. The dev GUI accepts up to 16 concurrent event streams and one video upload at a time. A per-file upload cap does not bound total disk usage. Review the development uploads and run directories periodically. Remove old runs only after they have stopped.
+
+### Azure dev gui
+
+Expand the AKS panel to inspect inference pod addresses, occupancy, GPU utilization when Triton exports it, waiting requests and recent autoscaler targets. The cost estimate integrates ready GPU capacity and the reference CPU pool since the current broker started. Client tiles show requests in flight, which can include work waiting for a pod. Switch Azure profiles through the [deployment commands](azure-operations.md). Native Triton restart is disabled.
