@@ -69,9 +69,55 @@ The first session confirmed A with a catalog size of `750 g`. The second opened 
 
 The combined failure also occurred with only the closing group. In a third session the replacement appeared again without text. Spatial tracking matched the overwritten descriptor and returned A with `corroboration="appearance"`. These tests establish a failure path. Its frequency in real recordings remains unknown.
 
-## Proposed change and regression checks
+## Why assignment alone is insufficient
 
-- Preserve explicit conflicts for each prior unit and observation pair. Apply the same decision to fallback assignment and the overlap check that can suppress removal. Check the opening visibility path separately because it also calls `affinity`.
-- Distinguish missing evidence from contradictory evidence. A new ID can also result from competing assignments. Keep manual identities and genuine occlusions separate from automatic SKU carryover.
-- Test a three-session sequence through SQLite. Check the observed ID, final SKU, stored appearance, change list and review flag. Verify that an unresolved replacement cannot silently reinforce A on the next pass.
-- Cover both tracking modes, a matching appearance, a conflicting barcode, a confirmed different SKU, duplicate units and a manual correction. Extend the [spatial](../../tests/test_spatial.py) and [inventory](../../tests/test_inventory.py) tests. The existing unrelated-unknown test uses a large color difference that already blocks fallback.
+On `8d38752`, an in-memory probe forced the reducer to reject the fixture's unknown during pair selection. The overlap check still protected A from removal. Rejecting the same pair during both checks moved A to `recently_removed` when the opening showed A and motion occurred. Without motion, A stayed present. An opening that showed only the conflicting unknown also left A present. Neither retained case requested review.
+
+A separate temporary SQLite probe committed a provisional change and then a final snapshot with `needs_review=True` and no changes. [Storage](../../inv/nodes/store.py) substituted the provisional inventory, including its appearance descriptor. The [interrupted-session test](../../tests/test_release.py) depends on this recovery behavior. A clear identity dispute needs to remain distinguishable from an interrupted capture.
+
+## Implementation scope
+
+Prevent a visible, unidentified closing observation from inheriting an automatically assigned SKU without positive evidence. Apply the decision per physical unit and observation, including when spatial tracking is disabled. Preserve the existing handling of manual identities, inferred occlusion, independently recognized SKUs and different cameras.
+
+Keep the current worker interfaces and SQLite schema. Leave quantity parsing to [FROST-0003](frost-0003-package-quantities.md). This change prevents new contamination. Existing snapshots do not reliably identify which historical matches were wrong, so leave them intact.
+
+## Matching policy
+
+Evaluate the following rules in order for a clear close. They apply to a prior present unit A and a visible unknown with at least two sightings.
+
+| Evidence for this pair | Decision |
+| --- | --- |
+| A barcode contradicts A, or a candidate for A has `conflict=True` | Reject even if appearance matches. A conflict for a different SKU has no effect on A. |
+| Both descriptors are usable and cosine similarity is below the configured `reid_similarity` | Reject. Zero similarity between valid vectors is a mismatch. |
+| Either descriptor is absent, empty, zero-norm or incompatible in dimension | Insufficient evidence. Do not transfer the SKU or infer removal from missing evidence. |
+| Usable descriptors meet the threshold | Keep positive spatial matches. For a direct reducer call without a spatial assignment, require the existing state and signature checks and box overlap of at least `0.60`. |
+| Spatial tracking assigned a distinct ID despite compatible appearance | Respect the assignment. Do not merge by proximity or treat a competing assignment as proof of replacement. |
+
+The [visual worker](../../inv/nodes/visual.py) can omit descriptors on a barcode hit or when spatial tracking is disabled. Expect more unresolved cases in those paths. Keep direct barcode identification and confirmed same-SKU matching intact.
+
+## Implementation steps
+
+1. Share the candidate, barcode and descriptor checks between [spatial association](../../inv/nodes/spatial.py) and [reconciliation](../../inv/nodes/reconcile.py). Use a pure helper with three outcomes for each pair, supported, contradicted or insufficient. Read the configured threshold and retain its existing default. Check descriptor validity before calling `similarity`, which returns zero for missing data too.
+2. Apply the decision before fallback assignment or copying fields. Preserve the spatial worker's existing appearance corroboration and motion-adjusted geometry. A fresh `object_id` precludes fallback to A. An ID match alone cannot override contradictory evidence on an unidentified observation. Never copy the rejected crop, signature, descriptor or last-seen metadata onto A.
+3. In the unmatched-unit pass, a contradiction cannot shield A through the overlap check or establish that A was visible at opening. Apply the existing removal rules when independent evidence warrants it. Keep weak sightings and insufficient evidence conservative. Restrict changes to this pair so another unit can still match.
+4. Admit the unmatched observation through the existing state rules. If A remains present at the disputed location, keep the unknown pending and mark it for review. Use the pending unit for `needs_review` because the reducer treats a prior review flag on A as a reason to remove A on recheck. Preserve review while the ambiguity persists and clear it on resolution.
+5. In [snapshot assembly](../../inv/pipeline.py), distinguish a clear identity review from an unclear capture using an optional review reason. In `store.commit`, retain the clear final decision even when its change list is empty. Keep interrupted-session recovery and SKU history filtering intact. Older snapshots without the reason retain their current behavior.
+
+## Acceptance criteria
+
+Use the reproduction above with A at opening, motion and a clear closing group. Run the persistence cases in temporary storage. Inspect the final SQLite readback as well as the reducer output.
+
+| Case | Required result |
+| --- | --- |
+| Conflicting size with identical appearance, orthogonal appearance alone, or both | A becomes `recently_removed` with its original ID and descriptor. The unknown jar has a separate ID, null SKU and `pending_addition` state. Record both transitions. |
+| Third session with the replacement and no text | A remains outside active stock. The unknown cannot inherit A through appearance or `carried_from_prior`. The original descriptor stays unchanged. |
+| Contradiction without motion or reach, or only an unknown observed at opening | With no independent removal evidence, retain A's trusted evidence, keep the replacement separate and flag the snapshot for review. Repeating the ambiguity must not duplicate pending units or force removal. |
+| Missing or unusable descriptor with otherwise matching geometry | Keep the SKU off the unknown and request review if A remains present. Test absent, zero-norm and different-length vectors separately. |
+| Positive control | With sufficient overlap and no contradiction, similarity at the configured threshold qualifies. A lower score fails. Exercise a nondefault threshold and a conflict for another SKU. |
+| Spatial tracking disabled | A conflicting size still vetoes restoration. Geometry and color alone never transfer A. An independently confirmed SKU remains eligible. |
+| Provisional change followed by a clear disputed final with no changes | Final readback preserves the final evidence and review flag. An interrupted close still recovers provisional changes. A duplicate final write leaves the first final intact. |
+| Existing safeguards | Preserve manual corrections, duplicate-unit assignment, occlusion and reveal, confirmed replacements, conflicting barcodes, single sightings, unclear closes and camera isolation. |
+
+Extend the [spatial](../../tests/test_spatial.py), [inventory](../../tests/test_inventory.py), [storage](../../tests/test_store.py) and [release](../../tests/test_release.py) tests. Include a three-session case through `pipeline.analyze` with synthetic recognition inputs. Demonstrate the regression on the affected revision before implementing the fix. The existing unrelated-unknown test already blocks fallback through a large signature difference and cannot detect this failure.
+
+Run the [unit and integration checks](../CONTRIBUTING.md#verify-changes) and update the [tracking reference](../reference/recognition.md#spatial-tracking) with the verified behavior before closing the issue.

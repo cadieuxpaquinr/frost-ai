@@ -36,7 +36,7 @@
 
 ## Status list
 
-1. [Prevent incorrect SKU restoration FROST-0001](#prevent-incorrect-sku-restoration-frost-0001) — Investigated
+1. [Prevent incorrect SKU restoration FROST-0001](#prevent-incorrect-sku-restoration-frost-0001) — Ready
 2. [Bound inventory snapshot growth FROST-0002](#bound-inventory-snapshot-growth-frost-0002) — Open
 3. [Normalize package quantities FROST-0003](#normalize-package-quantities-frost-0003) — Open
 4. [Measure exact inventory correctness FROST-0004](#measure-exact-inventory-correctness-frost-0004) — Open
@@ -83,7 +83,7 @@
 
 Prevent a new product in the same position from inheriting the previous SKU when tracking rejects the match. Keep the identity unresolved until there is supporting evidence.
 
-[Reproduction](docs/issues/frost-0001-sku-restoration.md) · [Spatial tracking](docs/reference/recognition.md#spatial-tracking)
+[Reproduction](docs/issues/frost-0001-sku-restoration.md) · [Acceptance criteria](docs/issues/frost-0001-sku-restoration.md#acceptance-criteria) · [Spatial tracking](docs/reference/recognition.md#spatial-tracking)
 
 #### Bound inventory snapshot growth FROST-0002
 
