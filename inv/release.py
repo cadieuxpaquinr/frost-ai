@@ -103,6 +103,7 @@ class Server:
         with self.guard:
             return dict(
                 mode=self.opts.input,
+                uploading=self.uploading.locked(),
                 ready=not self.stop.is_set()
                 and (self.opts.input != "push" or bool(self.live or self.listener)),
                 active=self.active.name if self.active else None,
@@ -388,6 +389,10 @@ class Server:
                 pid.write_text(str(os.getpid()))
                 stack.callback(pid.unlink, missing_ok=True)
                 self.spawn(self.analyze)
+                if os.getenv("FROST_IDLE_CLUSTER") and self.opts.input == "file":
+                    from inv.idle import watch
+
+                    self.spawn(watch, self, self.cfg["azure"]["idle_minutes"] or 30)
                 if self.opts.input == "push":
                     self.spawn(self.push)
                 self.stop.wait()

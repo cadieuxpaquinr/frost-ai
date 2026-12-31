@@ -8,7 +8,12 @@ spec:
 ---
 apiVersion: v1
 kind: ServiceAccount
-metadata: {name: frost}
+metadata:
+  name: frost
+  {{ if .Values.clientId }}
+  annotations:
+    azure.workload.identity/client-id: {{ .Values.clientId | quote }}
+  {{ end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -39,7 +44,12 @@ spec:
   replicas: 1
   selector: {matchLabels: {role: pipeline}}
   template:
-    metadata: {labels: {role: pipeline}}
+    metadata:
+      labels:
+        role: pipeline
+        {{ if and .Values.clientId (eq .Values.input "file") }}
+        azure.workload.identity/use: "true"
+        {{ end }}
     spec:
       serviceAccountName: frost
       securityContext: {fsGroup: 10001, runAsUser: 10001, runAsGroup: 10001}
@@ -53,7 +63,11 @@ spec:
           capabilities: {drop: [ALL]}
         env:
         - {name: FROST_PROFILE, value: {{ .Values.profile }}}
+        {{ if and .Values.clusterId (eq .Values.input "file") }}
+        - {name: FROST_IDLE_CLUSTER, value: {{ .Values.clusterId | quote }}}
+        {{ end }}
         - {name: FROST_GALLERY, value: /app/state/assets}
+        - {name: FROST_DEV_VIDEOS, value: /app/state/assets}
         - {name: FROST_SERVER_INPUT, value: {{ .Values.input }}}
         {{ if eq .Values.input "segments" }}
         - {name: FROST_SERVER_CONTROL_HOST, value: "0.0.0.0"}
