@@ -1,4 +1,5 @@
 import unittest
+
 from inv.nodes.reconcile import run
 
 
@@ -79,3 +80,112 @@ class Inventory(unittest.TestCase):
         )
         result = step(first, [replacement])
         self.assertFalse(any(x["state"] == "present" for x in result))
+
+
+class SkuRestoration(unittest.TestCase):
+    def setUp(self):
+        self.old = dict(item(), id="old", state="present", misses=0, appearance=[1, 0])
+        self.unknown = dict(item(), sku=None, confidence="low", appearance=[0, 1])
+
+    def reduce(self, observation, prior=None, before=None, motion=True, **settings):
+        return run(
+            dict(
+                inventory=prior or [self.old],
+                before=[self.old] if before is None else before,
+                after=[observation],
+                clear=True,
+                session="two",
+                events=[dict(kind="motion")] if motion else [],
+            ),
+            settings,
+        )
+
+    def test_conflicts_cannot_restore_or_protect_sku(self):
+        for overrides in (
+            {},
+            dict(
+                appearance=[1, 0],
+                evidence=dict(candidates=[dict(code="abc", conflict=True)]),
+            ),
+            dict(
+                appearance=None,
+                evidence=dict(candidates=[dict(code="abc", conflict=True)]),
+            ),
+            dict(appearance=[1, 0], evidence=dict(barcode=["other"])),
+            dict(object_id="old"),
+        ):
+            with self.subTest(overrides=overrides):
+                result = self.reduce(dict(self.unknown, **overrides))
+                old, new = result["inventory"]
+                self.assertEqual(old["state"], "recently_removed")
+                self.assertEqual(old["appearance"], [1, 0])
+                self.assertNotEqual(old["id"], new["id"])
+                self.assertIsNone(new["sku"])
+                self.assertEqual(
+                    [ch["state"] for ch in result["changes"]],
+                    ["recently_removed", "pending_addition"],
+                )
+
+    def test_insufficient_descriptors_require_review(self):
+        for appearance in (None, [], [0, 0], [1]):
+            with self.subTest(appearance=appearance):
+                obs = dict(self.unknown, appearance=appearance, category="container")
+                result = self.reduce(obs)
+                old, pending = result["inventory"]
+                self.assertEqual(old["state"], "present")
+                self.assertNotIn("needs_review", old)
+                self.assertEqual(pending["state"], "pending_addition")
+                self.assertTrue(pending["needs_review"])
+                again = self.reduce(obs, prior=result["inventory"])
+                self.assertEqual(again["inventory"], result["inventory"])
+                self.assertFalse(again["changes"])
+                resolved = self.reduce(
+                    dict(item(), appearance=[1, 0]), prior=again["inventory"]
+                )
+                self.assertFalse(
+                    any(x.get("needs_review") for x in resolved["inventory"])
+                )
+                self.assertEqual(resolved["inventory"][0]["id"], "old")
+
+    def test_later_appearance_resolves_pending_dispute(self):
+        first = self.reduce(dict(self.unknown, appearance=None))
+        result = self.reduce(
+            dict(self.unknown, appearance=[1, 0]), prior=first["inventory"]
+        )
+        old, pending = result["inventory"]
+        self.assertTrue(old["evidence"]["carried_from_prior"])
+        self.assertEqual(pending["state"], "removed")
+        self.assertFalse(pending.get("needs_review"))
+
+    def test_opening_unknown_or_no_motion_does_not_prove_removal(self):
+        for opts in [dict(before=[self.unknown]), dict(motion=False)]:
+            old, pending = self.reduce(self.unknown, **opts)["inventory"]
+            self.assertEqual(old["state"], "present")
+            self.assertEqual(old["appearance"], [1, 0])
+            self.assertTrue(pending["needs_review"])
+
+    def test_appearance_boundary_and_unrelated_conflict(self):
+        obs = dict(
+            self.unknown,
+            appearance=[4, 3],
+            evidence=dict(candidates=[dict(code="other", conflict=True)]),
+        )
+        (matched,) = self.reduce(obs, reid_similarity=0.8)["inventory"]
+        self.assertTrue(matched["evidence"]["carried_from_prior"])
+        old, new = self.reduce(obs, reid_similarity=0.81)["inventory"]
+        self.assertEqual(old["state"], "recently_removed")
+        self.assertIsNone(new["sku"])
+        old, new = self.reduce(dict(obs, object_id="new"), reid_similarity=0.8)[
+            "inventory"
+        ]
+        self.assertEqual(old["state"], "present")
+        self.assertEqual(new["id"], "new")
+        self.assertTrue(new["needs_review"])
+
+    def test_camera_scope_and_weak_sighting(self):
+        self.old["camera"] = "front"
+        old, new = self.reduce(dict(self.unknown, camera="back"))["inventory"]
+        self.assertEqual(old, self.old)
+        self.assertNotIn("needs_review", new)
+        weak = dict(self.unknown, count=1)
+        self.assertEqual(self.reduce(weak)["inventory"][0], self.old)

@@ -1,8 +1,9 @@
 """Persistent fixed-camera tracks. Inferred objects never become observations."""
 
-from uuid import uuid5, NAMESPACE_URL
-import numpy as np
+from uuid import NAMESPACE_URL, uuid5
+
 from inv.association import assign
+from inv.nodes.identity import Support, similarity, sku_support
 from inv.nodes.track import iou
 from inv.visibility import coverage
 
@@ -11,18 +12,11 @@ def normalized(item, view):
     return [v / s for v, s in zip(item["box"], [view["width"], view["height"]] * 2)]
 
 
-def similarity(a, b):
-    if not a or not b or len(a) != len(b):
-        return 0
-    x, y = np.asarray(a, float), np.asarray(b, float)
-    return float(x @ y / max(1e-8, np.linalg.norm(x) * np.linalg.norm(y)))
-
-
 def affinity(x, y, c):
     if x.get("identity"):
         if x.get("state") == "recently_removed":
             return -1
-        similarity_score = similarity(x.get("appearance"), y.get("appearance"))
+        similarity_score = similarity(x.get("appearance"), y.get("appearance")) or 0
         overlap = iou(x["bbox"], y["bbox"])
         if similarity_score >= c.get("reid_similarity", 0.94):
             return 3 + overlap + similarity_score
@@ -48,23 +42,19 @@ def affinity(x, y, c):
         predicted = [p + shift for p, shift in zip(a, [last["dx"], last["dy"]] * 2)]
         overlap = max(overlap, iou(predicted, b))
     if x.get("sku") and x["sku"] == y.get("sku"):
-        return 3 + overlap + appearance
+        return 3 + overlap + (appearance or 0)
     if (
         x.get("state") in ("recently_removed", "pending_addition")
         or x.get("visibility") == "occluded"
     ):
         return -1
     if x.get("sku") and not y.get("sku"):
-        if any(
-            m["code"] == x["sku"] and m.get("conflict")
-            for m in y.get("evidence", {}).get("candidates", [])
-        ):
-            return -1
-        if appearance < c.get("reid_similarity", 0.94) or overlap < 0.6:
+        support = sku_support(x["sku"], y, appearance, c.get("reid_similarity", 0.94))
+        if support is not Support.SUPPORTED or overlap < 0.6:
             return -1
     elif overlap < 0.45 or x["label"] != y["label"]:
         return -1
-    return overlap + appearance
+    return overlap + (appearance or 0)
 
 
 def reliable(x):

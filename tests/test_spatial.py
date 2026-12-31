@@ -1,6 +1,7 @@
 import unittest
-from inv.nodes.spatial import run
+
 from inv.nodes.reconcile import run as reconcile
+from inv.nodes.spatial import run
 
 
 def product(code, group=0, box=(20, 20, 50, 60), **kw):
@@ -143,3 +144,36 @@ class Spatial(unittest.TestCase):
         self.assertNotEqual(replaced[-1]["id"], inv[0]["id"])
         self.assertEqual(replaced[-1]["sku"], "new")
         self.assertNotIn("identity", replaced[-1])
+
+    def test_unknown_replacement_does_not_inherit_sku(self):
+        prior = scene([product("A", appearance=[127, 0])])
+        for appearance, conflict in (
+            ([127, 0], True),
+            ([0, 127], False),
+            ([0, 127], True),
+        ):
+            with self.subTest(appearance=appearance, conflict=conflict):
+                opening = product("A", appearance=[127, 0])
+                closing = product(
+                    None,
+                    1,
+                    appearance=appearance,
+                    evidence=dict(candidates=[dict(code="A", conflict=conflict)]),
+                )
+                old, new = scene([opening, closing], prior, "two")
+                self.assertEqual(old["id"], prior[0]["id"])
+                self.assertEqual(old["state"], "recently_removed")
+                self.assertEqual(old["appearance"], [127, 0])
+                self.assertEqual(new["id"], closing["object_id"])
+                self.assertIsNone(new["sku"])
+
+    def test_matching_appearance_preserves_assignment(self):
+        prior = scene([product("A", appearance=[1, 0])])
+        (unit,) = scene(
+            [product(None, appearance=[4, 3])],
+            prior,
+            "two",
+            config=dict(reid_similarity=0.8),
+        )
+        self.assertEqual(unit["id"], prior[0]["id"])
+        self.assertEqual(unit["evidence"]["corroboration"], "appearance")
