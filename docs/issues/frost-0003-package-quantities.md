@@ -12,6 +12,8 @@ description: "Equivalent metric quantities can produce conflicts or miss a size 
 
 At `d704109`, calling `evidence` with the brand `Farm` and product `sauce` reproduced two false conflicts. The catalog and OCR pairs were `1,5 L` and `1.5 L`, then `1.0 L` and `1 L`. The pairs `1 L` and `1000 mL`, then `0.75 kg` and `750 g`, produced neither a match nor a conflict. The same comparison missed a genuine conflict between `1 L` and `750 mL`. The parser compared literal number and unit strings.
 
-## Proposed change and checks
+## Acceptance criteria
 
 Normalize quantities before [fusion](../../inv/nodes/fusion.py). Compare exact decimal quantities in mL or g. Keep mass and volume separate. Preserve original OCR evidence. Cover genuine mismatches, mixed dimensions, missing units and the brand and product evidence required for a size bonus.
+
+Check each equivalent pair in both directions. With otherwise sufficient evidence, fusion must select the matching variant and preserve its original catalog metadata and OCR text. A different volume or mass in the same dimension must block visual acceptance. Leave barcode precedence and scoring weights unchanged.
