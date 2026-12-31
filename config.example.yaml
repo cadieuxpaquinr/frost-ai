@@ -1,6 +1,6 @@
 # FROST master configuration. Edit config.yaml locally.
 # Switch presets with ./inventory profile NAME. Exported FROST_* values are temporary.
-profile: general   # general, fast, Legacy_00, triton or a local YAML path
+profile: general   # general, fast, Legacy_00, cheap, optimal, triton or a local YAML path
 
 # Everyday inventory, camera and end-user GUI
 user:

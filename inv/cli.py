@@ -26,7 +26,7 @@ def main():
     )
     p.add_argument("args", nargs="*")
     p.add_argument(
-        "--profile", help="general, Legacy_00, fast, triton or a standalone YAML path"
+        "--profile", help="general, Legacy_00, fast, cheap, optimal, triton or a standalone YAML path"
     )
     p.add_argument(
         "--config", help="standalone YAML or overrides for the selected profile"

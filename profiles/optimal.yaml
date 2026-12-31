@@ -1,0 +1,16 @@
+profile: triton
+azure:
+  name: optimal
+  detect: 2
+  visual: 2
+  gpu_limit: 6
+  ocr_limit: 4
+  idle_minutes: 15
+settings:
+  decoder: cpu
+  gpu_probes: false
+  reader: v6-small
+  ocr_backend: cpu
+  ocr_workers: 4
+  eager_crops: true
+  slots: {detect: 5, visual: 5}
