@@ -143,7 +143,9 @@ def commit(con, key, final, data):
     with con:
         # A release session can end in motion or lose its publisher. Keep the
         # most recent applied changes rather than overwriting them with a no-op.
-        if data.get("needs_review"):
+        # A clear identity dispute already contains the final inventory and
+        # flags only the affected units. Never substitute an older preview.
+        if data.get("needs_review") and data.get("review_reason") != "identity":
             row = con.execute(
                 "select data from sessions where id=? and final=0", (key,)
             ).fetchone()

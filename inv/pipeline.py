@@ -140,6 +140,11 @@ def analyze(cfg, root, job, files, final, runtime=None, evidence=None):
             for item in result["inventory"]
         ):
             snapshot["needs_review"] = True
+        if clear and status != "uncertain" and any(
+            item.get("review_reason") == "identity" and item.get("needs_review")
+            for item in result["inventory"]
+        ):
+            snapshot["review_reason"] = "identity"
         if final:
             from inv.photos import retain
 
