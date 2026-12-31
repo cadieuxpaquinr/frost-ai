@@ -115,3 +115,24 @@ class TestEvaluation(unittest.TestCase):
         self.assertEqual(change["false_removals"]["counts"], {})
         self.assertEqual(change["stale_retained"]["counts"], {})
         self.assertFalse(after["exact_inventory"])
+
+    def test_calibration_agreement_can_hide_errors(self):
+        from inv.evaluation import calibration_scores
+
+        a = ["A", "present", False]
+        unknown = ["", "unknown_present", False]
+        outputs = [[[a, unknown], False, []]] * 5
+        labels = [{"expected": {"A": 1}}] * 5
+        rows = calibration_scores(outputs, labels)
+        self.assertTrue(all(not row["exact_inventory"] for row in rows))
+        self.assertNotIn("intervention_free_success", rows[0])
+        labels[0] = dict(labels[0], expected_unknown_units=1)
+        outputs[1] = [[a], True, []]
+        rows = calibration_scores(outputs, labels)
+        self.assertTrue(rows[0]["exact_inventory"])
+        self.assertTrue(rows[1]["exact_inventory"])
+        self.assertTrue(rows[1]["needs_review"])
+        with self.assertRaises(ValueError):
+            calibration_scores(outputs, labels[:-1])
+        with self.assertRaises(ValueError):
+            calibration_scores(outputs, [{}] * 5)

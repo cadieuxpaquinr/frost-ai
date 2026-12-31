@@ -139,3 +139,31 @@ def compare(
         if previous is not None and "expected" in previous:
             row["transitions"] = transitions(previous, row)
     return row
+
+
+def calibration_scores(outputs, sessions):
+    """Score the five ordered AKS exports without assuming linked sessions."""
+    if len(outputs) != 5 or len(sessions) != 5:
+        raise ValueError("Calibration requires five outputs and five labels")
+    results = []
+    for (units, review, _changes), session in zip(outputs, sessions, strict=True):
+        labels = reference(session)
+        if labels["expected"] is None:
+            raise ValueError("Missing calibration label")
+        inventory = [
+            dict(sku=sku, state=state, needs_review=flag) for sku, state, flag in units
+        ]
+        row = compare(
+            dict(status=None, inventory=inventory, needs_review=review), **labels
+        )
+        # This export omits close status, corrections and occlusion evidence.
+        for key in (
+            "status",
+            "opening_status",
+            "manual_correction",
+            "possibly_occluded",
+            "intervention_free_success",
+        ):
+            del row[key]
+        results.append(row)
+    return results

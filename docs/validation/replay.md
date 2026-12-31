@@ -69,6 +69,29 @@ For consecutive labeled sessions, `transitions` compares net `additions` and `re
 
 The packet rate in `recording.json` covers the first segment.
 
+## Check an AKS recommendation offline
+
+The [AKS calibration code](https://github.com/cadieuxpaquinr/frost-ai/blob/35df059cf0eb6fe75b9c60a0f2586bc4e5e204ee/inv/azure.py) compares outputs across allocations. Two configurations can repeat the same mistake. To check an exported recommendation, install the [dependencies](../setup/install.md#2-install) and run the following from the repository root. Replace `results/azure/cheap.json` with the exported profile JSON. Supply five independent labels in `cases.local.yaml` in export order, by scenario number and then finalized session ID. The export has no clip identifiers, so verify the order before scoring.
+
+```shell
+.venv/bin/python - <<'PYTHON'
+import json
+from pathlib import Path
+import yaml
+from inv.evaluation import calibration_scores
+
+profile = json.loads(Path("results/azure/cheap.json").read_text())
+cases = yaml.safe_load(Path("cases.local.yaml").read_text())
+rows = calibration_scores(profile["outputs"], cases["sessions"])
+for index, row in enumerate(rows, 1):
+    print(index, row)
+if any(not r["exact_inventory"] or r["needs_review"] or r["pending_units"] for r in rows):
+    raise SystemExit("Inspect mismatches, pending units and review flags")
+PYTHON
+```
+
+Expect five rows. Check the first mismatch against its independent label. The export lacks correction records and closing status, so this check omits `intervention_free_success`. It also skips transitions because clips can belong to different inventories. See [FROST-0004](../issues/frost-0004-inventory-evaluation.md) for the synthetic check.
+
 ## Validation record for v0.7.0
 
 - 11 unit and contract tests passed, including a failing worker restarted once and an alternate worker implementation.
