@@ -111,3 +111,5 @@ Each listener permits 48 simultaneous connections. The dev GUI accepts up to 16 
 ### Azure dev gui
 
 Expand the AKS panel to inspect inference pod addresses, occupancy, GPU utilization when Triton exports it, waiting requests and recent autoscaler targets. The cost estimate integrates ready GPU capacity and the reference CPU pool since the current broker started. Client tiles show requests in flight, which can include work waiting for a pod. Switch Azure profiles through the [deployment commands](azure-operations.md). Native Triton restart is disabled.
+
+The panel includes the latest CLI suite per profile and replay mode, plus the recommended GPU split after calibration. Per-suite estimates cover ready capacity during replay. Calibration estimates also include amortized deployment time.

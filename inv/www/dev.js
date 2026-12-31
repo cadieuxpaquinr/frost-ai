@@ -415,6 +415,10 @@ function showServer(data){
         const pods=r.ready.map(ip=>ip+(r.busy.includes(ip)?" busy":" idle")+(ip in a.gpu?` (${a.gpu[ip]}% GPU)`:""));
         return `${name} · ${pods.length}/${a.target[name]} ready/target · ${r.queued} waiting · oldest ${r.oldest.toFixed(2)}s · ${r.rps.toFixed(1)} req/s\n${pods.join(" · ")}`;
       }).join("\n"));
+      for(const [label,row] of Object.entries(a.results||{})){
+        const summary=row.detect ? `${row.detect} detector + ${row.visual} visual` : `${row.elapsed.toFixed(1)}s`;
+        $("#azure div").append(`\n${label} · ${summary} · ~CAD ${row.cost.toFixed(4)}/suite`);
+      }
       text($("#azure small"),"Targets (detect / visual / OCR)   "+(a.history||[]).map(x=>[x.target.detect,x.target.visual,x.target.ocr].join("/")).join(" → "));
     }
     $("#frost").title="Restart FROST · "+data.mode;

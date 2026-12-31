@@ -112,7 +112,13 @@ class Control:
             from inv.aks import status
 
             try:
+                import json
+
                 self.azure = status()
+                self.azure["results"] = {
+                    f.stem.removeprefix("azure-"): json.loads(f.read_text())
+                    for f in Path("state").glob("azure-*.json")
+                }
             except OSError:
                 self.azure = {}
             return (

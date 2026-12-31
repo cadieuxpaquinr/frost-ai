@@ -40,6 +40,7 @@ def recommend(rows, profile):
 
 
 def inside(runs):
+    from inv.aks import status
     from inv.dashboard import Dashboard
     from inv.benchmarks import summary
     import sqlite3
@@ -49,6 +50,7 @@ def inside(runs):
     dash = Dashboard(root)
     output = []
     for _ in range(runs):
+        initial = status()
         dash.start(None)
         if dash.proc.wait():
             raise RuntimeError("Check development run.log")
@@ -83,8 +85,17 @@ def inside(runs):
                             ],
                         ]
                     )
+        if len(outputs) != 5:
+            raise ValueError("Missing finalized inventory")
+        cost = round(status()["cost"] - initial["cost"], 4)
+        mode = os.getenv("FROST_REPLAY_MODE", "realtime")
+        write(
+            Path("state") / f"azure-{initial['profile']}-{mode}.json",
+            dict(elapsed=row["elapsed"], cost=cost),
+        )
         output.append(
             dict(
+                estimated_cad=cost,
                 elapsed=row["elapsed"],
                 media=sum(c["media"] for c in clips),
                 post=[c["post"] for c in clips],
@@ -365,6 +376,13 @@ class Cloud:
             write(RESULTS / (self.o.profile + "-sweep.json"), rows)
         best = recommend(rows, self.o.profile)
         write(RESULTS / (self.o.profile + ".json"), best)
+        self.execute(
+            ".venv/bin/python",
+            "-c",
+            "from pathlib import Path; import sys,json; from inv.capture import write; write(Path(sys.argv[1]),json.loads(sys.argv[2]))",
+            "state/azure-" + self.o.profile + "-recommendation.json",
+            json.dumps({k: best[k] for k in ("detect", "visual", "cost")}),
+        )
         print(json.dumps(best))
 
     def main(self):
