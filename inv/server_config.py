@@ -39,8 +39,8 @@ class Options:
                 raise ValueError(f"Invalid {env}")
             values[key] = raw
         o = cls(**values)
-        if o.input not in ("file", "pull", "push"):
-            raise ValueError("Expected file, pull or push")
+        if o.input not in ("file", "pull", "push", "segments"):
+            raise ValueError("Expected file, pull, push or segments")
         if not all(1 <= p <= 65535 for p in (o.control_port, o.push_port)):
             raise ValueError("Invalid server port")
         if not re.fullmatch(r"/[a-zA-Z0-9_/-]+", o.push_path) or not re.fullmatch(
