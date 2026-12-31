@@ -55,10 +55,17 @@ spec:
         - {name: FROST_PROFILE, value: {{ .Values.profile }}}
         - {name: FROST_GALLERY, value: /app/state/assets}
         - {name: FROST_SERVER_INPUT, value: {{ .Values.input }}}
+        {{ if eq .Values.input "segments" }}
+        - {name: FROST_SERVER_CONTROL_HOST, value: "0.0.0.0"}
+        {{ end }}
         - {name: FROST_SERVER_PUSH_HOST, value: "0.0.0.0"}
         - {name: FROST_WEB_REQUIRE_LOGIN, value: "true"}
         volumeMounts:
         - {name: storage, mountPath: /app/state}
+        - {name: storage, mountPath: /app/.local-profiles, subPath: credentials}
+        {{ if eq .Values.input "segments" }}
+        - {name: tls, mountPath: /tls, readOnly: true}
+        {{ end }}
         resources: {requests: {cpu: "4", memory: 8Gi}}
         readinessProbe:
           exec: {command: [test, -f, state/fridge/release.pid]}
@@ -72,7 +79,10 @@ spec:
       volumes:
       - name: storage
         persistentVolumeClaim: {claimName: inventory}
-{{ if eq .Values.input "push" }}
+      {{ if eq .Values.input "segments" }}
+      - {name: tls, secret: {secretName: frost-tls}}
+      {{ end }}
+{{ if ne .Values.input "file" }}
 ---
 apiVersion: v1
 kind: Service
@@ -84,5 +94,5 @@ spec:
   type: LoadBalancer
   loadBalancerSourceRanges: [{{ required "cameraCIDR required" .Values.cameraCIDR | quote }}]
   selector: {role: pipeline}
-  ports: [{port: 8554}]
+  ports: [{port: {{ ternary 8554 22332 (eq .Values.input "push") }}}]
 {{ end }}

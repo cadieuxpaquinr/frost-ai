@@ -57,3 +57,43 @@ class Azure(unittest.TestCase):
                     f.wait()
             finally:
                 r.close()
+
+    def test_segment_retry(self):
+        from inv.segments import accept
+        from inv.release import Server
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import subprocess, hashlib
+
+        data = subprocess.check_output(
+            [
+                "ffmpeg",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=s=128x128",
+                "-frames:v",
+                "2",
+                "-c:v",
+                "libx264",
+                "-f",
+                "matroska",
+                "-",
+            ]
+        )
+        with TemporaryDirectory() as d:
+            s = Server({"server": {"input": "segments"}, "settings": {}}, Path(d))
+
+            def send(i, b):
+                return accept(s, "a" * 32, i, hashlib.sha256(b).hexdigest(), b)
+
+            with self.assertRaises(ValueError):
+                send(1, data)
+            job = send(0, data)
+            self.assertEqual(send(0, data), job)
+            self.assertEqual(send(1, b""), job)
+            self.assertEqual(send(1, b""), job)
+            self.assertEqual(len(s.waiting), 1)
+            self.assertTrue((s.folder / job / "closed").exists())

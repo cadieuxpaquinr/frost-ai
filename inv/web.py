@@ -429,6 +429,26 @@ def handler(
         def do_POST(self):
             # Validation can reject a body before consuming it.
             self.close_connection = True
+            if control and service and self.path.startswith("/api/segments/"):
+                from inv.segments import accept
+                from inv.release import Conflict
+
+                try:
+                    if self.headers.get("Origin") or not 0 <= self.size <= 64 * 1024**2:
+                        raise ValueError("Invalid body")
+                    key, i = self.path.removeprefix("/api/segments/").split("/")
+                    job = accept(
+                        service,
+                        key,
+                        int(i),
+                        self.headers.get("X-SHA256"),
+                        self.rfile.read(self.size),
+                    )
+                    return self.respond({"id": job}, status=202)
+                except Conflict:
+                    return self.send_error(409)
+                except ValueError:
+                    return self.send_error(400)
             if console and self.path == "/api/admin":
                 if not self.direct_loopback:
                     return self.respond(
@@ -692,6 +712,12 @@ def serve_release(service, options):
             if request.hub:
                 stack.callback(request.hub.close)
             server = stack.enter_context(ThreadingHTTPServer((addr, port), request))
+            if service.opts.input == "segments" and port == service.opts.control_port:
+                import ssl
+
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                ctx.load_cert_chain("/tls/tls.crt", "/tls/tls.key")
+                server.socket = ctx.wrap_socket(server.socket, server_side=True)
             Thread(target=server.serve_forever, daemon=True).start()
             stack.callback(server.shutdown)
         yield
