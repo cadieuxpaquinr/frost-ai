@@ -6,10 +6,19 @@ description: "Run replay and live sessions, inspect inventory and configure logs
 
 # Camera sessions and logging
 
-Run commands from the repository root. Follow the [setup guide](../setup/install.md) first. Use a separate storage ID per camera setup. The default live device is /dev/video0, which was absent during testing. Set source in a private copy of inventory.yaml to an RTSP URL, V4L2 device, CSI sensor or local video file. Do not commit secrets.
+Run commands from the repository root after [setup](../setup/install.md). Each camera angle needs a separate storage ID because tracking uses positions from earlier sessions.
 
-```bash
-cp inventory.yaml kitchen.local.yaml
+## Replay a door session
+
+Create a private configuration. The example uses `kitchen.local.yaml`. Keep credentials out of Git.
+
+```shell
+cp -n inventory.yaml kitchen.local.yaml
+```
+
+Replay updates the configured inventory. Before running it, set `storage` to an unused ID in the copy. Replace the video path with your file and `ITEM_ID` with a unit from the inventory. The last command changes that unit's name.
+
+```shell
 ./inventory replay /absolute/path/session.mp4 --simulate-door --config kitchen.local.yaml
 ./inventory list --config kitchen.local.yaml
 ./inventory list --pending --config kitchen.local.yaml
@@ -18,7 +27,9 @@ cp inventory.yaml kitchen.local.yaml
 ./inventory name ITEM_ID "Leftover pasta" --config kitchen.local.yaml
 ```
 
-Replay treats one file as a complete open/close session. Use **one** running service per storage for live capture. In one terminal run the first command below, then issue the remaining commands from another.
+## Capture a live session
+
+Set `source` in the same configuration to an RTSP URL, V4L2 device, CSI sensor or video file. The default device is `/dev/video0`. Run one service per storage ID. Start it in one terminal and issue the door and inventory commands in another.
 
 ```bash
 ./inventory start --config kitchen.local.yaml

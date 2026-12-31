@@ -8,13 +8,13 @@ description: "Learn how FROST tracks food and where to start."
 
 FROST tracks what’s in your fridge with one fixed camera. When you reach in, it compares the shelves before and after. It updates your inventory when the door closes.
 
-Everything runs locally. Live cameras and video replays share the same RTSP pipeline, so recognition can start during recording. Door signals are simulated.
+FROST runs inference locally. Live cameras and video replays share the same RTSP pipeline. FROST can start recognition during recording and uses simulated door signals to mark each session.
 
 [Documentation](index.md) · [Contributing](CONTRIBUTING.md) · [Backlog](../TODO.md)
 
 ## Inventory
 
-Two identical milk cartons count as two items. Take one out and the other stays on the list.
+FROST counts physical units. Two visible milk cartons can share a product code and still count as two items. A single camera can miss a removal behind another item. See [tracking limits](reference/recognition.md#spatial-tracking) and [known issues](issues/index.md).
 
 - **Packaged goods** can match an exact product in your catalog using barcodes, packaging photos and label text.
 - **Loose food** can appear by category. You can give an opaque container a name like “Leftover soup”.
@@ -34,7 +34,7 @@ Start the inventory web app on localhost. Tell me what you verified,
 what still needs my input, and how to open the app.
 ```
 
-Prefer to do it yourself? Follow [the setup guide](setup/install.md).
+For manual installation, follow [the setup guide](setup/install.md).
 
 ## Web apps
 

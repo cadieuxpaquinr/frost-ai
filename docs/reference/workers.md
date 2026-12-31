@@ -6,10 +6,33 @@ description: "Replace a worker and check its ZeroMQ message contract."
 
 # Worker protocol
 
-See the [test worker](../../tests/detector.py) and its [configuration](../../tests/sim.yaml) for a minimal replacement.
+The [supervisor](../../inv/runtime.py) exchanges version 1 JSON messages with local workers over ZeroMQ. Each worker handles one request at a time. Independent workers can run concurrently. Each request socket stays on its owning thread.
 
-The supervisor sends UTF-8 JSON version 1 over local ZeroMQ IPC. Each worker handles one request at a time. Independent workers run concurrently, and each REQ socket stays on its owning thread. The worker binds a REP socket on the last command-line argument. The supervisor connects a REQ socket and sends `{"op":"describe"}`. Reply with the matching manifest from `./inventory contracts`. For each request return a new envelope with output schema NODE.output, a new id, parent set to request id, the same session, camera, storage and correlation, producer, model, timestamp and validated payload. Errors return an object with an error string. Frame references are workspace-local paths valid for the processing pass. Coordinates are original image pixels in left, top, right, bottom order. Time within a video is in seconds. Envelope timestamps use Unix seconds.
+## Replace a worker
 
-Triton crop requests use the optional `crops` array of local paths. The supervisor leaves the normal track inputs empty for these requests. Barcode and OCR return one `codes` or `texts` list per path, in order. The visual node returns empty `matches` and one `vectors` entry per crop, encoded as base64 little-endian FP32. Its subsequent ranking request includes the selected vectors keyed by crop path alongside the tracks and decoded codes. This keeps history and catalog lookup after barcode resolution. The original version 1 manifests remain supported for track-based workers.
+Set `nodes.NAME.command` to an argument array. Replace `NAME` with the existing node name. The [fixture configuration](../../tests/sim.yaml) registers a [replacement detector](../../tests/detector.py). A replacement keeps the existing pipeline topology.
 
-Override nodes.NAME.command with an argv array. See tests/sim.yaml and tests/detector.py. The topology is fixed for this prototype. Use `./inventory invoke NAME payload.json` to exercise an isolated worker. Preflight checks replacement contracts. Worker exits and timeouts retry once. GPU workers release their models after each stage unless configured to stay warm. Use `./inventory nodes restart NAME` during execution to interrupt a built-in worker and exercise recovery. The capture service, queue scheduler and CLI are control-plane processes and use local files and SQLite. No remote service is needed.
+1. Bind a ZeroMQ `REP` socket to the endpoint passed as the last command-line argument. The supervisor connects with a `REQ` socket.
+2. On `{"op":"describe"}`, return the matching manifest from `./inventory contracts`. The supervisor checks compatibility before sending work.
+3. For a work request, return a UTF-8 JSON envelope with a new `id`. Set `parent` to the request ID and `schema` to `NAME.output`. Preserve `session`, `camera`, `storage` and `correlation` so the supervisor can associate the reply with the request.
+4. Include `version`, `producer`, `model`, `timestamp` and a `payload` matching the [node contract](../../inv/contracts.py). On failure, return an object with an `error` string.
+
+Frame paths remain valid for the processing pass. Boxes use original image pixels in left, top, right, bottom order. Video times are offsets in seconds. Envelope timestamps use Unix seconds.
+
+## Process Triton crops
+
+A crop request supplies local paths in `crops` and leaves the usual track inputs empty. Return one entry per crop in input order.
+
+| Worker | Output |
+| --- | --- |
+| Barcode | `codes` lists the decoded barcodes per crop. |
+| OCR | `texts` lists the recognized text per crop. |
+| Visual | `matches` is empty. Each `vectors` entry encodes little-endian FP32 values as base64. |
+
+The subsequent visual ranking request supplies selected vectors keyed by crop path, tracks and decoded codes. This lets the visual worker check barcode history before searching the gallery. Track-based workers can still use their original version 1 manifests.
+
+## Check recovery
+
+Use `./inventory invoke NAME payload.json` to exercise an isolated worker with a matching input file. During an isolated test session, use `./inventory nodes restart NAME` to interrupt a built-in worker. On exit or timeout, the supervisor retries once. Check the [worker logs](../operation/sessions.md#logging) for the retry and result.
+
+GPU workers release their models after each stage unless [configured to stay warm](../operation/profiles.md#model-lifetime). The capture service, scheduler and CLI use local files and SQLite.

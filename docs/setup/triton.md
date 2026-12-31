@@ -6,11 +6,17 @@ description: "Deploy local Triton models and tune inference concurrency."
 
 # Native Triton on Linux x64
 
-FROST's `triton` profile uses the fast sampler and local CPU clients. One shared NVIDIA Triton server runs Grounding DINO Tiny with FP16 autocast and Marqo L in FP16. On x64, PP-OCRv6 Small runs in two CPU workers by default. To install local OCR weights, run `.venv/bin/python -m tools.assets --only ocr`. Motion, hands, tracking, ZXing, image transforms, text decoding and inventory reconciliation stay in the clients. The HTTP client sends binary arrays. Triton manages the GPU weights and CUDA runtime.
+The [Triton profile](../../profiles/triton.yaml) runs Grounding DINO Tiny with FP16 autocast and Marqo L in FP16 on a shared NVIDIA Triton server. Local clients send binary arrays over HTTP. Triton manages model weights and the CUDA runtime for inference.
+
+On x64, FROST runs PP-OCRv6 Small on the CPU by default. Install the weights with `.venv/bin/python -m tools.assets --only ocr`. See [OCR settings](#choose-an-ocr-reader) for worker counts and overrides.
+
+FROST also handles adaptive sampling, motion and hand detection, tracking, barcode scanning, image transforms, text decoding and inventory reconciliation locally.
 
 ## Use an existing installation
 
-Install the x64 dependencies with `./install.sh` after upgrading. Check the native service before starting it. On this WSL setup the management instructions are in `~/nvidia/README.md`. The launcher binds to loopback. Inventory commands leave server management to the operator.
+After upgrading, run `./install.sh` from the repository root to install the x64 dependencies. You manage the native server separately from the inventory CLI. The [WSL launcher](../../deploy/start-frost.sh) binds the server to loopback.
+
+Check readiness and list the loaded models before starting a second server. A healthy server returns HTTP success for the first request. Check the second response for the selected detector and `frost_marqo`.
 
 ```bash
 curl --noproxy '*' -fsS http://127.0.0.1:18000/v2/health/ready
@@ -45,7 +51,7 @@ Use `./inventory start` for the live service. Restart the FROST process after ch
 
 The site variables override the corresponding fields on this profile only. Keep separate test storage IDs and point them at the same gallery. The catalog index command uses the shared vision model. Rebuild the index with fresh cache and storage when changing embedding weights. An alternative model must implement the same input, output, preprocessing and label semantics. Preflight checks readiness, tensor contracts, GPU placement and the OCR alphabet file. Inference failures propagate to the job queue without a local GPU fallback.
 
-## Balanced + minimal Triton
+## Limit client and server memory
 
 The x64 `triton` profile enables balanced client memory settings by default. Set `FROST_LOW_MEMORY=false` or `settings.low_memory: false` to disable the client limits.
 
@@ -70,7 +76,7 @@ For sizing, sample the process tree and server together using proportional set s
 
 Both graphs accept FP32 images and return FP32 predictions. The default graph uses FP16 internally for eligible operations. Triton runs three warm-up requests before reporting readiness so the first inventory frame uses the optimized graph. Keep `settings.precision` on `auto` for Triton.
 
-If upgrading an FP32 installation, stage just the new detector on an idle GPU. Use a fresh export directory and keep the existing FP32 model for rollback.
+If upgrading an FP32 installation, stage only the new detector on an idle GPU. Use a fresh export directory and keep the existing FP32 model for rollback.
 
 ```bash
 .venv/bin/python -m tools.export_triton --ground-only state/dino-export
@@ -190,7 +196,7 @@ export FROST_OCR_THREADS=3
 ./inventory hardware --profile triton
 ```
 
-Equivalent YAML keys under `settings` are `reader`, `ocr_backend`, `ocr_workers` and `ocr_threads`. The x64 Triton profile defaults to four CPU OCR workers with three ONNX Runtime threads per worker. Reduce concurrency if the CPU is saturated or memory is limited. Explicit environment values take priority. With no backend specified, `mobile` uses Triton and alternative readers use CPU. A failed Triton request propagates to the job queue. CPU OCR has one private engine per worker and uses the same bounded queue depth. Its worker count replaces both OCR request limits. Idle weights can stay resident on the server when using CPU OCR. On x64 the local general and fast presets also use CPU OCR by default.
+Equivalent YAML keys under `settings` are `reader`, `ocr_backend`, `ocr_workers` and `ocr_threads`. The [x64 Triton profile](../../profiles/triton.yaml) defaults to four CPU OCR workers with three ONNX Runtime threads per worker. Reduce concurrency if the CPU is saturated or memory is limited. Explicit environment values take priority. With no backend specified, `mobile` uses Triton and alternative readers use CPU. A failed Triton request propagates to the job queue. CPU OCR has one private engine per worker and uses the same bounded queue depth. Its worker count replaces both OCR request limits. Idle weights can stay resident on the server when using CPU OCR. On x64 the local general and fast presets also use CPU OCR by default.
 
 ### Deploy PP-OCRv6 on the native server
 
