@@ -1,4 +1,4 @@
-"""Loopback-only binary HTTP transport. No local inference or driver imports."""
+"""Local and broker-directed binary HTTP transport. No local inference or driver imports."""
 
 import math
 import os
