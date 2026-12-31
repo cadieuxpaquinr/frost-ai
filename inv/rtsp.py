@@ -1,6 +1,7 @@
 """One RTSP/TCP receiver per door session. Local producers publish on loopback."""
 
 import json
+from functools import lru_cache
 import os, signal, socket, subprocess, time
 from contextlib import ExitStack
 from pathlib import Path
@@ -174,6 +175,15 @@ def receiver_command(
     ]
 
 
+@lru_cache(maxsize=1)
+def supports_initial_burst():
+    # Debian Bookworm's FFmpeg supports -re but predates the burst option.
+    help_text = subprocess.check_output(
+        ["ffmpeg", "-hide_banner", "-h", "full"], stderr=subprocess.STDOUT
+    )
+    return b"-readrate_initial_burst" in help_text
+
+
 def file_publisher(
     source, url, start, duration, *, low_memory=False, direct_codec=None
 ):
@@ -340,7 +350,10 @@ def record(
             )
             if file and (capture or {}).get("accelerated"):
                 i = cmd.index("-re")
-                del cmd[i:i+3]
+                del cmd[i : i + 3]
+            elif file and not supports_initial_burst():
+                i = cmd.index("-readrate_initial_burst")
+                del cmd[i : i + 2]
             if gst:
                 producer = spawn(cmd, stdout=subprocess.PIPE)
                 bridge = spawn(
@@ -389,9 +402,6 @@ def record(
             signal_close(min(deadline, now) if deadline is not None else now)
         interrupted = (job / "close").exists()
         if producer.poll() is None and interrupted:
-            if file and (capture or {}).get("accelerated"):
-                i = cmd.index("-re")
-                del cmd[i:i+3]
             if gst:
                 producer.send_signal(signal.SIGINT)
             else:

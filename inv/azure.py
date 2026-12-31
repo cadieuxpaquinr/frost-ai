@@ -77,7 +77,10 @@ def inside(runs):
                                 for x in s["inventory"]
                             ),
                             s.get("needs_review", False),
-                            s["changes"],
+                            [
+                                {k: v for k, v in c.items() if k != "id"}
+                                for c in s["changes"]
+                            ],
                         ]
                     )
         output.append(
