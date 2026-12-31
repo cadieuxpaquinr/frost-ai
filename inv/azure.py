@@ -288,12 +288,42 @@ class Cloud:
             f"registry={self.registry},detect={d},visual={v},fixed={str(bool(pair)).lower()},ocr={a['ocr_limit'] if pair else 1}",
             "--set-string",
             f"clientId={client},clusterId={scope}",
+            "--atomic",
             "--wait",
             "--timeout",
             "20m",
         )
-        for role in ("detect", "visual", "ocr"):
-            self.k("rollout", "status", "deployment/frost-" + role, "--timeout=15m")
+        # Helm can finish before KEDA applies the warm replica floors.
+        minimum = {"detect": d, "visual": v, "ocr": a["ocr_limit"] if pair else 1}
+        deadline = time.monotonic() + 900
+        while True:
+            data = json.loads(
+                self.k(
+                    "get",
+                    "deployments",
+                    "-l",
+                    "inference=true",
+                    "-o",
+                    "json",
+                    capture=True,
+                )
+            )
+            ready = {
+                item["metadata"]["name"]: item.get("status", {}).get(
+                    "availableReplicas", 0
+                )
+                for item in data["items"]
+            }
+            if all(
+                ready.get("frost-" + role, 0) >= count
+                for role, count in minimum.items()
+            ):
+                break
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"Waiting for model capacity {minimum}, available {ready}"
+                )
+            time.sleep(3)
 
     def execute(self, *args, capture=False):
         return self.k(

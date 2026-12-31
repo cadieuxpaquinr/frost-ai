@@ -1,8 +1,12 @@
 {{- $v := .Values }}
 {{- if gt (add $v.detect $v.visual) (int64 $v.limit) }}{{ fail "GPU budget exceeded" }}{{ end }}
+{{- if gt (int $v.ocr) (int $v.ocrLimit) }}{{ fail "OCR budget exceeded" }}{{ end }}
 apiVersion: v1
 kind: ResourceQuota
-metadata: {name: gpu-budget}
+metadata:
+  name: gpu-budget
+  labels:
+    {{- include "frost.labels" $ | nindent 4 }}
 spec:
   hard:
     requests.nvidia.com/gpu: {{ $v.limit | quote }}
@@ -11,23 +15,38 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: frost-{{ $role }}}
+metadata:
+  name: frost-{{ $role }}
+  labels:
+    {{- include "frost.labels" $ | nindent 4 }}
 spec:
   clusterIP: None
-  selector: {role: {{ $role }}}
+  selector: {app.kubernetes.io/instance: {{ $.Release.Name | quote }}, role: {{ $role }}}
   ports: [{port: 8000}]
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: frost-{{ $role }}}
+metadata:
+  name: frost-{{ $role }}
+  labels:
+    inference: "true"
+    {{- include "frost.labels" $ | nindent 4 }}
 spec:
+  {{- if $v.fixed }}
   replicas: {{ index $v $role }}
+  {{- end }}
   strategy: {type: RollingUpdate, rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}
   selector: {matchLabels: {role: {{ $role }}}}
   template:
-    metadata: {labels: {role: {{ $role }}, inference: "true"}}
+    metadata:
+      labels:
+        role: {{ $role }}
+        inference: "true"
+        app.kubernetes.io/component: {{ $role }}
+        {{- include "frost.labels" $ | nindent 8 }}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 75
       {{ if $gpu }}
       tolerations: [{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}]
@@ -50,7 +69,10 @@ spec:
 ---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
-metadata: {name: frost-{{ $role }}}
+metadata:
+  name: frost-{{ $role }}
+  labels:
+    {{- include "frost.labels" $ | nindent 4 }}
 spec:
   scaleTargetRef: {name: frost-{{ $role }}}
   minReplicaCount: {{ index $v $role }}
@@ -71,7 +93,10 @@ spec:
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: {name: inference}
+metadata:
+  name: inference
+  labels:
+    {{- include "frost.labels" $ | nindent 4 }}
 spec:
   podSelector: {matchLabels: {inference: "true"}}
   policyTypes: [Ingress]
