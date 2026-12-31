@@ -47,7 +47,10 @@ class Pool:
         self.waiting = {k: [] for k in ROLES}
         self.done = dict.fromkeys(ROLES, 0)
         self.service = dict.fromkeys(ROLES, 0.0)
-        self.since = time.monotonic()
+        self.since = self.sampled = time.monotonic()
+        self.gpu = {}
+        self.history = []
+        self.cost = 0.0
 
     @contextmanager
     def reserve(self, k, p):
@@ -110,7 +113,21 @@ class Pool:
             target["ocr"] = min(
                 a["ocr_limit"], max(1, len(rows["ocr"]["busy"]) + rows["ocr"]["queued"])
             )
+            if a.get("fixed"):
+                target.update(
+                    detect=a["detect"], visual=a["visual"], ocr=a["ocr_limit"]
+                )
+            rate = 1.0994 + 0.836 * sum(len(rows[k]["ready"]) for k in ROLES[:2])
+            self.cost += rate * (now - self.sampled) / 3600
+            self.sampled = now
+            if not self.history or self.history[-1]["target"] != target:
+                self.history = (self.history + [dict(time=time.time(), target=target)])[
+                    -8:
+                ]
             return dict(
+                gpu=self.gpu,
+                history=self.history,
+                cost=round(self.cost, 4),
                 profile=a["name"],
                 roles=rows,
                 target=target,
@@ -147,12 +164,29 @@ def discover():
     return ready
 
 
+def sample_gpu(pool):
+    while True:
+        data = {}
+        for ip in pool.ready["detect"] | pool.ready["visual"]:
+            try:
+                with urlopen(f"http://{ip}:8002/metrics", timeout=1) as f:
+                    for line in f.read().decode().splitlines():
+                        if line.startswith("nv_gpu_utilization{"):
+                            data[ip] = round(float(line.split()[1]) * 100)
+            except (OSError, ValueError, IndexError):
+                pass
+        pool.gpu = data
+        time.sleep(4)
+
+
 def broker():
     from inv.profiles import load
 
     a = load()["azure"]
     a.update(json.loads(os.getenv("FROST_CAPACITY", "{}")))
     pool = Pool()
+
+    threading.Thread(target=sample_gpu, args=(pool,), daemon=True).start()
 
     class Lease(StreamRequestHandler):
         def handle(self):

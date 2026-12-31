@@ -405,6 +405,18 @@ function showServer(data){
       el.classList.toggle("online",!busy && ["Ready","Online"].includes(data[id]));
       el.disabled=!!data.restarting||state?.running||uploading;
     }
+    const a=data.azure;
+    $("#azure").hidden=!a;
+    if(a){
+      $("#triton").disabled=true;
+      profile.disabled=true;
+      text($("#azure summary"),a.roles ? `AKS · ${a.profile} · CAD ${a.cad_per_hour.toFixed(2)}/h · ~$${a.cost} since broker start` : "AKS · offline");
+      text($("#azure div"),Object.entries(a.roles||{}).map(([name,r])=>{
+        const pods=r.ready.map(ip=>ip+(r.busy.includes(ip)?" busy":" idle")+(ip in a.gpu?` (${a.gpu[ip]}% GPU)`:""));
+        return `${name} · ${pods.length}/${a.target[name]} ready/target · ${r.queued} waiting · oldest ${r.oldest.toFixed(2)}s · ${r.rps.toFixed(1)} req/s\n${pods.join(" · ")}`;
+      }).join("\n"));
+      text($("#azure small"),"Targets (detect / visual / OCR)   "+(a.history||[]).map(x=>[x.target.detect,x.target.visual,x.target.ocr].join("/")).join(" → "));
+    }
     $("#frost").title="Restart FROST · "+data.mode;
     if(data.error) message(data.error);
     else if(server?.restarting==="triton"&&!data.restarting) message("Triton is ready.");

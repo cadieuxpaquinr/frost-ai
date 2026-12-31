@@ -50,6 +50,8 @@ def ready(endpoint):
 def triton_launcher():
     from inv.triton import settings
 
+    if os.getenv("FROST_PROFILE") in ("cheap", "optimal"):
+        raise ValueError("Managed by Kubernetes")
     root = Path.home() / "nvidia"
     if (
         settings()["endpoint"] not in ("127.0.0.1:18000", "localhost:18000")
@@ -106,6 +108,18 @@ class Control:
     def triton_status(self):
         from inv.triton import settings
 
+        if os.getenv("FROST_PROFILE") in ("cheap", "optimal"):
+            from inv.aks import status
+
+            try:
+                self.azure = status()
+            except OSError:
+                self.azure = {}
+            return (
+                "Ready"
+                if self.azure and all(v["ready"] for v in self.azure["roles"].values())
+                else "Offline"
+            )
         with self.status_lock:
             if time.monotonic() - self.updated >= 2:
                 self.online = ready(settings()["endpoint"])

@@ -89,7 +89,7 @@ spec:
         securityContext: *secure
         env:
         - {name: FROST_PROFILE, value: {{ .Values.profile }}}
-        - {name: FROST_CAPACITY, value: {{ dict "detect" .Values.detect "visual" .Values.visual "gpu_limit" .Values.limit | toJson | quote }}}
+        - {name: FROST_CAPACITY, value: {{ dict "detect" .Values.detect "visual" .Values.visual "gpu_limit" .Values.limit "fixed" .Values.fixed | toJson | quote }}}
       volumes:
       - name: storage
         persistentVolumeClaim: {claimName: inventory}
