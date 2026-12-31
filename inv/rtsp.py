@@ -338,6 +338,9 @@ def record(
                 if file
                 else command(source, c, job, synthetic, url=url)
             )
+            if file and (capture or {}).get("accelerated"):
+                i = cmd.index("-re")
+                del cmd[i:i+3]
             if gst:
                 producer = spawn(cmd, stdout=subprocess.PIPE)
                 bridge = spawn(
@@ -386,6 +389,9 @@ def record(
             signal_close(min(deadline, now) if deadline is not None else now)
         interrupted = (job / "close").exists()
         if producer.poll() is None and interrupted:
+            if file and (capture or {}).get("accelerated"):
+                i = cmd.index("-re")
+                del cmd[i:i+3]
             if gst:
                 producer.send_signal(signal.SIGINT)
             else:
