@@ -49,6 +49,8 @@ Check related guides for stale examples. Correct current instructions in place a
 
 Use the [Open Knowledge Format 0.3 specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md). Put each page under its topic in `docs/`. Give it YAML frontmatter with `type`, `title` and a one-sentence `description`. Match the H1 to the title for GitHub readers. List each page and child index in the containing directory's `index.md`. Only the [root index](index.md) carries index frontmatter.
 
+The [project README](README.md) is the exception for content pages. Start it with the H1 and omit YAML frontmatter. Keep it concise when updating it. Link to the relevant guide for details.
+
 Keep IDs, short task descriptions, priority and workflow status in [TODO.md](../TODO.md). Record the technical detail in the linked page under the same FROST ID. Update that page as an investigation progresses so another session can resume from the last verified finding.
 
 ## Issue records

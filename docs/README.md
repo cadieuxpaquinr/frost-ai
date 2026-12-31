@@ -1,9 +1,3 @@
----
-type: overview
-title: "FROST"
-description: "Learn how FROST tracks food and where to start."
----
-
 # FROST
 
 FROST tracks what’s in your fridge with one fixed camera. When you reach in, it compares the shelves before and after. It updates your inventory when the door closes.

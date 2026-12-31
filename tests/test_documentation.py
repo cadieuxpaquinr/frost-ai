@@ -31,7 +31,7 @@ class Documentation(unittest.TestCase):
                     parent = path.parent.parent if index else path.parent
                     target = path.relative_to(parent).as_posix()
                     self.assertIn(f"]({target})", (parent / "index.md").read_text())
-                if index and path.parent != DOCS:
+                if path == DOCS / "README.md" or (index and path.parent != DOCS):
                     self.assertTrue(text.startswith("# "))
                     continue
                 start, header, content = text.split("---\n", 2)
