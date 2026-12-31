@@ -10,9 +10,7 @@ description: "Equivalent metric quantities can produce conflicts or miss a size 
 
 ## Observed behavior
 
-Compare the catalog quantity and OCR reading with matching brand and product text.
-
-Test `1,5 L` against `1.5 L` and `1.0 L` against `1 L`. Both currently conflict. Test `1 L` against `1000 mL` and `0.75 kg` against `750 g`. Both currently receive neither a match nor a conflict.
+At `d704109`, calling `evidence` with the brand `Farm` and product `sauce` reproduced two false conflicts. The catalog and OCR pairs were `1,5 L` and `1.5 L`, then `1.0 L` and `1 L`. The pairs `1 L` and `1000 mL`, then `0.75 kg` and `750 g`, produced neither a match nor a conflict. The same comparison missed a genuine conflict between `1 L` and `750 mL`. The parser compared literal number and unit strings.
 
 ## Proposed change and checks
 
