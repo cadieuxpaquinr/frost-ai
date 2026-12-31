@@ -277,6 +277,12 @@ class Continuous(Evidence):
                 view["group"] = candidate["group"]
                 active.add((view["group"], view["path"]))
                 r.flow.crop(context, view, self.crops, early=False)
+        if r.cfg["settings"]["triton"].get("azure"):
+            # Only confirmed groups gate publication. Retire stale predictions.
+            early = None
+            for key, frame in self.crops.items():
+                if key not in active and frame.speculative:
+                    frame.obsolete = True
         self.groups = pending
         self.crops = {k: f for k, f in self.crops.items() if k in active}
         return Pending(

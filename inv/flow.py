@@ -13,6 +13,8 @@ from inv.slots import Slots
 class Frame:
     segments: object
     branches: dict
+    speculative: bool = False
+    obsolete: bool = False
 
     def wait(self):
         self.segments.result()
@@ -289,6 +291,8 @@ class CloudFlow(Flow):
 
         key = (view["group"], view["path"])
         if cache is not None and key in cache:
+            if getattr(self, "confirmed", False):
+                cache[key].speculative = False
             return cache[key]
         priority = (
             0
@@ -300,9 +304,14 @@ class CloudFlow(Flow):
         cfg = dict(
             self.settings, triton=dict(self.settings["triton"], priority=priority)
         )
-        frame = Frame(Future(), {k: Future() for k in self.readers})
+        frame = Frame(
+            Future(), {k: Future() for k in self.readers}, speculative=priority == 3
+        )
 
         def resolve(f, fn):
+            if frame.obsolete:
+                f.cancel()
+                return
             try:
                 f.set_result(fn())
             except Exception as e:
@@ -325,7 +334,16 @@ class CloudFlow(Flow):
                 if not f.done():
                     f.set_exception(exc)
 
+        def drop():
+            if not frame.obsolete:
+                return False
+            for f in [frame.segments, *frame.branches.values()]:
+                f.cancel()
+            return True
+
         def split(objects):
+            if drop():
+                return
             try:
                 data = segment.run(objects, cfg)
                 frame.segments.set_result((context[2], data))
@@ -335,6 +353,8 @@ class CloudFlow(Flow):
                 fail(exc)
 
         def detect():
+            if drop():
+                return
             try:
                 self.croppers.submit(split, triton_detect.run({"views": [view]}, cfg))
             except Exception as exc:
