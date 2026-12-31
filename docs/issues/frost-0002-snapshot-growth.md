@@ -16,3 +16,7 @@ description: "Removed units cause cumulative snapshot data to grow quadratically
 
 - Separate active, pending and recently removed units from historical events. Preserve manual corrections, stale-write protection, finalized-session idempotency and historical queries. Plan migration and restore tests for existing databases.
 - Repeat the churn test for manual and automatic removals. At constant live inventory, keep active state bounded and cumulative snapshot storage at most linear.
+
+## Investigation at `78d6c95`
+
+An unclear session returned every input unit before matching began. In a temporary database, each iteration passed the previous inventory through that path, appended one present unit with a 1,024-value descriptor, finalized the session and called `remove_unit`. The sum of `length(data)` across sessions grew by a factor of 3.96 from 50 to 100 sessions. The CLI also depended on those copies because `explain` searched only the latest snapshot.

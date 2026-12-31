@@ -37,7 +37,7 @@
 ## Status list
 
 1. [Prevent incorrect SKU restoration FROST-0001](#prevent-incorrect-sku-restoration-frost-0001) — Done
-2. [Bound inventory snapshot growth FROST-0002](#bound-inventory-snapshot-growth-frost-0002) — Open
+2. [Bound inventory snapshot growth FROST-0002](#bound-inventory-snapshot-growth-frost-0002) — Investigated
 3. [Normalize package quantities FROST-0003](#normalize-package-quantities-frost-0003) — Open
 4. [Measure exact inventory correctness FROST-0004](#measure-exact-inventory-correctness-frost-0004) — Open
 5. [Define evidence retention and disk budgets FROST-0005](#define-evidence-retention-and-disk-budgets-frost-0005) — Open
