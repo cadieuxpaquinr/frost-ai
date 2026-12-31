@@ -6,11 +6,13 @@ description: "Build the visual catalog and understand tracking and inventory dec
 
 # Inventory recognition
 
-See [known issues](../issues/index.md) for cases where identity and package evidence can produce incorrect inventory.
+See the [issue records](../issues/index.md) for identity and package evidence regression cases.
 
 ## Decisions
 
 Stable, adequately lit views establish an empty, occupied or uncertain baseline. An unclear final view suppresses changes. Tracking uses SAM 2.1 box-prompted segmentation on selected frames and geometric and appearance matching within stable intervals. This is sparse tracking. The classifier uses at most five views per track. The default path uses ZXing, Marqo L FP16, then PP-OCRv5 Server on low similarity or a close top-two margin. Mobile and mixed INT8 are configuration alternatives. Evidence scores are heuristics. No generative model participates.
+
+[Fusion](../../inv/nodes/fusion.py) compares catalog and OCR quantities in grams or millilitres. A decimal comma and a decimal point have the same meaning. For example, `0,75 kg` matches `750 g`. The size bonus also requires a matching brand and product word. A different size in the same dimension blocks visual acceptance if no size matches. A mass and a volume cannot corroborate or contradict each other. The evidence retains the original text.
 
 Each confirmed instance contributes one unit. An unknown container can be named. Loose foods use detector categories. A reachable missing object or a disappearance with motion can enter recently_removed. It leaves the active count immediately. Two subsequent clear absences confirm removal. A matching item can restore an instance. A fully obstructed shelf, a mislabeled pack or a new camera position can still cause false changes. Clearance is judged at frame level.
 

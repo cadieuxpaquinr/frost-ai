@@ -61,3 +61,58 @@ class Fusion(unittest.TestCase):
             result = item(prior_skus=["new"])
             self.assertIsNone(result["sku"])
             self.assertEqual(result["evidence"]["candidates"][0]["history_bonus"], 0)
+
+    def test_equivalent_metric_sizes_preserve_evidence(self):
+        for first, second in (
+            ("1,5 L", "1.5 L"),
+            ("1.0 L", "1 L"),
+            ("1 L", "1000 mL"),
+            ("0.75 kg", "750 g"),
+            ("0,00029kg", "0.29g"),
+        ):
+            for catalog, observed in ((first, second), (second, first)):
+                with self.subTest(catalog=catalog, observed=observed):
+                    text = ["Farm sauce", observed]
+                    meta = ["Farm", "sauce", catalog]
+                    data = dict(
+                        tracks=[dict(label="jar")],
+                        codes=[[]],
+                        texts=[text],
+                        matches=[
+                            [
+                                dict(
+                                    code="other", score=0.79, meta=["Farm", "sauce", ""]
+                                ),
+                                dict(code="match", score=0.78, meta=meta),
+                            ]
+                        ],
+                    )
+                    item = run(data, {})["items"][0]
+                    self.assertEqual(item["sku"], "match")
+                    self.assertEqual(item["sku_meta"][2], catalog)
+                    self.assertEqual(item["evidence"]["text"], ["Farm sauce", observed])
+
+    def test_size_conflicts_and_support(self):
+        from inv.nodes.fusion import evidence, sizes, tokens
+
+        candidate = dict(code="1", score=0.9, meta=["Farm", "sauce", "1 L"])
+        for text in (
+            "Farm sauce 1000 g",
+            "Farm sauce 1000",
+            "1000 ml",
+            "Farm 1000ml",
+            "sauce 1000ml",
+        ):
+            result = evidence(candidate, tokens(text), sizes(text))
+            self.assertFalse(result["size_match"])
+            self.assertFalse(result["conflict"])
+        for catalog, observed in (("1 L", "750 mL"), ("750 g", "0,8 kg")):
+            data = dict(
+                tracks=[dict(label="jar")],
+                codes=[[]],
+                texts=[["Farm sauce", observed]],
+                matches=[[dict(candidate, meta=["Farm", "sauce", catalog])]],
+            )
+            item = run(data, {})["items"][0]
+            self.assertTrue(item["evidence"]["candidates"][0]["conflict"])
+            self.assertIsNone(item["sku"])

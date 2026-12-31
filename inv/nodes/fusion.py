@@ -1,3 +1,4 @@
+from decimal import Decimal
 import unicodedata, re, difflib
 
 
@@ -14,9 +15,15 @@ def tokens(text):
 
 def sizes(text):
     # Require a unit. UPCs, nutrition percentages and dates are not pack sizes.
-    return set(
-        re.findall(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(ml|kg|g|l)\b", text.lower())
-    )
+    matches = re.findall(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(ml|kg|g|l)\b", text.lower())
+    # Parse the scale as part of the decimal to avoid rounding during conversion.
+    return {
+        (
+            Decimal(number.replace(",", ".") + ("e3" if unit in ("kg", "l") else "")),
+            "g" if unit in ("kg", "g") else "ml",
+        )
+        for number, unit in matches
+    }
 
 
 def evidence(m, text, observed_sizes):
