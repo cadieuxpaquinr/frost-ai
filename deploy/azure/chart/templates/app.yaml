@@ -172,6 +172,7 @@ spec:
       - {name: tls, secret: {secretName: frost-tls, defaultMode: 0440}}
       {{ end }}
 {{ if ne .Values.input "file" }}
+{{ include "frost.checkCIDR" (required "cameraCIDR required" .Values.cameraCIDR) }}
 ---
 apiVersion: v1
 kind: Service
@@ -198,7 +199,22 @@ metadata:
     {{- include "frost.labels" . | nindent 4 }}
 spec:
   podSelector: {matchLabels: {app.kubernetes.io/instance: {{ .Release.Name | quote }}, role: pipeline}}
-  policyTypes: [Ingress]
+  policyTypes: [Ingress, Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels: {app.kubernetes.io/instance: {{ .Release.Name | quote }}, inference: "true"}
+    ports: [{port: 8000}, {port: 8002}]
+  - to:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: kube-system}
+      podSelector:
+        matchLabels: {k8s-app: kube-dns}
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+  # API discovery and Azure identity/management use HTTPS. Block link-local IMDS.
+  - to:
+    - ipBlock: {cidr: 0.0.0.0/0, except: [169.254.0.0/16]}
+    ports: [{port: 443}]
   ingress:
   - from:
     - namespaceSelector:

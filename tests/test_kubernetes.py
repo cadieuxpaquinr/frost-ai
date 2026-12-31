@@ -142,3 +142,37 @@ class Chart(unittest.TestCase):
                         )
         self.assertEqual(cloud.az.call_count, 3)
         self.assertNotEqual(helm("cheap", "digests.pipeline=missing").returncode, 0)
+
+    def test_canonical_camera_networks(self):
+        for cidr in (
+            "192.168.001.0/24",
+            "10.1.2.3/24",
+            "10.2.256.0/24",
+            "10.0.0.64/25",
+        ):
+            self.assertNotEqual(
+                helm("cheap", "input=push", "cameraCIDR=" + cidr).returncode, 0, cidr
+            )
+        for cidr in ("10.0.0.64/26", "10.0.0.3/32", "172.16.0.0/12"):
+            self.render("cheap", "input=push", "cameraCIDR=" + cidr)
+
+    def test_egress(self):
+        objs = self.render("cheap")
+        models = objs["NetworkPolicy", "inference"]["spec"]
+        self.assertIn("Egress", models["policyTypes"])
+        self.assertEqual(models["egress"], [])
+        for role in ("ocr", "detect", "visual"):
+            container = objs["Deployment", "frost-" + role]["spec"]["template"]["spec"][
+                "containers"
+            ][0]
+            self.assertTrue(container["securityContext"]["readOnlyRootFilesystem"])
+        pipeline = objs["NetworkPolicy", "frost-pipeline"]["spec"]
+        self.assertIn("Egress", pipeline["policyTypes"])
+        rules = pipeline["egress"]
+        self.assertEqual(
+            set(p["port"] for r in rules for p in r["ports"]), {53, 443, 8000, 8002}
+        )
+        public = [r for r in rules if "ipBlock" in r["to"][0]]
+        self.assertEqual(len(public), 1)
+        self.assertEqual(public[0]["ports"], [{"port": 443}])
+        self.assertIn("169.254.0.0/16", public[0]["to"][0]["ipBlock"]["except"])

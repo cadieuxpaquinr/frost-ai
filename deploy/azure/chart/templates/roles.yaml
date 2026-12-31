@@ -64,11 +64,17 @@ spec:
       {{ if $gpu }}
       tolerations: [{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}]
       {{ end }}
+      volumes:
+      - name: scratch
+        emptyDir: {sizeLimit: 512Mi}
       containers:
       - name: model
         securityContext:
+          readOnlyRootFilesystem: true
           allowPrivilegeEscalation: false
           capabilities: {drop: [ALL]}
+        volumeMounts: [{name: scratch, mountPath: /tmp}]
+        env: [{name: HOME, value: /tmp}]
         image: {{ include "frost.image" (list $v (ternary $role "pipeline" $gpu)) }}
         {{ if not $gpu }}
         command: [.venv/bin/python, -m, inv.aks, ocr]
@@ -125,7 +131,8 @@ metadata:
     {{- include "frost.labels" $ | nindent 4 }}
 spec:
   podSelector: {matchLabels: {app.kubernetes.io/instance: {{ $.Release.Name | quote }}, inference: "true"}}
-  policyTypes: [Ingress]
+  policyTypes: [Ingress, Egress]
+  egress: []
   ingress:
   - from:
     - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ $.Release.Name | quote }}, role: pipeline}}
