@@ -72,7 +72,9 @@ class Documentation(unittest.TestCase):
     def test_backlog(self):
         rules, lists = TODO.read_text().split("\n## Status list\n")
         statuses = set(re.findall(r"^\| ([A-Z][a-z ]+) \|", rules, re.MULTILINE))
-        register, priority = lists.split("\n## Priority list\n")
+        register, rest = lists.split("\n## Priority list\n")
+        priority, items = rest.split("\n## Items\n")
+        registered = []
         pending = []
         previous = 0
         for row in register.strip().splitlines():
@@ -82,9 +84,26 @@ class Documentation(unittest.TestCase):
                 (key,) = re.findall(r"FROST-(\d+)", item)
                 self.assertGreater(int(key), previous)
                 previous = int(key)
-                if "No doc yet" not in item:
-                    (target,) = re.findall(r"\]\((docs/[^)#]+)(?:#[^)]+)?\)", item)
-                    self.assertIn(f"FROST-{key}", (ROOT / target).read_text())
+                registered.append(key)
                 if status not in ("Done", "Dropped"):
                     pending.append(key)
         self.assertCountEqual(pending, re.findall(r"FROST-(\d+)", priority))
+        described = []
+        for category in re.split(r"^### ", items, flags=re.MULTILINE)[1:]:
+            name, *entries = category.split("\n#### ")
+            self.assertTrue(entries, name)
+            for entry in entries:
+                title, description, references = entry.strip().split("\n\n", 2)
+                with self.subTest(title=title):
+                    (key,) = re.findall(r"FROST-(\d+)", title)
+                    described.append(key)
+                    self.assertTrue(description.strip())
+                    if "No doc yet" not in references:
+                        targets = re.findall(r"\]\((docs/[^)#]+)", references)
+                        self.assertTrue(
+                            any(
+                                f"FROST-{key}" in (ROOT / path).read_text()
+                                for path in targets
+                            )
+                        )
+        self.assertCountEqual(registered, described)
