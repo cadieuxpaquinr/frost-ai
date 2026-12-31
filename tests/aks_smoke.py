@@ -89,7 +89,7 @@ if __name__ == "__main__":
         assert items, items
     finally:
         runtime.close()
-    server = subprocess.Popen(["./inventory", "--release"])
+    server = subprocess.Popen([".venv/bin/python", "-m", "inv.aks_health", "start"])
     try:
         for _ in range(50):
             if Path("state/fridge/release.pid").exists():
@@ -97,6 +97,10 @@ if __name__ == "__main__":
             if server.poll() is not None:
                 raise RuntimeError("startup failed")
             time.sleep(0.2)
+        for mode in ("live", "ready"):
+            subprocess.run(
+                [".venv/bin/python", "-m", "inv.aks_health", mode], check=True
+            )
         subprocess.run([".venv/bin/python", "-m", "inv.idle", "check"], check=True)
         if Path("photos/custom/IMG_0883.mov").exists():
             from inv.azure import inside

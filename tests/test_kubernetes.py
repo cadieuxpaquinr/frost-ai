@@ -106,3 +106,22 @@ class Chart(unittest.TestCase):
                     rules[-1]["from"][0]["ipBlock"]["cidr"],
                     svc["loadBalancerSourceRanges"][0],
                 )
+
+    def test_resource_and_health_contracts(self):
+        objs = self.render("optimal")
+        for (kind, name), obj in objs.items():
+            if kind != "Deployment":
+                continue
+            for c in obj["spec"]["template"]["spec"]["containers"]:
+                with self.subTest(deployment=name, container=c["name"]):
+                    self.assertTrue(
+                        {"cpu", "memory"} <= c["resources"]["requests"].keys()
+                    )
+                    limits = c["resources"]["limits"]
+                    self.assertIn("memory", limits)
+                    gpu = name in ("frost-visual", "frost-detect")
+                    self.assertEqual(limits.get("nvidia.com/gpu", 0), int(gpu))
+                    self.assertTrue(
+                        {"startupProbe", "readinessProbe", "livenessProbe"} <= c.keys()
+                    )
+                    self.assertNotIn("release.pid", str(c["readinessProbe"]))

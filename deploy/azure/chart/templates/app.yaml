@@ -87,7 +87,7 @@ spec:
       containers:
       - name: pipeline
         image: &image {{ .Values.registry }}/pipeline:{{ .Values.tag }}
-        args: ["--release"]
+        command: [.venv/bin/python, -m, inv.aks_health, start]
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: {drop: [ALL]}
@@ -110,12 +110,38 @@ spec:
         {{ if eq .Values.input "segments" }}
         - {name: tls, mountPath: /tls, readOnly: true}
         {{ end }}
-        resources: {requests: {cpu: "4", memory: 8Gi}}
+        resources:
+          requests: {cpu: "4", memory: 8Gi}
+          limits: {memory: 16Gi}
+        startupProbe:
+          exec: &live {command: [.venv/bin/python, -m, inv.aks_health, live]}
+          timeoutSeconds: 4
+          periodSeconds: 5
+          failureThreshold: 216
+        livenessProbe:
+          exec: *live
+          timeoutSeconds: 4
+          periodSeconds: 20
         readinessProbe:
-          exec: {command: [test, -f, state/fridge/release.pid]}
+          exec: {command: [.venv/bin/python, -m, inv.aks_health, ready]}
+          timeoutSeconds: 4
+          periodSeconds: 5
       - name: broker
         image: *image
         command: [.venv/bin/python, -m, inv.aks, broker]
+        ports: [{name: metrics, containerPort: 18889}]
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {memory: 512Mi}
+        startupProbe:
+          httpGet: &brokerLive {path: /live, port: metrics}
+          failureThreshold: 30
+          periodSeconds: 2
+        livenessProbe:
+          httpGet: *brokerLive
+        readinessProbe:
+          httpGet: {path: /ready, port: metrics}
+          periodSeconds: 3
         securityContext:
           allowPrivilegeEscalation: false
           capabilities: {drop: [ALL]}

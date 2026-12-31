@@ -65,14 +65,24 @@ spec:
         {{ if not $gpu }}
         command: [.venv/bin/python, -m, inv.aks, ocr]
         {{ end }}
+        ports: [{name: inference, containerPort: 8000}]
+        startupProbe:
+          httpGet: &ready {path: /v2/health/ready, port: inference}
+          periodSeconds: 5
+          failureThreshold: 120
+        livenessProbe:
+          httpGet: {path: /v2/health/live, port: inference}
+          timeoutSeconds: 3
         readinessProbe:
-          httpGet: {path: /v2/health/ready, port: 8000}
+          httpGet: *ready
           periodSeconds: 3
         resources:
           requests: {cpu: {{ ternary "1" "1500m" $gpu | quote }}, memory: 2Gi}
-          {{ if $gpu }}
-          limits: {nvidia.com/gpu: 1}
-          {{ end }}
+          limits:
+            memory: {{ ternary "12Gi" "4Gi" $gpu }}
+            {{ if $gpu }}
+            nvidia.com/gpu: 1
+            {{ end }}
 {{ if not $v.fixed }}
 ---
 apiVersion: keda.sh/v1alpha1

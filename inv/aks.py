@@ -198,6 +198,12 @@ def broker():
 
     class Metrics(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path in ("/ready","/live"):
+                with pool.cv:
+                    healthy = self.path == "/live" or all(pool.ready.values())
+                self.send_response(200 if healthy else 503)
+                self.end_headers()
+                return
             data = json.dumps(pool.report(a)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
