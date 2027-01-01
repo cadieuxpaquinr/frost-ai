@@ -16,6 +16,8 @@ Establish the [field baseline](field.md) first. Compare equivalent outputs acros
 
 - Compare exact partial selection with full sorting at realistic sizes. Preserve top-k distinct SKUs with multiple photos per SKU, ties and small galleries. Consider compressed storage or approximate search only after measuring memory, retrieval recall and end-to-end accuracy.
 
+At `51014a9`, the local index contained 369 reference photos for 369 distinct codes. Each row occupies 4,096 bytes before metadata. The [worker](../../inv/nodes/visual.py) ranks photos by descending score and keeps the first photo for each code. Selecting five photos can return fewer than five products. NumPy's default sort can reorder tied rows, so sorting a subset can change the output even when its score cutoff is correct.
+
 ## FROST-0015
 
 **Profile resource use and cost**
