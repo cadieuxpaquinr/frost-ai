@@ -34,8 +34,23 @@ Fast-forward `main` when possible and retain individual commits. Tag validated m
 
 Source contributions use [AGPL-3.0-only](../LICENSE). When adding third-party material, preserve upstream notices and update the [third-party notices](reference/third-party-notices.md).
 
-## FROST-0019
+## Definition of Done
 
-At `da160d5`, the [backlog](../TODO.md) requires a verified outcome. The merge checks above cover development workflows, but a passing fixture alone cannot establish field accuracy or hardware support. The backlog lacks a rule for deciding whether a skipped check prevents closure.
+Before marking an item Done, check each acceptance criterion against a recorded result. Apply every relevant row in addition to the [merge checks](#verify-changes).
 
-Define completion here and link it from the backlog. Cover tests, documentation and evidence by change type. Verify that the rule can distinguish a fixture-backed fix from a hardware claim with missing evidence.
+| Change | Required evidence |
+| --- | --- |
+| Documentation or policy | Run the documentation checks. Verify instructions against the source and exercise decisions with concrete examples. |
+| Behavior or bug fix | Check the expected result and error paths. For a defect, reproduce it on the affected revision and add a regression test. |
+| Storage or recovery | Interrupt an isolated workload, reopen the store and verify ordering, durability and retry behavior. |
+| Security or deployment | Check allowed and denied behavior at the relevant boundary. Verify deployment claims in the target environment. |
+| Recognition or performance | Compare equivalent inputs against a baseline. Verify output quality with independent labels for accuracy claims. Report relative performance and keep raw timings in ignored files. |
+| Hardware | Exercise the claimed path on the named device and verify which backend ran. |
+
+Record the revision, conditions, repeatable checks, outcomes and limitations in the document linked from [TODO.md](../TODO.md). Update affected guides and follow the [issue rules](rules.md#issue-records) for fixes. Explain which criteria any skipped checks affect.
+
+Keep the item In progress if work remains. Use Blocked when a specific dependency prevents completion and record what would unblock it. You can merge verified partial work while keeping the item open. Once all criteria pass, follow the [backlog closure rules](../TODO.md#rules).
+
+### FROST-0019
+
+At `da160d5`, the backlog required a verified outcome without explaining how to handle skipped checks. The policy above makes closure depend on the scope of each claim.

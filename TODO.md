@@ -6,7 +6,7 @@
 - **Describe** the problem and intended outcome in one or two sentences. Link both lists to the item. Under its description, link the relevant [documentation](docs/index.md) or write **No doc yet**. Keep findings, plans, blockers and verification evidence in `docs/` under the [documentation rules](docs/rules.md).
 - **Work from the top.** Complete the highest available item first when practical. Skip blocked items. Reorder and renumber priorities when plans change.
 - **Defer** by moving the item to the bottom and marking it Deprioritized. When resuming, restore its previous progress and assign a new priority.
-- **Close** by recording the outcome in the linked document, updating the status and removing the priority entry. Retain the status row and item description. Reopen with the same ID and restore the priority entry.
+- **Close** after applying the [Definition of Done](docs/CONTRIBUTING.md#definition-of-done). Finish by recording the outcome in the linked document, updating the status and removing the priority entry. Retain the status row and item description. Reopen with the same ID and restore the priority entry.
 
 ### Status definitions
 
@@ -54,7 +54,7 @@
 16. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016) — Open
 17. [Convert documentation to OKF FROST-0017](#convert-documentation-to-okf-frost-0017) — Done
 18. [Define and add a Git pre-commit check FROST-0018](#define-and-add-a-git-pre-commit-check-frost-0018) — Open
-19. [Establish the Definition of Done FROST-0019](#establish-the-definition-of-done-frost-0019) — Ready
+19. [Establish the Definition of Done FROST-0019](#establish-the-definition-of-done-frost-0019) — In progress
 
 ## Priority list
 
