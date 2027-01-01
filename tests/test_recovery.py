@@ -1,25 +1,30 @@
 """Fault injection in disposable release queues and SQLite databases."""
 
+import io
 import json
 import multiprocessing
 import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+from inv.backend import execute
 from inv.nodes import store
 from inv.release import Server
+from inv.runtime import Runtime
 
 
 def snapshot(key, sku):
-    return dict(
-        session=key,
-        inventory=[dict(id=key, sku=sku, state="present")],
-        changes=[dict(id=key)],
-    )
+    return {
+        "session": key,
+        "inventory": [{"id": key, "sku": sku, "state": "present"}],
+        "changes": [{"id": key}],
+    }
 
 
 def crash_writer(root, key, before_commit):
@@ -43,7 +48,7 @@ def crash_writer(root, key, before_commit):
 class Recovery(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.cfg = dict(settings={}, camera="one", storage="test")
+        self.cfg = {"settings": {}, "camera": "one", "storage": "test"}
         self.server = Server(self.cfg, self.root)
 
     def check_restart(self, before_commit=False, torn=False):
@@ -133,3 +138,75 @@ class Recovery(unittest.TestCase):
                 [(k, 1, snapshot(k, k)) for k in keys],
             )
             self.assertEqual(set(store.history(con)), set(keys))
+
+    def test_bad_upload_releases_capacity(self):
+        data = b"\x00\x00\x00\x08ftyp"
+        for size, message in [(16, "Incomplete upload"), (8, "No readable video")]:
+            with self.assertRaisesRegex(ValueError, message):
+                self.server.upload("test.mp4", size, io.BytesIO(data))
+            self.assertFalse(self.server.waiting)
+            self.assertFalse(list(self.root.glob("*.part")))
+            self.assertFalse(list(self.server.folder.iterdir()))
+
+    def test_repeated_worker_exit_then_success(self):
+        marker = self.root / "once"
+        cfg = dict(
+            self.cfg,
+            timeout=10,
+            nodes={
+                "arms": {"command": [sys.executable, "tests/flaky.py", str(marker)]}
+            },
+        )
+        runtime = Runtime(cfg, self.root / "nodes")
+        self.addCleanup(runtime.close)
+        runtime.begin("test")
+        start = runtime.start
+
+        def crash_each_time(*args, **kwargs):
+            marker.unlink(missing_ok=True)
+            start(*args, **kwargs)
+
+        with patch.object(runtime, "start", side_effect=crash_each_time) as starts:
+            with self.assertRaisesRegex(RuntimeError, "unavailable arms"):
+                runtime.call("arms", frames=[])
+            self.assertEqual(starts.call_count, 2)
+            self.assertNotIn("arms", runtime.live)
+        self.assertEqual(runtime.call("arms", frames=[]), {"activity": []})
+
+    def test_cuda_exhaustion_policy(self):
+        def infer(cfg):
+            if cfg["device"] == "cuda":
+                raise RuntimeError("CUDA out of memory")
+            return cfg["precision"]
+
+        cfg = {"device": "cuda"}
+        self.assertEqual(
+            execute("visual", cfg, infer), ("fp32", "cpu", "CUDA out of memory")
+        )
+        with self.assertRaisesRegex(RuntimeError, "CUDA out of memory"):
+            execute("visual", dict(cfg, allow_cpu_fallback=False), infer)
+
+    @unittest.skipUnless(
+        os.getenv("FROST_TEST_CUDA_OOM") == "1", "opt-in CUDA allocator test"
+    )
+    def test_cuda_allocator_limit(self):
+        # Limit only the child allocator. Never try to fill device memory.
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                """
+import torch
+from inv.backend import execute
+torch.cuda.set_per_process_memory_fraction(0.001)
+def allocate(cfg):
+    if cfg["device"] == "cuda":
+        return torch.empty(256 * 1024**2, device="cuda", dtype=torch.uint8)
+    return cfg["precision"]
+value, backend, reason = execute("visual", {"device":"cuda"}, allocate)
+assert (value,backend) == ("fp32","cpu") and "out of memory" in reason.lower()
+""",
+            ],
+            check=True,
+            timeout=60,
+        )
