@@ -37,3 +37,5 @@ Source contributions use [AGPL-3.0-only](../LICENSE). When adding third-party ma
 ## FROST-0019
 
 At `da160d5`, the [backlog](../TODO.md) requires a verified outcome. The merge checks above cover development workflows, but a passing fixture alone cannot establish field accuracy or hardware support. The backlog lacks a rule for deciding whether a skipped check prevents closure.
+
+Define completion here and link it from the backlog. Cover tests, documentation and evidence by change type. Verify that the rule can distinguish a fixture-backed fix from a hardware claim with missing evidence.
