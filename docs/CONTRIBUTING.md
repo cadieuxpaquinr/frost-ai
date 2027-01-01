@@ -54,3 +54,5 @@ Keep the item In progress if work remains. Use Blocked when a specific dependenc
 ### FROST-0019
 
 At `da160d5`, the backlog required a verified outcome without explaining how to handle skipped checks. The policy above makes closure depend on the scope of each claim.
+
+Review of `487315a` confirmed two closure decisions. The [quantity fix](issues/frost-0003-package-quantities.md) meets the rule because the regression exercises both equivalent and conflicting inputs. The [Jetson check](validation/performance.md#frost-0016) remains open because CPU tests cannot verify device execution. The documentation checks, unit suite, replay and live simulation passed. Skipped GPU and media backend checks do not affect these policy examples.

@@ -54,24 +54,23 @@
 16. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016) — Open
 17. [Convert documentation to OKF FROST-0017](#convert-documentation-to-okf-frost-0017) — Done
 18. [Define and add a Git pre-commit check FROST-0018](#define-and-add-a-git-pre-commit-check-frost-0018) — Open
-19. [Establish the Definition of Done FROST-0019](#establish-the-definition-of-done-frost-0019) — In progress
+19. [Establish the Definition of Done FROST-0019](#establish-the-definition-of-done-frost-0019) — Done
 
 ## Priority list
 
 1. [Define and add a Git pre-commit check FROST-0018](#define-and-add-a-git-pre-commit-check-frost-0018)
-2. [Establish the Definition of Done FROST-0019](#establish-the-definition-of-done-frost-0019)
-3. [Define evidence retention and disk budgets FROST-0005](#define-evidence-retention-and-disk-budgets-frost-0005)
-4. [Label the five replay recordings FROST-0006](#label-the-five-replay-recordings-frost-0006)
-5. [Build a real-world interaction dataset FROST-0007](#build-a-real-world-interaction-dataset-frost-0007)
-6. [Agree on acceptance criteria FROST-0009](#agree-on-acceptance-criteria-frost-0009)
-7. [Calibrate recognition thresholds FROST-0008](#calibrate-recognition-thresholds-frost-0008)
-8. [Test failure recovery FROST-0010](#test-failure-recovery-frost-0010)
-9. [Verify backup restoration and endurance FROST-0011](#verify-backup-restoration-and-endurance-frost-0011)
-10. [Validate AKS controls on a live cluster FROST-0012](#validate-aks-controls-on-a-live-cluster-frost-0012)
-11. [Review camera and inference transport security FROST-0013](#review-camera-and-inference-transport-security-frost-0013)
-12. [Measure gallery scaling FROST-0014](#measure-gallery-scaling-frost-0014)
-13. [Profile resource use and cost FROST-0015](#profile-resource-use-and-cost-frost-0015)
-14. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016)
+2. [Define evidence retention and disk budgets FROST-0005](#define-evidence-retention-and-disk-budgets-frost-0005)
+3. [Label the five replay recordings FROST-0006](#label-the-five-replay-recordings-frost-0006)
+4. [Build a real-world interaction dataset FROST-0007](#build-a-real-world-interaction-dataset-frost-0007)
+5. [Agree on acceptance criteria FROST-0009](#agree-on-acceptance-criteria-frost-0009)
+6. [Calibrate recognition thresholds FROST-0008](#calibrate-recognition-thresholds-frost-0008)
+7. [Test failure recovery FROST-0010](#test-failure-recovery-frost-0010)
+8. [Verify backup restoration and endurance FROST-0011](#verify-backup-restoration-and-endurance-frost-0011)
+9. [Validate AKS controls on a live cluster FROST-0012](#validate-aks-controls-on-a-live-cluster-frost-0012)
+10. [Review camera and inference transport security FROST-0013](#review-camera-and-inference-transport-security-frost-0013)
+11. [Measure gallery scaling FROST-0014](#measure-gallery-scaling-frost-0014)
+12. [Profile resource use and cost FROST-0015](#profile-resource-use-and-cost-frost-0015)
+13. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016)
 
 ## Items
 
