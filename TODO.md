@@ -49,7 +49,7 @@
 11. [Verify backup restoration and endurance FROST-0011](#verify-backup-restoration-and-endurance-frost-0011) — Open
 12. [Validate AKS controls on a live cluster FROST-0012](#validate-aks-controls-on-a-live-cluster-frost-0012) — Open
 13. [Review camera and inference transport security FROST-0013](#review-camera-and-inference-transport-security-frost-0013) — Done
-14. [Measure gallery scaling FROST-0014](#measure-gallery-scaling-frost-0014) — In progress
+14. [Measure gallery scaling FROST-0014](#measure-gallery-scaling-frost-0014) — Done
 15. [Profile resource use and cost FROST-0015](#profile-resource-use-and-cost-frost-0015) — Open
 16. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016) — Open
 17. [Convert documentation to OKF FROST-0017](#convert-documentation-to-okf-frost-0017) — Done
@@ -66,9 +66,8 @@
 6. [Calibrate recognition thresholds FROST-0008](#calibrate-recognition-thresholds-frost-0008)
 7. [Verify backup restoration and endurance FROST-0011](#verify-backup-restoration-and-endurance-frost-0011)
 8. [Validate AKS controls on a live cluster FROST-0012](#validate-aks-controls-on-a-live-cluster-frost-0012)
-9. [Measure gallery scaling FROST-0014](#measure-gallery-scaling-frost-0014)
-10. [Profile resource use and cost FROST-0015](#profile-resource-use-and-cost-frost-0015)
-11. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016)
+9. [Profile resource use and cost FROST-0015](#profile-resource-use-and-cost-frost-0015)
+10. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016)
 
 ## Items
 
