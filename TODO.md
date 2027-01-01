@@ -54,7 +54,7 @@
 16. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016) — Open
 17. [Convert documentation to OKF FROST-0017](#convert-documentation-to-okf-frost-0017) — Done
 18. [Define and add a Git pre-commit check FROST-0018](#define-and-add-a-git-pre-commit-check-frost-0018) — Open
-19. [Establish the Definition of Done FROST-0019](#establish-the-definition-of-done-frost-0019) — Open
+19. [Establish the Definition of Done FROST-0019](#establish-the-definition-of-done-frost-0019) — Investigated
 
 ## Priority list
 
@@ -199,4 +199,4 @@ Decide which checks should run on staged changes and which failures should stop 
 
 Define what must be verified before marking a backlog item Done. Specify which tests, documentation updates and verification evidence each type of change requires.
 
-**No doc yet**
+[Completion policy](docs/CONTRIBUTING.md#frost-0019)

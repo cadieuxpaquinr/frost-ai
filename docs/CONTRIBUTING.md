@@ -33,3 +33,7 @@ Fast-forward `main` when possible and retain individual commits. Tag validated m
 ## Licensing
 
 Source contributions use [AGPL-3.0-only](../LICENSE). When adding third-party material, preserve upstream notices and update the [third-party notices](reference/third-party-notices.md).
+
+## FROST-0019
+
+At `da160d5`, the [backlog](../TODO.md) requires a verified outcome. The merge checks above cover development workflows, but a passing fixture alone cannot establish field accuracy or hardware support. The backlog lacks a rule for deciding whether a skipped check prevents closure.
