@@ -69,3 +69,5 @@ Verify the [AKS security checklist](https://github.com/cadieuxpaquinr/frost-ai/b
 **Review camera and inference transport security**
 
 Keep unauthenticated RTSP on trusted private links. Verify TLS and authentication for segment uploads, limit plain HTTP exposure and review media decoder isolation, dependency updates and resource limits. Document the trust boundary for internal inference HTTP before wider deployment.
+
+At `4db5691`, [control and push](../../inv/server_config.py) default to loopback. The [CLI](../../inv/release.py) sends credentials over HTTP. [Triton](../../inv/triton.py) accepts only a loopback HTTP origin. TLS segment ingestion lives on the [AKS branch](https://github.com/cadieuxpaquinr/frost-ai/blob/35df059cf0eb6fe75b9c60a0f2586bc4e5e204ee/inv/segments.py). A passing file upload test on main cannot verify that separate service.
