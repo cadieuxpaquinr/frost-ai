@@ -75,3 +75,37 @@ At `4db5691`, [control and push](../../inv/server_config.py) default to loopback
 ### Acceptance criteria
 
 Verify default bindings, listener-specific authorization before upload, probe restrictions and Triton endpoint rejection. Run a local TLS exchange against the pinned segment implementation with trusted and untrusted certificates and valid and invalid credentials. Review decoder privileges, resource limits and update sources. Document permitted exposure and outstanding deployment checks under [FROST-0012](#frost-0012).
+
+### Trust boundaries
+
+| Path | Protection and operating limit |
+| --- | --- |
+| File upload, gui, dev gui and control | Each listener checks its own password by default. [HTTP Basic](https://www.rfc-editor.org/rfc/rfc7617.html#section-4) exposes credentials on an unencrypted link. Use loopback and an authenticated encrypted tunnel. Keep login enabled behind a forwarder. |
+| Camera | RTSP push accepts any publisher that can reach the listener. Restrict it to loopback or a protected camera network. For pull, protect the path to the configured source and restrict access to its credentials. |
+| Local inference | The [client](../../inv/triton.py) maps accepted hosts to `127.0.0.1`. Keep Triton bound to loopback. Other local processes can still reach it. |
+| AKS at `35df059` | The [chart](https://github.com/cadieuxpaquinr/frost-ai/blob/35df059cf0eb6fe75b9c60a0f2586bc4e5e204ee/deploy/azure/chart/templates/app.yaml) restricts camera ingress by CIDR. Segment mode adds TLS and a control password. Internal inference uses HTTP. Restrict model endpoints to the pipeline and verify enforcement before sending private media. |
+
+[File validation](../../inv/dashboard.py) limits size, checks the header and runs a time-limited, file-only FFprobe with a container allowlist. The [HTTP server](../../inv/web.py) caps connection handlers. Neither check bounds decoded pixel count or total decoder memory. The segment path uses PyAV inside the service process. The [isolated unit](../../deploy/frost-isolated.service) restricts the service account and writable paths. Decoders still share access to inventory state and credentials. The unit sets no explicit memory or CPU ceiling.
+
+Before widening access, isolate decoding from state and secrets, size memory and CPU limits under representative load and test rejection and recovery. Review distribution FFmpeg updates and [upstream advisories](https://ffmpeg.org/security.html) alongside the [x64](../../requirements/main.txt) and [ARM64](../../requirements/arm64-cpu.txt) PyAV and OpenCV pins. Verify the libraries loaded by each backend after updating.
+
+### Repeat the segment check
+
+Use Linux with the [development environment](../setup/install.md), OpenSSL, FFmpeg with libx264 and the pinned Git object from `origin/feat/azure-aks`. Run from the checkout in Bash. The [check](../../tools/check_segment_tls.py) uses disposable credentials and redirects only the certificate paths to temporary files.
+
+```bash
+(
+  set -eo pipefail
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  git archive 35df059cf0eb6fe75b9c60a0f2586bc4e5e204ee inv config.example.yaml | tar -x -C "$tmp"
+  cp tools/check_segment_tls.py "$tmp"
+  python="$PWD/.venv/bin/python"
+  cd "$tmp"
+  "$python" -E check_segment_tls.py
+)
+```
+
+At `86d9084`, the check returned `OK`. The client rejected HTTP and an untrusted certificate. The listener rejected the gui password with HTTP 401. With the test certificate trusted and the control password supplied, two uploads of the same synthetic H.264 clip produced one closed job with identical bytes. If certificate validation fails, check the IP subject alternative name and trust file before retrying. Keep certificate verification enabled.
+
+The [local tests](../../tests/test_transport.py) verified loopback defaults, rejected missing and wrong credentials before upload processing, accepted the control credential and checked FFprobe arguments. [Triton tests](../../tests/test_triton.py) verified local endpoint selection and refusal of remote origins. `systemd-analyze verify` passed after substituting the checkout for the template installation path. This checks the unit syntax and executable path. Verify runtime isolation on the deployment host.

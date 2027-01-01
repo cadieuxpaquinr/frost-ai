@@ -72,7 +72,7 @@ class Transport(unittest.TestCase):
                 self.assertEqual(args[args.index("-protocol_whitelist") + 1], "file")
                 self.assertEqual(
                     set(args[args.index("-format_whitelist") + 1].split(",")),
-                    set(["mov", "matroska", "webm", "mp4", "m4a", "3gp", "3g2", "mj2"]),
+                    {"mov", "matroska", "webm", "mp4", "m4a", "3gp", "3g2", "mj2"},
                 )
                 self.assertGreater(probe.call_args.kwargs["timeout"], 0)
             self.assertFalse(path.exists())
