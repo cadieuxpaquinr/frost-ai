@@ -22,6 +22,12 @@ Inject power loss, process termination, repeated worker failures, GPU exhaustion
 
 At , [the store](../../inv/nodes/store.py) writes the snapshot and SKU history in one transaction. [Release recovery](../../inv/release.py) skips a committed job and promotes interrupted previews to review. [Existing tests](../../tests/test_release.py) construct these states directly. They leave the transaction boundary, disk exhaustion and repeated crashes during one request untested.
 
+### Acceptance criteria
+
+Interrupt a writer before and after commit. Model lost writes with a truncated SQLite write-ahead log in disposable storage. Require an intact prior snapshot, atomic SKU history and exactly one final row per successful session after conflicting retries. Check at least 2,000 ordered updates. Force SQLite to run out of pages and retry after restoring capacity.
+
+Reject truncated uploads and malformed media without queuing work. Exercise capture loss, repeated worker exits and allocator failure. Verify bounded retries, review of provisional changes and successful subsequent work. Record separately what simulated faults cannot establish about physical power loss.
+
 ## FROST-0011
 
 **Verify backup restoration and endurance**
