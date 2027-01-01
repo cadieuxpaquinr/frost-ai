@@ -45,7 +45,7 @@
 7. [Build a real-world interaction dataset FROST-0007](#build-a-real-world-interaction-dataset-frost-0007) — Open
 8. [Calibrate recognition thresholds FROST-0008](#calibrate-recognition-thresholds-frost-0008) — Open
 9. [Agree on acceptance criteria FROST-0009](#agree-on-acceptance-criteria-frost-0009) — Open
-10. [Test failure recovery FROST-0010](#test-failure-recovery-frost-0010) — In progress
+10. [Test failure recovery FROST-0010](#test-failure-recovery-frost-0010) — Done
 11. [Verify backup restoration and endurance FROST-0011](#verify-backup-restoration-and-endurance-frost-0011) — Open
 12. [Validate AKS controls on a live cluster FROST-0012](#validate-aks-controls-on-a-live-cluster-frost-0012) — Open
 13. [Review camera and inference transport security FROST-0013](#review-camera-and-inference-transport-security-frost-0013) — Open
@@ -64,13 +64,12 @@
 4. [Build a real-world interaction dataset FROST-0007](#build-a-real-world-interaction-dataset-frost-0007)
 5. [Agree on acceptance criteria FROST-0009](#agree-on-acceptance-criteria-frost-0009)
 6. [Calibrate recognition thresholds FROST-0008](#calibrate-recognition-thresholds-frost-0008)
-7. [Test failure recovery FROST-0010](#test-failure-recovery-frost-0010)
-8. [Verify backup restoration and endurance FROST-0011](#verify-backup-restoration-and-endurance-frost-0011)
-9. [Validate AKS controls on a live cluster FROST-0012](#validate-aks-controls-on-a-live-cluster-frost-0012)
-10. [Review camera and inference transport security FROST-0013](#review-camera-and-inference-transport-security-frost-0013)
-11. [Measure gallery scaling FROST-0014](#measure-gallery-scaling-frost-0014)
-12. [Profile resource use and cost FROST-0015](#profile-resource-use-and-cost-frost-0015)
-13. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016)
+7. [Verify backup restoration and endurance FROST-0011](#verify-backup-restoration-and-endurance-frost-0011)
+8. [Validate AKS controls on a live cluster FROST-0012](#validate-aks-controls-on-a-live-cluster-frost-0012)
+9. [Review camera and inference transport security FROST-0013](#review-camera-and-inference-transport-security-frost-0013)
+10. [Measure gallery scaling FROST-0014](#measure-gallery-scaling-frost-0014)
+11. [Profile resource use and cost FROST-0015](#profile-resource-use-and-cost-frost-0015)
+12. [Validate 4K60 capture and Jetson execution FROST-0016](#validate-4k60-capture-and-jetson-execution-frost-0016)
 
 ## Items
 

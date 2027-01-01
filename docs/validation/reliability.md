@@ -28,6 +28,30 @@ Interrupt a writer before and after commit. Model lost writes with a truncated S
 
 Reject truncated uploads and malformed media without queuing work. Exercise capture loss, repeated worker exits and allocator failure. Verify bounded retries, review of provisional changes and successful subsequent work. Record separately what simulated faults cannot establish about physical power loss.
 
+### Verification
+
+Run the [recovery tests](../../tests/test_recovery.py) from the checkout after [setup](../setup/install.md). For a CUDA build of PyTorch on an NVIDIA GPU, prefix the command with `FROST_TEST_CUDA_OOM=1` to exercise the allocator in a child process.
+
+```shell
+.venv/bin/python -m unittest discover -s tests -p test_recovery.py -v
+```
+
+Expect `OK` with one optional skip on CPU. All nine checks passed at `1d61982` on Linux x64 with the allocator test enabled.
+
+| Fault | Observed result |
+| --- | --- |
+| Writer exit inside the transaction or missing tail of the last log frame | SQLite retained the previous final inventory. After capture interruption, the server recovered the preview for review without learning its SKU. |
+| Writer exit after commit | Restart skipped inference and kept the final SKU. A second restart found no pending job. |
+| SQLite page limit | `SQLITE_FULL` rolled back the write. After reopening with capacity, retry committed the snapshot and SKU history together. |
+| Late previews and conflicting retries | All 2,000 final payloads and SKU history entries matched the originals after reopening. |
+| Truncated upload or unreadable container | The server removed temporary files and queued no job. |
+| Worker exit on both attempts | The supervisor stopped retrying and the next request succeeded. |
+| PyTorch allocator limit on RTX 2070 SUPER | The backend selected CPU FP32 after a CUDA allocation failure. An injected error propagated with fallback disabled. |
+
+The log test removes bytes from an isolated database after writer exit. It demonstrates recovery of the last intact transaction. It cannot guarantee that a drive preserves acknowledged writes through a physical power cut. The page limit leaves space for server logs. Host-wide filesystem exhaustion and real camera network faults still require separate environmental checks.
+
+The unit suite, replay and live simulation passed. The [stream tests](../../tests/test_stream.py) rejected a failed capture and the [RTSP tests](../../tests/test_rtsp.py) left a corrupt recording unsealed. Two NVDEC probes and one GStreamer test skipped locally. The fault checks use SQLite, FFmpeg and worker processes independently of those backends.
+
 ## FROST-0011
 
 **Verify backup restoration and endurance**
