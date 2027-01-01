@@ -18,6 +18,10 @@ Establish the [field baseline](field.md) first. Compare equivalent outputs acros
 
 At `51014a9`, the local index contained 369 reference photos for 369 distinct codes. Each row occupies 4,096 bytes before metadata. The [worker](../../inv/nodes/visual.py) ranks photos by descending score and keeps the first photo for each code. Selecting five photos can return fewer than five products. NumPy's default sort can reorder tied rows, so sorting a subset can change the output even when its score cutoff is correct.
 
+### Acceptance criteria
+
+Compare full sorting with exact partial selection on the local index and seeded FP32 galleries through 100,000 photos. Check ordered photo indices against the full sort for every query, including duplicate codes, cutoff ties and undersized galleries. Report matrix bytes and relative median costs for selection alone and for scoring plus selection. Keep the experiment separate from production ranking pending a labeled field baseline.
+
 ## FROST-0015
 
 **Profile resource use and cost**
