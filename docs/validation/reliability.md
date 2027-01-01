@@ -20,6 +20,8 @@ Use isolated storage for destructive tests. Review [server recovery](../operatio
 
 Inject power loss, process termination, repeated worker failures, GPU exhaustion, full disks, malformed media, camera disconnects and interrupted uploads. Verify recovery across provisional and final writes, duplicate retries and thousands of successive updates.
 
+At , [the store](../../inv/nodes/store.py) writes the snapshot and SKU history in one transaction. [Release recovery](../../inv/release.py) skips a committed job and promotes interrupted previews to review. [Existing tests](../../tests/test_release.py) construct these states directly. They leave the transaction boundary, disk exhaustion and repeated crashes during one request untested.
+
 ## FROST-0011
 
 **Verify backup restoration and endurance**
